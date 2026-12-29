@@ -1,0 +1,79 @@
+name: 新游戏适配 / 问题反馈 (Game Report & Issue)
+description: 反馈新游戏读不出、修改失效、译名不准或程序异常（请勿上传隐私或 API Key）
+title: "[反馈] 游戏名称 - 简要现象"
+labels: ["triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！TTC `0.1.0` 目前对 **Godot 引擎和 Roguelite（肉鸽）类游戏**效果相对更好，其余引擎与品类会随版本持续补齐。
+        **隐私提醒**：请勿在 Issue 中粘贴个人存档原件、敏感本机路径或任何外部 AI 的 API Key。
+
+  - type: input
+    id: game_name
+    attributes:
+      label: 游戏名称（中/英文）
+      placeholder: 例如：Brotato / 土豆兄弟
+    validations:
+      required: true
+
+  - type: input
+    id: game_source_version
+    attributes:
+      label: 游戏平台与版本（如知道）
+      placeholder: 例如：Steam 正版 1.1.x / 离线单机
+    validations:
+      required: true
+
+  - type: dropdown
+    id: ttc_version
+    attributes:
+      label: 使用的 TTC 版本与模式
+      options:
+        - "0.1.0 [b359] - T0 原版（未开启本机 AI）"
+        - "0.1.0 [b359] - 3B 轻量版"
+        - "0.1.0 [b359] - 7B 增强版"
+        - "0.1.0 [b359] - 第 4 页外接 API / Ollama"
+        - "其他版本（请在下方补充）"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: issue_type
+    attributes:
+      label: 遇到的问题类型
+      options:
+        - "自动识别漏检（读不出生命/金币/核心属性）"
+        - "识别到了，但应用后回弹或不生效"
+        - "锁定后换图/切场景失效"
+        - "道具栏/背包未识别或改不了"
+        - "名称翻译不准确或仍是英文代码名"
+        - "离线存档解析/修改问题"
+        - "界面显示 / 崩溃 / 杀软误报"
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: 现象描述与复现步骤
+      description: 说明你在游戏的哪个场景连接（主菜单/战斗中/商店）、尝试了哪条路线（快捷窗 / 名称直查 / 识图 / 类 CE / 存档）、修改前后的数值变化。
+    validations:
+      required: true
+
+  - type: textarea
+    id: support_summary
+    attributes:
+      label: TTC 脱敏排障摘要（选填，强烈建议）
+      description: 可在 TTC 内点击复制「脱敏排障摘要」后贴在这里（该摘要不含进程隐私与密钥）。
+      render: text
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我确认测试的是离线单机游戏，不含联机或反作弊环境
+          required: true
+        - label: 我确认已移除个人隐私信息与任何 API Key
+          required: true
