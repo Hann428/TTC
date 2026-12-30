@@ -3,7 +3,8 @@
 > 免费、无广告、免登录、离线单机优先的全单机自适应修改器与存档检查工具（Windows x64 · 支持 7 种界面语言）。
 > **请务必仅从本官方 GitHub 仓库（`https://github.com/Hann428/TTC/releases`）下载并核对 SHA-256，切勿使用任何第三方二次打包版本。**
 
-- **最新正式版下载**：[GitHub Releases（v0.1.0 正式首发版）](https://github.com/Hann428/TTC/releases/tag/v0.1.0)
+- **最新热推版下载**：[GitHub Releases（v0.1.1 [b363] 最新版）](https://github.com/Hann428/TTC/releases/tag/v0.1.1)
+- **正式首发归档版（微软 WDSI 3/3 绿灯）**：[v0.1.0 [b359] 正式首发版](https://github.com/Hann428/TTC/releases/tag/v0.1.0)
 - **技术与使用指南**：[TECHNICAL_GUIDE.md](TECHNICAL_GUIDE.md)
 - **安全核验、防误报与免责声明**：[SECURITY_AND_PRECAUTIONS.md](SECURITY_AND_PRECAUTIONS.md)
 - **新游戏反馈**：[提交游戏实测反馈 Issue](https://github.com/Hann428/TTC/issues/new/choose)
@@ -11,17 +12,19 @@
 
 ---
 
-## 快速下载（TTC `0.1.0 [b359]` · Windows x64）
+## 快速下载（最新 `v0.1.1 [b363]` · Windows x64）
 
 > 运行前提：系统已安装 x64 **.NET 10 桌面运行时（.NET 10 Desktop Runtime）**。
-> 本包为干净发行版：**0 内置游戏专用表、0 内置模型权重、0 内置先验库**。已通过 Microsoft Defender / SmartScreen（WDSI）开发者白名单复核，VirusTotal 68/69 主流引擎全绿。
+> 本包为干净发行版：**0 内置游戏专用表、0 内置模型权重、0 内置先验库**。已在 `0.1.0` 基础上补齐 UE5 大世界/子系统/物品栈通用反射、资源尾词汉化、《多重人生》实测台账（62 款）及软件内模型直达/支持作者入口。已装 `0.1.0` 的用户可直接在软件顶部点 **「检查更新」** 一键升级。
 
 | 文件 | 大小 | SHA-256 | 下载 |
 | --- | ---: | --- | --- |
-| `CheatL-0.1.0-win-x64-setup.exe`（七语安装向导，推荐） | `50.14 MiB` | `30c1cc4d00747b9186e7d23be8814f4bf914507483694a59597f9d419c086546` | [下载安装版](https://github.com/Hann428/TTC/releases/download/v0.1.0/CheatL-0.1.0-win-x64-setup.exe) |
-| `CheatL-0.1.0-win-x64-portable.zip`（免安装便携包） | `89.57 MiB` | `a6bd4682bec289fcf908cd61c693883fdfea064c0a6d19a989fc3ef9cfbc6ced` | [下载便携版](https://github.com/Hann428/TTC/releases/download/v0.1.0/CheatL-0.1.0-win-x64-portable.zip) |
-| `SHA256SUMS.txt` | — | 供 `certutil` / 自动更新器校验 | [下载校验清单](https://github.com/Hann428/TTC/releases/download/v0.1.0/SHA256SUMS.txt) |
+| `CheatL-0.1.1-win-x64-setup.exe`（七语安装向导，推荐） | `50.18 MiB` | `2ac516797780b27c5837902e01f6406629d3404cd4f006d0120784eaff9e7cc0` | [下载安装版 v0.1.1](https://github.com/Hann428/TTC/releases/download/v0.1.1/CheatL-0.1.1-win-x64-setup.exe) |
+| `CheatL-0.1.1-win-x64-portable.zip`（免安装便携包） | `89.60 MiB` | `b32ea127abd8cb62ecc437539dc654c32c3a81d38dcd9a6758dc773e10ff1d1e` | [下载便携版 v0.1.1](https://github.com/Hann428/TTC/releases/download/v0.1.1/CheatL-0.1.1-win-x64-portable.zip) |
+| `SHA256SUMS.txt` | — | 供 `certutil` / 自动更新器校验 | [下载校验清单](https://github.com/Hann428/TTC/releases/download/v0.1.1/SHA256SUMS.txt) |
 | `TTC-Optional-Priors-Pack-v87-4DB.zip`（可选只读先验包，非必需） | `12.66 MiB` | `60c4bb591a9d53819570de21ab14eead528423352d9871c3a06fce5f8b00c731` | [下载可选先验包](https://github.com/Hann428/TTC/releases/download/v0.1.0/TTC-Optional-Priors-Pack-v87-4DB.zip) |
+
+> 需优先使用已通过 Microsoft Defender / SmartScreen（WDSI 3/3 结案）与 VirusTotal 68/69 全绿白名单的原始首发包，可从 [v0.1.0 [b359] 发布页](https://github.com/Hann428/TTC/releases/tag/v0.1.0) 下载，运行后再通过程序内更新器升级至 `v0.1.1`。
 
 ### 可选：本机 AI 模型权重（`v10.0` `.gguf`）
 
