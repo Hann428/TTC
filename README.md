@@ -3,8 +3,8 @@
 > 免费、无广告、免登录、离线单机优先的全单机自适应修改器与存档检查工具（Windows x64 · 支持 7 种界面语言）。
 > **请务必仅从本官方 GitHub 仓库（`https://github.com/Hann428/TTC/releases`）或下方作者提供的官方网盘分流下载，并核对 SHA-256，切勿使用任何第三方二次打包版本。**
 
-- **首发宣传片**：[B 站（BV1zR2SzrE7E）](https://www.bilibili.com/video/BV1zR2SzrE7E/) · [YouTube（OoN877mhuUo）](https://www.youtube.com/watch?v=OoN877mhuUo)
-- **最新正式版下载（GitHub）**：[GitHub Releases（v0.1.0 [b366] 正式首发版）](https://github.com/Hann428/TTC/releases/tag/v0.1.0)
+- **首发宣传片与动态**：[B 站（BV1zR2SzrE7E）](https://www.bilibili.com/video/BV1zR2SzrE7E/) · [YouTube（OoN877mhuUo）](https://www.youtube.com/watch?v=OoN877mhuUo) · [X（英文首发帖）](https://x.com/DanMo35626/status/2138678157716894048)
+- **最新正式版下载（GitHub）**：[GitHub Releases（v0.1.0 [b367] 正式首发版）](https://github.com/Hann428/TTC/releases/tag/v0.1.0)
 - **国内官方网盘分流**：[百度网盘（提取码 0428）](https://pan.baidu.com/s/1q_7uFqCNbrVaHHgw4MbcgQ?pwd=0428) · [夸克网盘（提取码 pe8Z）](https://pan.quark.cn/s/a55a9707bb59?pwd=pe8Z)
 - **技术与使用指南**：[TECHNICAL_GUIDE.md](TECHNICAL_GUIDE.md)
 - **安全核验、防误报与免责声明**：[SECURITY_AND_PRECAUTIONS.md](SECURITY_AND_PRECAUTIONS.md)
@@ -13,15 +13,15 @@
 
 ---
 
-## 快速下载（TTC `0.1.0 [b366]` · Windows x64）
+## 快速下载（TTC `0.1.0 [b367]` · Windows x64）
 
 > 运行前提：系统已安装 x64 **.NET 10 桌面运行时（.NET 10 Desktop Runtime）**。
 > 本包为干净发行版：**0 内置游戏专用表、0 内置模型权重、0 内置先验库**；随包附带可自行编译核验的核心引擎源码（`engine/source/Build-ShippedEngine.ps1`），本机 Microsoft Defender 最新库全扫 0 威胁。
 
 | 文件 | 大小 | SHA-256 | 下载 |
 | --- | ---: | --- | --- |
-| `CheatL-0.1.0-win-x64-setup.exe`（七语安装向导，推荐） | `50.17 MiB` | `a1d93c832caec451909491fda7580ce48fb979a287c774f07133648b9cf1c3b8` | [GitHub 下载](https://github.com/Hann428/TTC/releases/download/v0.1.0/CheatL-0.1.0-win-x64-setup.exe) |
-| `CheatL-0.1.0-win-x64-portable.zip`（免安装便携包） | `89.61 MiB` | `b0d92071a84855a672b521bdef182bc582568a5cf904555a0960d1097511d87d` | [GitHub 下载](https://github.com/Hann428/TTC/releases/download/v0.1.0/CheatL-0.1.0-win-x64-portable.zip) |
+| `CheatL-0.1.0-win-x64-setup.exe`（七语安装向导，推荐） | `50.18 MiB` | `88a4d230b076e882ab1a8ae37839499496d9da8815155ab737222e545e7123e9` | [GitHub 下载](https://github.com/Hann428/TTC/releases/download/v0.1.0/CheatL-0.1.0-win-x64-setup.exe) |
+| `CheatL-0.1.0-win-x64-portable.zip`（免安装便携包） | `89.61 MiB` | `cbeae0f9c84c7d2fea6e65488e066215837ac2c6bc6dcfaa33462e79a2615b1d` | [GitHub 下载](https://github.com/Hann428/TTC/releases/download/v0.1.0/CheatL-0.1.0-win-x64-portable.zip) |
 | `SHA256SUMS.txt` | — | 供 `certutil` / 自动更新器校验 | [GitHub 下载](https://github.com/Hann428/TTC/releases/download/v0.1.0/SHA256SUMS.txt) |
 | `TTC-Optional-Priors-Pack-v87-4DB.zip`（可选只读先验包，非必需） | `12.66 MiB` | `60c4bb591a9d53819570de21ab14eead528423352d9871c3a06fce5f8b00c731` | [GitHub 下载](https://github.com/Hann428/TTC/releases/download/v0.1.0/TTC-Optional-Priors-Pack-v87-4DB.zip) |
 
