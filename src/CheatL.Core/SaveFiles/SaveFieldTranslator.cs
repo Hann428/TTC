@@ -98,6 +98,9 @@ public static class SaveFieldTranslator
         ["currentlevel"] = "当前等级", ["currentexp"] = "当前经验",
         ["offence"] = "攻击力", ["defence"] = "防御力", ["spellpower"] = "法术强度", ["moral"] = "士气",
         ["gemstones"] = "宝石", ["crystals"] = "水晶", ["mercury"] = "水银", ["dust"] = "魔尘", ["stardust"] = "星尘",
+        ["torchlight"] = "火把亮度", ["m_stress"] = "压力", ["stress"] = "压力", ["resolvexp"] = "决心经验",
+        ["resolve_xp"] = "决心经验", ["weaponrank"] = "武器等级", ["weapon_rank"] = "武器等级",
+        ["armorrank"] = "护甲等级", ["armor_rank"] = "护甲等级", ["heroclass"] = "职业", ["hero_class"] = "职业",
     };
 
     static readonly Dictionary<string, string> WordZh = new(StringComparer.OrdinalIgnoreCase)
@@ -118,6 +121,21 @@ public static class SaveFieldTranslator
         ["farming"] = "耕种",
         ["fishing"] = "钓鱼",
         ["foraging"] = "采集",
+        ["torch"] = "火把",
+        ["torchlight"] = "火把亮度",
+        ["stress"] = "压力",
+        ["bust"] = "半身像",
+        ["portrait"] = "肖像",
+        ["deed"] = "地契",
+        ["crest"] = "徽章",
+        ["shard"] = "碎片",
+        ["provision"] = "补给",
+        ["heirloom"] = "祖产",
+        ["resolve"] = "决心",
+        ["wallet"] = "钱包",
+        ["roster"] = "名册",
+        ["estate"] = "领地",
+        ["raid"] = "远征",
         ["mining"] = "采矿",
         ["unspent"] = "未分配",
         ["prestigepts"] = "声望点",
@@ -290,6 +308,8 @@ public static class SaveFieldTranslator
                 string? nextOwner = outerOwner;
                 SaveFieldNode? kvKey = null;
                 SaveFieldNode? kvVal = null;
+                string? fallbackType = null;
+                bool hasQuantityChild = false;
                 foreach (var child in node.Children)
                 {
                     if (child.Children.Count == 0 && child.DisplayKey == "$k" && !string.IsNullOrWhiteSpace(child.RawValue))
@@ -306,6 +326,25 @@ public static class SaveFieldTranslator
                             break;
                         }
                     }
+                    else if (child.Children.Count == 0 && child.ValueType == "String"
+                             && child.DisplayKey.Equals("type", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string cleanedType = CleanEntityName(child.RawValue);
+                        if (cleanedType.Length > 0) fallbackType = cleanedType;
+                    }
+                    else if (child.Children.Count == 0 && child.CanEdit
+                             && (child.DisplayKey.Equals("amount", StringComparison.OrdinalIgnoreCase)
+                                 || child.DisplayKey.Equals("count", StringComparison.OrdinalIgnoreCase)
+                                 || child.DisplayKey.Equals("quantity", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        hasQuantityChild = true;
+                    }
+                }
+                if (fallbackType != null && hasQuantityChild && !map.ContainsKey(node.Path))
+                {
+                    string display = TranslateCompoundToken(fallbackType) ?? fallbackType;
+                    map[node.Path] = display;
+                    nextOwner ??= display;
                 }
                 if (kvKey != null && kvVal != null)
                 {

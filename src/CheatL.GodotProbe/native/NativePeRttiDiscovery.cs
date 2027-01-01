@@ -40,7 +40,18 @@ internal sealed record NativeRttiInstance(
     string Origin,
     IReadOnlyList<NativeNeighborSlot> Fields,
     IReadOnlyList<NativeRttiSemanticField>? SemanticFields = null,
-    bool IsRootOwned = false);
+    bool IsRootOwned = false,
+    string? InstanceDisplayName = null);
+
+internal sealed record NativeNamedResourceScalar(
+    string SourceLabel,
+    string ResourceName,
+    ulong ValueAddress,
+    ulong GuardNameAddress,
+    byte[] ExpectedGuardNameBytes,
+    NumberKind Kind,
+    double Value,
+    int PriorityScore);
 
 internal sealed record NativeCVarSideEffect(
     ulong CapturedObjectAddress,
@@ -83,7 +94,8 @@ internal sealed record NativePeDiscoveryResult(
     int FilteredNoiseClasses,
     long ReadBytes,
     IReadOnlyList<NativeTemplatedCVar>? TemplatedCVars = null,
-    IReadOnlyList<NativeInventoryItemScalar>? InventoryItems = null);
+    IReadOnlyList<NativeInventoryItemScalar>? InventoryItems = null,
+    IReadOnlyList<NativeNamedResourceScalar>? NamedResources = null);
 
 /// <summary>
 /// Bounded, read-only, zero-injection PE32/PE32+ MSVC RTTI vftable/instance and PE export global data discovery.
@@ -99,7 +111,7 @@ internal static class NativePeRttiDiscovery
     const long MaxHeapScanMillis = 2500;
     const int MaxClassesToProbe = 512;
     const int MaxInstancesTotal = 24;
-    const int MaxRawInstancesScan = 160;
+    const int MaxRawInstancesScan = 240;
     const int MaxInstancesPerClass = 2;
     const int MaxRootGraphWalks = 12;
     const long MaxRootGraphBytes = 4L * 1024 * 1024;
@@ -176,7 +188,11 @@ internal static class NativePeRttiDiscovery
         "tutorial", "hud", "healthbar", "staminabar", "gui", "speech", "animator", "appearance",
         "condition", "bark", "scoreboard", "sensor", "teleport", "waitlogic", "scriptcondition",
         "recordedstate", "vismodule", "logic", "node", "assetmanager",
-        "cappmodule", "appmodule", "playfab", "xbox", "leaderboard", "cloudupload", "clouddownload"
+        "cappmodule", "appmodule", "playfab", "xbox", "leaderboard", "cloudupload", "clouddownload",
+        "dragobject", "dragdata", "droparea", "slotinterface", "logitem", "logdata", "logtem",
+        "query", "achievement", "userservices", "storagedevice", "controllerstate", "overlay",
+        "interactionresult", "tableentry", "tableentries", "sideeffect", "requirement", "buildoptions",
+        "prng", "minstd", "mersenne", "xorshift"
     ];
 
     static readonly (string Token, int Score)[] GameplayClassKeywords =
@@ -358,6 +374,7 @@ internal static class NativePeRttiDiscovery
 
         var instances = new List<NativeRttiInstance>();
         IReadOnlyList<NativeInventoryItemScalar> inventoryItems = [];
+        IReadOnlyList<NativeNamedResourceScalar> namedResources = [];
         if (topClasses.Length > 0 && source.IsAlive)
         {
             var byVftable = topClasses.ToDictionary(c => c.VftableAddress);
@@ -374,7 +391,8 @@ internal static class NativePeRttiDiscovery
 
             // Phase 2A: Priority heap scan for high-value core vital/wallet/player classes not yet discovered from static roots
             var missingPriorityVftables = topClasses
-                .Where(c => c.RelevanceScore >= 28 && !countPerClass.ContainsKey(c.VftableAddress))
+                .Where(c => (c.RelevanceScore >= 28 || IsMultiInstanceGameplayClass(c.ClassName) || IsInventoryContainerClass(c.ClassName))
+                            && countPerClass.GetValueOrDefault(c.VftableAddress) < GetPerClassInstanceCap(c.ClassName))
                 .ToDictionary(c => c.VftableAddress);
             if (missingPriorityVftables.Count > 0 && source.IsAlive)
             {
@@ -387,24 +405,31 @@ internal static class NativePeRttiDiscovery
                 ScanHeapForInstances(source, pointerWidth, byVftable, seenInstances, countPerClass, instances, MaxHeapScanBytes, MaxHeapScanMillis);
             }
 
-            // Phase 3: Generic C++ inventory container vector expansion (Ammo, Crafting Parts, Lockpicks, Consumables, Key Items)
-            // Runs before truncating `instances` to MaxInstancesTotal so all root-owned inventory containers are expanded.
+            // Phase 3: Generic C++ inventory container vector expansion (Ammo, Crafting Parts, Lockpicks, Consumables, Key Items,
+            // plus value-type std::vector<InlineNamedSlot> inventories).
+            // Runs before truncating `instances` to MaxInstancesTotal so all live inventory containers are expanded.
             if (pointerWidth == 8 && source.IsAlive)
             {
                 inventoryItems = CollectInventoryContainerItems(source, layouts, instances);
+                namedResources = CollectStaticRootedResourceVectors(source, layouts);
             }
 
             if (instances.Count > MaxInstancesTotal)
             {
                 instances = instances
-                    .OrderByDescending(i => i.IsRootOwned)
-                    .ThenByDescending(i => i.SemanticFields is { Count: > 0 })
+                    .OrderByDescending(i => i.SemanticFields is { Count: > 0 })
+                    .ThenByDescending(i => !string.IsNullOrEmpty(i.InstanceDisplayName))
+                    .ThenByDescending(i => i.IsRootOwned)
                     .ThenByDescending(i => ComputeInstanceQuality(i))
                     .ThenByDescending(i => i.ClassInfo.RelevanceScore)
                     .ThenBy(i => i.ClassInfo.ClassName, StringComparer.Ordinal)
                     .Take(MaxInstancesTotal)
                     .ToList();
             }
+        }
+        else if (pointerWidth == 8 && layouts.Count > 0 && source.IsAlive)
+        {
+            namedResources = CollectStaticRootedResourceVectors(source, layouts);
         }
 
         return new NativePeDiscoveryResult(
@@ -415,7 +440,8 @@ internal static class NativePeRttiDiscovery
             filteredNoise,
             budget.Bytes - bytesBefore,
             rankedCVars,
-            inventoryItems);
+            inventoryItems,
+            namedResources);
     }
 
     internal static bool IsNoiseClassName(string className)
@@ -509,7 +535,22 @@ internal static class NativePeRttiDiscovery
             score += 6;
         if (leaf.Length >= 3 && leaf[0] == 'I' && char.IsAsciiLetterUpper(leaf[1]))
             score -= 6;
-        // Demote ECS system/processor/factory classes so concrete *Component/*State/*Stats classes are not crowded out.
+        // Demote generic ECS system/processor/factory classes so concrete *Component/*State/*Stats classes are not crowded out,
+        // while preserving namespace-qualified concrete inventory/wallet/currency/party systems (e.g. Inventory::System).
+        if (leafLow == "system" && lastSep >= 0)
+        {
+            string nsLow = className[..lastSep].ToLowerInvariant();
+            if (nsLow.Contains("inventory", StringComparison.Ordinal)
+                || nsLow.Contains("wallet", StringComparison.Ordinal)
+                || nsLow.Contains("currency", StringComparison.Ordinal)
+                || nsLow.Contains("party", StringComparison.Ordinal)
+                || nsLow.Contains("economy", StringComparison.Ordinal)
+                || nsLow.Contains("resource", StringComparison.Ordinal))
+            {
+                score = Math.Max(score, 12);
+                return score;
+            }
+        }
         if (leafLow.EndsWith("system", StringComparison.Ordinal)
             || leafLow.EndsWith("processor", StringComparison.Ordinal)
             || leafLow.EndsWith("dispatcher", StringComparison.Ordinal)
@@ -3025,6 +3066,44 @@ internal static class NativePeRttiDiscovery
         return masked;
     }
 
+    static bool IsMultiInstanceGameplayClass(string className)
+    {
+        int lastSep = className.LastIndexOf("::", StringComparison.Ordinal);
+        string rawLeaf = lastSep >= 0 ? className[(lastSep + 2)..] : className;
+        var words = TokenizeClassLeafWords(rawLeaf);
+        if (words.Contains("class") || words.Contains("skill") || words.Contains("buff")
+            || words.Contains("goal") || words.Contains("data") || words.Contains("def")
+            || words.Contains("desc") || words.Contains("config") || words.Contains("preset")
+            || words.Contains("template") || words.Contains("factory"))
+            return false;
+        return words.Contains("hero") || words.Contains("character") || words.Contains("actor")
+            || words.Contains("player") || words.Contains("unit") || words.Contains("party")
+            || words.Contains("fighter") || words.Contains("soldier");
+    }
+
+    static int GetPerClassInstanceCap(string className)
+    {
+        if (IsInventoryContainerClass(className)) return 24;
+        if (IsMultiInstanceGameplayClass(className)) return 8;
+        return MaxInstancesPerClass;
+    }
+
+    static bool HasPopulatedVectorHeader(byte[]? rawObjBytes, int ptrSize)
+    {
+        if (ptrSize != 8 || rawObjBytes is not { Length: >= 0x20 }) return false;
+        int lim = Math.Min(rawObjBytes.Length - 24, 0x60);
+        for (int off = 8; off <= lim; off += 8)
+        {
+            ulong beg = BinaryPrimitives.ReadUInt64LittleEndian(rawObjBytes.AsSpan(off, 8));
+            ulong end = BinaryPrimitives.ReadUInt64LittleEndian(rawObjBytes.AsSpan(off + 8, 8));
+            ulong cap = BinaryPrimitives.ReadUInt64LittleEndian(rawObjBytes.AsSpan(off + 16, 8));
+            if (beg >= 0x10000 && beg < 0x00008000_00000000UL && (beg & 7) == 0
+                && end > beg && cap >= end && (end - beg) <= 0x200000UL)
+                return true;
+        }
+        return false;
+    }
+
     static void TryCollectInstance(
         IMemorySource source,
         NativeRttiClassInfo cls,
@@ -3036,8 +3115,9 @@ internal static class NativePeRttiDiscovery
         bool isRootOwned = false)
     {
         if (!seenInstances.Add(instanceAddress)) return;
+        int classCap = GetPerClassInstanceCap(cls.ClassName);
         int currentCount = countPerClass.GetValueOrDefault(cls.VftableAddress);
-        bool atClassCap = currentCount >= MaxInstancesPerClass;
+        bool atClassCap = currentCount >= classCap;
         if (!atClassCap && output.Count >= MaxRawInstancesScan) return;
 
         bool[]? ptrMask = BuildPointerHalfMask(source, instanceAddress, cls.PointerWidthBytes, out byte[]? rawObjBytes);
@@ -3059,15 +3139,47 @@ internal static class NativePeRttiDiscovery
             .Take(24)
             .ToArray();
 
-        if (fields.Length == 0) return;
+        bool isInvContainer = IsInventoryContainerClass(cls.ClassName);
+        bool hasPopulatedInvVec = isInvContainer && HasPopulatedVectorHeader(rawObjBytes, cls.PointerWidthBytes);
+        if (fields.Length == 0 && !hasPopulatedInvVec) return;
 
-        var semanticFields = InferSemanticRttiFields(cls.ClassName, fields, isRootOwned, rawObjBytes);
-        var candidate = new NativeRttiInstance(cls, instanceAddress, origin, fields, semanticFields, isRootOwned);
+        string? displayName = null;
+        IReadOnlyList<NativeRttiSemanticField> semanticFields = InferSemanticRttiFields(cls.ClassName, fields, isRootOwned, rawObjBytes);
+
+        // For live x64 character/hero/actor/player/unit objects, detect inline display names (e.g. +0x08 "Reynauld")
+        // and self-describing equal-stride inline named-stat tables (e.g. damage_low, max_hp, speed_rating, crit_chance).
+        if (cls.PointerWidthBytes == 8 && IsMultiInstanceGameplayClass(cls.ClassName))
+        {
+            displayName = TryExtractInlineCharacterName(rawObjBytes);
+            var inlineStats = ExtractInlineNamedStatFields(source, instanceAddress, fields, rawObjBytes, displayName != null);
+            if (inlineStats.Count > 0)
+            {
+                if (semanticFields.Count == 0)
+                    semanticFields = inlineStats;
+                else
+                {
+                    var merged = new List<NativeRttiSemanticField>(semanticFields);
+                    var seenKeys = new HashSet<string>(semanticFields.Select(s => s.CanonicalKey), StringComparer.OrdinalIgnoreCase);
+                    foreach (var st in inlineStats)
+                    {
+                        if (seenKeys.Add(st.CanonicalKey))
+                            merged.Add(st);
+                    }
+                    semanticFields = merged;
+                }
+            }
+        }
+
+        // For inventory containers, ignore all-zero static prototypes when heap scan already found populated containers
+        if (isInvContainer && !hasPopulatedInvVec && fields.All(f => RankNeighborhoodScalar(f) >= 3))
+            return;
+
+        var candidate = new NativeRttiInstance(cls, instanceAddress, origin, fields, semanticFields, isRootOwned, displayName);
 
         if (atClassCap)
         {
-            // Allow a higher-quality instance (e.g. player-root-owned or live non-zero wallet/health)
-            // to supersede a weaker earlier instance of the same class (e.g. empty stash or stray heap NPC).
+            // Allow a higher-quality instance (e.g. active named party member, player-root-owned, or live non-zero wallet/health)
+            // to supersede a weaker earlier instance of the same class (e.g. blank pool slot or empty stash).
             int weakestIdx = -1;
             int weakestScore = ComputeInstanceQuality(candidate);
             for (int i = 0; i < output.Count; i++)
@@ -3093,21 +3205,24 @@ internal static class NativePeRttiDiscovery
 
     static int ComputeInstanceQuality(NativeRttiInstance inst)
     {
-        int score = inst.IsRootOwned ? 100 : 0;
-        if (inst.SemanticFields is { Count: > 0 })
+        int nonZeroClean = 0;
+        foreach (var f in inst.Fields)
         {
-            score += 40 + Math.Min(30, inst.SemanticFields.Count * 15);
+            if (RankNeighborhoodScalar(f) <= 1) nonZeroClean++;
+        }
+        bool hasSemantics = inst.SemanticFields is { Count: > 0 };
+        bool hasName = !string.IsNullOrEmpty(inst.InstanceDisplayName);
+        int score = (inst.IsRootOwned && (hasSemantics || nonZeroClean > 0 || hasName)) ? 100 : 0;
+        if (hasName) score += 70;
+        if (hasSemantics)
+        {
+            score += 40 + Math.Min(45, inst.SemanticFields!.Count * 15);
             if (inst.SemanticFields.Any(sf => Math.Abs(sf.NumericValue) > 0.001))
                 score += 40;
             if (inst.SemanticFields.Any(sf => sf.NumericValue >= 10.0))
                 score += 10;
             if (inst.SemanticFields.Any(sf => string.Equals(sf.CanonicalKey, "Money", StringComparison.OrdinalIgnoreCase) && sf.NumericValue >= 100.0))
                 score += 25;
-        }
-        int nonZeroClean = 0;
-        foreach (var f in inst.Fields)
-        {
-            if (RankNeighborhoodScalar(f) <= 1) nonZeroClean++;
         }
         score += Math.Min(20, nonZeroClean * 3);
         return score;
@@ -3145,6 +3260,30 @@ internal static class NativePeRttiDiscovery
             || leaf.Contains("tooltip", StringComparison.Ordinal)
             || leaf.Contains("threshold", StringComparison.Ordinal)
             || leaf.Contains("cooldown", StringComparison.Ordinal)
+            || words.Contains("query")
+            || words.Contains("interest")
+            || words.Contains("buff")
+            || words.Contains("log")
+            || words.Contains("logitem")
+            || words.Contains("logdata")
+            || words.Contains("drag")
+            || words.Contains("dragobject")
+            || words.Contains("dragdata")
+            || words.Contains("slotinterface")
+            || words.Contains("interface")
+            || words.Contains("achievement")
+            || words.Contains("sideeffect")
+            || words.Contains("requirement")
+            || words.Contains("entry")
+            || words.Contains("entries")
+            || words.Contains("interaction")
+            || words.Contains("goal")
+            || words.Contains("building")
+            || words.Contains("store")
+            || words.Contains("district")
+            || words.Contains("activity")
+            || words.Contains("preview")
+            || words.Contains("animation")
             || words.Contains("storage")
             || words.Contains("lobby")
             || (leaf.Contains("controller", StringComparison.Ordinal)
@@ -3280,12 +3419,19 @@ internal static class NativePeRttiDiscovery
                  || words.Contains("currency") || words.Contains("gold")
                  || words.Contains("cash") || words.Contains("coin") || words.Contains("coins"))
         {
-            var ints = parsed.Where(x => x.Slot.Kind == NumberKind.Int32 && x.Val is >= 1 and <= 2_000_000_000 && x.Slot.OffsetBytes <= 0xC0).ToList();
+            static bool IsPlausibleMoneyValue(double v, bool rootOwned)
+            {
+                if (v < 1 || v > 500_000_000) return false;
+                if (!rootOwned && v > 10_000_000 && ((long)Math.Round(v) % 100L) != 0) return false;
+                if (v > 50_000_000 && ((long)Math.Round(v) % 100L) != 0) return false;
+                return true;
+            }
+            var ints = parsed.Where(x => x.Slot.Kind == NumberKind.Int32 && IsPlausibleMoneyValue(x.Val, isRootOwned) && x.Slot.OffsetBytes <= 0xC0).ToList();
             var pick = ints.Where(x => x.Val >= 10).OrderByDescending(x => x.Val).FirstOrDefault();
             if (pick.Slot is null && ints.Count > 0) pick = ints.OrderByDescending(x => x.Val).First();
             if (pick.Slot is null)
             {
-                var flts = parsed.Where(x => x.Slot.Kind == NumberKind.Float32 && x.Val is >= 1 and <= 1_000_000_000 && x.Slot.OffsetBytes <= 0xC0).ToList();
+                var flts = parsed.Where(x => x.Slot.Kind == NumberKind.Float32 && IsPlausibleMoneyValue(x.Val, isRootOwned) && x.Slot.OffsetBytes <= 0xC0).ToList();
                 if (flts.Count > 0) pick = flts.OrderByDescending(x => x.Val).First();
             }
             if (pick.Slot is not null)
@@ -3327,18 +3473,36 @@ internal static class NativePeRttiDiscovery
 
     static bool IsInventoryContainerClass(string className)
     {
+        string fullLow = className.ToLowerInvariant();
+        if (fullLow.Contains("drag", StringComparison.Ordinal) || fullLow.Contains("slotinterface", StringComparison.Ordinal)
+            || fullLow.Contains("logitem", StringComparison.Ordinal) || fullLow.Contains("logdata", StringComparison.Ordinal)
+            || fullLow.Contains("query", StringComparison.Ordinal) || fullLow.Contains("interaction", StringComparison.Ordinal)
+            || fullLow.Contains("gui", StringComparison.Ordinal) || fullLow.Contains("hud", StringComparison.Ordinal)
+            || fullLow.Contains("widget", StringComparison.Ordinal) || fullLow.Contains("desc", StringComparison.Ordinal)
+            || fullLow.Contains("def", StringComparison.Ordinal) || fullLow.Contains("config", StringComparison.Ordinal))
+            return false;
+
         int lastSep = className.LastIndexOf("::", StringComparison.Ordinal);
         string rawLeaf = lastSep >= 0 ? className[(lastSep + 2)..] : className;
         var words = TokenizeClassLeafWords(rawLeaf);
         if (words.Contains("money") || words.Contains("wallet") || words.Contains("currency")
             || words.Contains("manager") || words.Contains("container") || words.Contains("module")
-            || words.Contains("gui") || words.Contains("hud") || words.Contains("widget")
-            || words.Contains("desc") || words.Contains("def") || words.Contains("config"))
+            || words.Contains("interface") || words.Contains("buff"))
             return false;
-        return words.Contains("inventory") || words.Contains("ammo") || words.Contains("items")
+        if (words.Contains("inventory") || words.Contains("ammo") || words.Contains("items")
             || words.Contains("bag") || words.Contains("backpack") || words.Contains("token")
             || words.Contains("consumable") || words.Contains("consumables") || words.Contains("craft")
-            || words.Contains("stash") || words.Contains("pouch") || words.Contains("satchel");
+            || words.Contains("stash") || words.Contains("pouch") || words.Contains("satchel"))
+            return true;
+        if (words.Contains("system") && lastSep >= 0)
+        {
+            string nsLow = className[..lastSep].ToLowerInvariant();
+            return nsLow.Contains("inventory", StringComparison.Ordinal)
+                || nsLow.Contains("bag", StringComparison.Ordinal)
+                || nsLow.Contains("backpack", StringComparison.Ordinal)
+                || nsLow.Contains("stash", StringComparison.Ordinal);
+        }
+        return false;
     }
 
     static string? TryReadCleanItemIdentifier(IMemorySource source, ulong rawWord, ref long budget)
@@ -3385,11 +3549,11 @@ internal static class NativePeRttiDiscovery
             .Where(i => IsInventoryContainerClass(i.ClassInfo.ClassName))
             .OrderByDescending(i => i.IsRootOwned)
             .ThenByDescending(i => i.ClassInfo.RelevanceScore)
-            .Take(10)
+            .Take(24)
             .ToArray();
         if (containers.Length == 0) return [];
 
-        const long maxInventoryBudget = 2L * 1024 * 1024;
+        const long maxInventoryBudget = 3L * 1024 * 1024;
         long budget = 0;
         var seenArrays = new HashSet<ulong>();
         var seenItems = new HashSet<ulong>();
@@ -3402,7 +3566,7 @@ internal static class NativePeRttiDiscovery
             if (!source.Read(cont.InstanceAddress, hdrBuf, hdrBuf.Length)) continue;
             budget += hdrBuf.Length;
 
-            // Locate candidate dynamic pointer-array descriptors inside the container header
+            // Locate candidate dynamic pointer-array OR value-type inline-slot vector descriptors inside the container header
             for (int off = 8; off <= hdrBuf.Length - 16 && budget < maxInventoryBudget; off += 8)
             {
                 ulong arrPtr = 0;
@@ -3426,14 +3590,20 @@ internal static class NativePeRttiDiscovery
                     ulong end = BinaryPrimitives.ReadUInt64LittleEndian(hdrBuf.AsSpan(off + 8, 8));
                     ulong cap = BinaryPrimitives.ReadUInt64LittleEndian(hdrBuf.AsSpan(off + 16, 8));
                     if (beg >= 0x10000 && beg < 0x00008000_00000000UL && (beg & 7) == 0
-                        && end > beg && cap >= end && ((end - beg) & 7) == 0)
+                        && end > beg && cap >= end)
                     {
-                        ulong n = (end - beg) / 8;
-                        ulong c = (cap - beg) / 8;
-                        if (n is >= 1 and <= 256 && c <= 4096)
+                        ulong spanBytes = end - beg;
+                        if ((spanBytes & 7) == 0 && spanBytes / 8 is >= 1 and <= 256 && (cap - beg) / 8 <= 4096)
                         {
                             arrPtr = beg;
-                            count = (int)n;
+                            count = (int)(spanBytes / 8);
+                        }
+                        // Layout C: std::vector<InlineNamedSlot> {begin, end, cap} where each contiguous struct slot
+                        // starts with { int32 amount; char type[N]; ... } (e.g. 16 slots x 1448 B = 23168 B).
+                        if (arrPtr == 0 && spanBytes is >= 0x40 and <= 0x12000 && seenArrays.Add(beg))
+                        {
+                            TryCollectInlineValueInventoryVector(source, cont, beg, (int)spanBytes, seenItems, collected, ref budget, maxInventoryBudget);
+                            continue;
                         }
                     }
                 }
@@ -3722,5 +3892,623 @@ internal static class NativePeRttiDiscovery
             }
         }
         return false;
+    }
+
+    static readonly HashSet<string> RejectedCharacterNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "none", "null", "default", "true", "false", "empty", "test", "root", "base", "unknown", "invalid", "void"
+    };
+
+    static readonly string[] InlineStatNameKeywords =
+    [
+        "max_hp", "max_health", "current_hp", "health", "damage", "defense", "protection",
+        "speed", "attack", "crit", "armor", "armour", "dodge", "mana", "stamina", "stress",
+        "accuracy", "riposte", "resist", "shield", "power", "strength", "agility", "intellect",
+        "vitality", "luck", "evade", "parry", "block", "regen", "healing", "energy", "fury",
+        "rage", "morale", "sanity"
+    ];
+
+    static readonly HashSet<string> KnownResourceCurrencyNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "gold", "money", "coin", "coins", "cash", "credit", "credits", "gem", "gems",
+        "crystal", "crystals", "wood", "stone", "iron", "food", "ore", "mana", "shard", "shards",
+        "essence", "soul", "souls", "token", "tokens", "bust", "portrait", "deed", "crest",
+        "blueprint", "oil", "coal", "steel", "silver", "copper", "platinum", "ruby", "diamond",
+        "relic", "honor", "glory", "fame", "prestige", "supply", "supplies", "scrap", "metal",
+        "fuel", "water", "energy", "science", "culture", "faith", "amber", "salt", "spice",
+        "memory", "heirloom", "provision", "torch"
+    };
+
+    static string? TryExtractInlineCharacterName(byte[]? rawObjBytes)
+    {
+        if (rawObjBytes is not { Length: >= 0x20 }) return null;
+        int[] offsets = [0x08, 0x10, 0x18];
+        foreach (int off in offsets)
+        {
+            if (off + 4 > rawObjBytes.Length) continue;
+            int maxEnd = Math.Min(rawObjBytes.Length, off + 32);
+            int nul = Array.IndexOf(rawObjBytes, (byte)0, off, maxEnd - off);
+            if (nul < off + 2 || nul > off + 26) continue;
+            int len = nul - off;
+            byte first = rawObjBytes[off];
+            if (!((first >= (byte)'A' && first <= (byte)'Z') || (first >= (byte)'a' && first <= (byte)'z')))
+                continue;
+            bool ok = true;
+            int letters = 0;
+            for (int i = off; i < nul; i++)
+            {
+                byte b = rawObjBytes[i];
+                if ((b >= (byte)'A' && b <= (byte)'Z') || (b >= (byte)'a' && b <= (byte)'z'))
+                    letters++;
+                else if (b is (byte)' ' or (byte)'-' or (byte)'\'')
+                    continue;
+                else
+                {
+                    ok = false;
+                    break;
+                }
+            }
+            if (!ok || letters < 2) continue;
+            string s = Encoding.ASCII.GetString(rawObjBytes, off, len).Trim();
+            if (s.Length is < 2 or > 26 || RejectedCharacterNames.Contains(s)) continue;
+            return s;
+        }
+        return null;
+    }
+
+    static string? TryReadInlineAsciiIdent(byte[] buf, int off, int maxLen = 36, bool requirePrecedingBoundary = true)
+    {
+        if (off < 0 || off + 2 >= buf.Length) return null;
+        if (requirePrecedingBoundary && off > 0)
+        {
+            byte prev = buf[off - 1];
+            bool prevIsIdentChar = (prev >= (byte)'a' && prev <= (byte)'z')
+                                   || (prev >= (byte)'A' && prev <= (byte)'Z')
+                                   || (prev >= (byte)'0' && prev <= (byte)'9')
+                                   || prev == (byte)'_';
+            if (prevIsIdentChar) return null;
+        }
+        byte first = buf[off];
+        if (!((first >= (byte)'a' && first <= (byte)'z') || (first >= (byte)'A' && first <= (byte)'Z')))
+            return null;
+        int limit = Math.Min(buf.Length, off + maxLen);
+        int end = off;
+        bool hasLower = false;
+        while (end < limit && buf[end] != 0)
+        {
+            byte b = buf[end];
+            bool valid = (b >= (byte)'a' && b <= (byte)'z')
+                         || (b >= (byte)'A' && b <= (byte)'Z')
+                         || (b >= (byte)'0' && b <= (byte)'9')
+                         || b == (byte)'_';
+            if (!valid) return null;
+            if (b >= (byte)'a' && b <= (byte)'z') hasLower = true;
+            end++;
+        }
+        if (end >= limit || buf[end] != 0) return null;
+        int len = end - off;
+        if (len < 2 || !hasLower) return null;
+        return Encoding.ASCII.GetString(buf, off, len);
+    }
+
+    static bool IsInlineGameplayStatName(string name)
+    {
+        if (name.Length is < 3 or > 36) return false;
+        string low = name.ToLowerInvariant();
+        foreach (string kw in InlineStatNameKeywords)
+        {
+            if (low == kw || low.Contains(kw, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 100% cross-game generic scanner for self-describing equal-stride inline named-stat tables embedded inside
+    /// live C++ character/hero/actor RTTI objects (e.g. `{ char statName[32]; ... std::vector<float> mods; }` or
+    /// `{ char statName[32]; float value; }`), plus cross-corroboration of header Current HP against discovered max_hp.
+    /// </summary>
+    static IReadOnlyList<NativeRttiSemanticField> ExtractInlineNamedStatFields(
+        IMemorySource source,
+        ulong instanceAddress,
+        NativeNeighborSlot[] headerFields,
+        byte[]? rawObjBytes,
+        bool hasDisplayName)
+    {
+        int readLen = hasDisplayName ? 0x1200 : 0xA00;
+        var buf = new byte[readLen];
+        if (!source.Read(instanceAddress, buf, buf.Length))
+        {
+            readLen = 0x800;
+            buf = new byte[readLen];
+            if (!source.Read(instanceAddress, buf, buf.Length))
+                return [];
+        }
+
+        // Locate all 4-byte-aligned inline gameplay stat names in the object body
+        var hits = new List<(int Offset, string Name)>();
+        for (int off = 0x20; off <= buf.Length - 0x20; off += 4)
+        {
+            string? ident = TryReadInlineAsciiIdent(buf, off, 36);
+            if (ident != null && IsInlineGameplayStatName(ident))
+                hits.Add((off, ident));
+        }
+        if (hits.Count < 3) return [];
+
+        // Find dominant constant stride S in [0x18 .. 0x100] (4-byte aligned) linking >= 3 consecutive stat names
+        int bestStride = 0;
+        int bestStartOff = -1;
+        int bestChainLen = 0;
+        var offsetSet = new HashSet<int>(hits.Select(h => h.Offset));
+        for (int i = 0; i < hits.Count - 1; i++)
+        {
+            for (int j = i + 1; j < Math.Min(hits.Count, i + 6); j++)
+            {
+                int stride = hits[j].Offset - hits[i].Offset;
+                if (stride is < 0x18 or > 0x100 || (stride & 3) != 0) continue;
+                int chain = 1;
+                int cur = hits[i].Offset;
+                while (cur + stride < buf.Length - 0x18)
+                {
+                    if (offsetSet.Contains(cur + stride))
+                    {
+                        chain++;
+                        cur += stride;
+                    }
+                    else if (cur + stride * 2 < buf.Length - 0x18 && offsetSet.Contains(cur + stride * 2))
+                    {
+                        // Allow 1 intermediate non-keyword stat inside the same array
+                        chain++;
+                        cur += stride * 2;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+                if (chain >= 3 && (chain > bestChainLen || (chain == bestChainLen && stride < bestStride)))
+                {
+                    bestChainLen = chain;
+                    bestStride = stride;
+                    bestStartOff = hits[i].Offset;
+                }
+            }
+        }
+        if (bestStride == 0 || bestStartOff < 0) return [];
+
+        // Walk backward to the true start of the equal-stride table if earlier entries also carry clean identifiers
+        while (bestStartOff - bestStride >= 0x20 && TryReadInlineAsciiIdent(buf, bestStartOff - bestStride, 36, requirePrecedingBoundary: false) != null)
+            bestStartOff -= bestStride;
+
+        var results = new List<NativeRttiSemanticField>();
+        var seenStatNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        double? discoveredMaxHp = null;
+
+        for (int entryOff = bestStartOff; entryOff + bestStride <= buf.Length && results.Count < 16; entryOff += bestStride)
+        {
+            string? statName = TryReadInlineAsciiIdent(buf, entryOff, 36, requirePrecedingBoundary: false);
+            if (statName == null || !IsInlineGameplayStatName(statName)) break;
+            if (!seenStatNames.Add(statName)) continue;
+
+            // Skip obscure zero-value proc stats unless they actually carry a non-zero scalar
+            ulong valueAddr = 0;
+            NumberKind valueKind = NumberKind.Float32;
+            double valueNum = 0;
+            string offsetLabel = $"+0x{entryOff:X}";
+            bool hasValidVector = false;
+
+            // Case 1: 1-hop std::vector<float / StatMod> payload inside the entry
+            int minVecOff = ((entryOff + 0x18 + 7) & ~7);
+            int maxVecOff = entryOff + bestStride - 24;
+            for (int vo = minVecOff; vo <= maxVecOff; vo += 8)
+            {
+                ulong beg = BinaryPrimitives.ReadUInt64LittleEndian(buf.AsSpan(vo, 8));
+                ulong end = BinaryPrimitives.ReadUInt64LittleEndian(buf.AsSpan(vo + 8, 8));
+                ulong cap = BinaryPrimitives.ReadUInt64LittleEndian(buf.AsSpan(vo + 16, 8));
+                if (beg < 0x10000 || beg >= 0x00008000_00000000UL || (beg & 3) != 0) continue;
+                if (end <= beg || cap < end) continue;
+                ulong span = end - beg;
+                if (span < 4 || span > 0x80 || (span & 3) != 0 || cap - beg > 0x400) continue;
+
+                var payBuf = new byte[(int)span];
+                if (!source.Read(beg, payBuf, payBuf.Length)) continue;
+                hasValidVector = true;
+                int foundOff = -1;
+                float foundVal = 0f;
+                for (int po = 0; po + 4 <= payBuf.Length; po += 4)
+                {
+                    float fv = BinaryPrimitives.ReadSingleLittleEndian(payBuf.AsSpan(po, 4));
+                    if (float.IsFinite(fv) && Math.Abs(fv) is >= 0.001f and <= 100_000f
+                        && (foundOff < 0 || Math.Abs(fv) > Math.Abs(foundVal)))
+                    {
+                        foundOff = po;
+                        foundVal = fv;
+                    }
+                }
+                if (foundOff >= 0)
+                {
+                    valueAddr = beg + (ulong)foundOff;
+                    valueKind = NumberKind.Float32;
+                    valueNum = foundVal;
+                    offsetLabel = $"+0x{entryOff:X}->+0x{foundOff:X}";
+                    break;
+                }
+            }
+
+            // Case 2: Direct inline Float32 scalar inside the entry (ONLY when entry is NOT vector-backed,
+            // so we never mistake a trailing max-clamp constant like 0.8f / FLT_MAX for an empty vector stat).
+            if (valueAddr == 0 && !hasValidVector)
+            {
+                int strEnd = entryOff + statName.Length + 1;
+                int aligned = (strEnd + 3) & ~3;
+                for (int so = aligned; so + 4 <= entryOff + bestStride; so += 4)
+                {
+                    float fv = BinaryPrimitives.ReadSingleLittleEndian(buf.AsSpan(so, 4));
+                    if (float.IsFinite(fv) && Math.Abs(fv) is >= 0.01f and <= 100_000f)
+                    {
+                        valueAddr = instanceAddress + (ulong)so;
+                        valueKind = NumberKind.Float32;
+                        valueNum = fv;
+                        offsetLabel = $"+0x{so:X}";
+                        break;
+                    }
+                }
+            }
+
+            if (valueAddr == 0) continue;
+
+            string canonical = statName.Equals("max_hp", StringComparison.OrdinalIgnoreCase)
+                || statName.Equals("max_health", StringComparison.OrdinalIgnoreCase)
+                ? "MaxHealth"
+                : statName;
+            if (canonical == "MaxHealth" && valueNum is >= 5.0 and <= 100_000.0)
+                discoveredMaxHp = valueNum;
+
+            results.Add(new NativeRttiSemanticField(canonical, offsetLabel, valueAddr, valueKind, valueNum, 11));
+        }
+
+        // Cross-corroborate Current HP (`Health`) in object header [+0x08..+0xC0] against discovered MaxHealth (zero hardcoded offsets!)
+        if (discoveredMaxHp is double maxHp && !results.Any(r => r.CanonicalKey.Equals("Health", StringComparison.OrdinalIgnoreCase)))
+        {
+            NativeNeighborSlot? exactHp = null;
+            NativeNeighborSlot? injuredHp = null;
+            foreach (var f in headerFields)
+            {
+                if (f.Kind != NumberKind.Float32 || f.OffsetBytes is < 8 or > 0xC0) continue;
+                if (!double.TryParse(f.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double fv) || !double.IsFinite(fv))
+                    continue;
+                if (Math.Abs(fv - maxHp) <= 0.01)
+                {
+                    exactHp = f;
+                    break;
+                }
+                if (injuredHp == null && fv >= 2.0 && fv < maxHp && Math.Abs(fv - Math.Round(fv)) <= 0.05)
+                {
+                    injuredHp = f;
+                }
+            }
+            var chosenHp = exactHp ?? injuredHp;
+            if (chosenHp != null && double.TryParse(chosenHp.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double hpVal))
+            {
+                results.Insert(0, new NativeRttiSemanticField(
+                    "Health",
+                    chosenHp.RelativeOffset,
+                    chosenHp.Address,
+                    chosenHp.Kind,
+                    hpVal,
+                    exactHp != null ? 12 : 11));
+            }
+        }
+
+        return results;
+    }
+
+    static bool IsNoisyInlineInventoryType(string typeName)
+    {
+        string low = typeName.ToLowerInvariant();
+        return low.Contains("quest_item", StringComparison.Ordinal)
+            || low.Contains("survive_", StringComparison.Ordinal)
+            || low.Contains("hero_class", StringComparison.Ordinal)
+            || low.Contains("activate_", StringComparison.Ordinal)
+            || low.Contains("static_", StringComparison.Ordinal)
+            || low.Contains("override", StringComparison.Ordinal)
+            || low.Contains("final_room", StringComparison.Ordinal)
+            || low.Contains("none", StringComparison.Ordinal)
+            || low.Contains("null", StringComparison.Ordinal)
+            || low.StartsWith("set_", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Layout C for CollectInventoryContainerItems: value-type `std::vector&lt;InlineNamedSlot&gt;` inside an
+    /// Inventory RTTI container where fixed-stride slots start with `{ int32 amount; char type[N]; ... }`.
+    /// Every discovered item is guarded by the owning container's vftable.
+    /// </summary>
+    static void TryCollectInlineValueInventoryVector(
+        IMemorySource source,
+        NativeRttiInstance container,
+        ulong arrayStart,
+        int spanBytes,
+        HashSet<ulong> seenItems,
+        List<NativeInventoryItemScalar> collected,
+        ref long budget,
+        long maxBudget)
+    {
+        int readLen = Math.Min(spanBytes, 32768);
+        if (budget + readLen > maxBudget) return;
+        var buf = new byte[readLen];
+        if (!source.Read(arrayStart, buf, readLen)) return;
+        budget += readLen;
+
+        // First slot must begin with a clean positive stack amount + clean ASCII item/resource identifier at +0x04
+        int firstAmt = BinaryPrimitives.ReadInt32LittleEndian(buf.AsSpan(0, 4));
+        string? firstType = TryReadInlineAsciiIdent(buf, 4, 36);
+        if (firstAmt is < 1 or > 999_999 || firstType == null || firstType.Length < 3 || IsNoisyInlineInventoryType(firstType))
+            return;
+
+        // Deduce slot stride from standard inventory slot counts dividing spanBytes
+        int[] candidateSlotCounts = [16, 12, 8, 20, 24, 32, 10, 6, 4, 48, 64, 2, 1];
+        int chosenStride = 0;
+        foreach (int n in candidateSlotCounts)
+        {
+            if (spanBytes % n != 0) continue;
+            int s = spanBytes / n;
+            if (s is < 0x20 or > 0x1000 || (s & 3) != 0) continue;
+            // Verify slot 0's type doesn't collide and if slot 1 is populated it also aligns cleanly
+            chosenStride = s;
+            if (n >= 2 && s + 8 <= buf.Length)
+            {
+                int amt1 = BinaryPrimitives.ReadInt32LittleEndian(buf.AsSpan(s, 4));
+                string? type1 = TryReadInlineAsciiIdent(buf, s + 4, 36);
+                if (amt1 is >= 0 and <= 999_999 && type1 != null && !IsNoisyInlineInventoryType(type1))
+                    break;
+            }
+            if (n == 16) break;
+        }
+        if (chosenStride == 0) chosenStride = spanBytes;
+
+        int maxSlots = Math.Min(spanBytes / chosenStride, buf.Length / chosenStride);
+        for (int idx = 0; idx < maxSlots && collected.Count < 128; idx++)
+        {
+            int off = idx * chosenStride;
+            if (off + 0x10 > buf.Length) break;
+            int amt = BinaryPrimitives.ReadInt32LittleEndian(buf.AsSpan(off, 4));
+            if (amt is < 1 or > 999_999) continue;
+            string? itemType = TryReadInlineAsciiIdent(buf, off + 4, 36);
+            if (itemType == null || itemType.Length < 3 || IsNoisyInlineInventoryType(itemType)) continue;
+
+            // Optional subtype/id string at +0x48 (e.g. type="heirloom", id="crest")
+            string itemLabel = itemType;
+            if (off + 0x58 <= buf.Length)
+            {
+                string? subId = TryReadInlineAsciiIdent(buf, off + 0x48, 36);
+                if (subId != null && subId.Length >= 3 && !IsNoisyInlineInventoryType(subId)
+                    && !subId.Equals(itemType, StringComparison.OrdinalIgnoreCase))
+                    itemLabel = $"{itemType}_{subId}";
+            }
+
+            ulong qtyAddr = arrayStart + (ulong)off;
+            if (!seenItems.Add(qtyAddr)) continue;
+            int pScore = ScoreInventoryItemPriority(container.ClassInfo.ClassName, itemLabel, amt) + 15;
+            collected.Add(new NativeInventoryItemScalar(
+                container.ClassInfo.ClassName,
+                itemLabel,
+                container.InstanceAddress,
+                container.ClassInfo.VftableAddress,
+                qtyAddr,
+                amt,
+                8,
+                pScore));
+        }
+    }
+
+    /// <summary>
+    /// 100% cross-game generic scanner for static-rooted value-type named resource/currency vectors
+    /// (`.data` root pointer -> singleton object -> `std::vector&lt;NamedEntry&gt; { begin, end, cap }` where
+    /// consecutive fixed-stride entries hold `{ int32 amount; char name[N]; }` or `{ char name[N]; ...; int32 amount; }`).
+    /// Strictly gated by vector geometry, constant stride divisibility, >= 3 clean identifiers with >= 2 known
+    /// resource/currency names, clean [0..100M] integer amounts, and guarded on write by the inline ASCII name bytes.
+    /// </summary>
+    static IReadOnlyList<NativeNamedResourceScalar> CollectStaticRootedResourceVectors(
+        IMemorySource source,
+        IReadOnlyList<PeLayout> layouts)
+    {
+        var collected = new List<NativeNamedResourceScalar>();
+        var seenRoots = new HashSet<ulong>();
+        var seenVectors = new HashSet<ulong>();
+        var seenValueAddrs = new HashSet<ulong>();
+        const ulong addrLimit = 0x00008000_00000000UL;
+        const int maxRoots = 4096;
+        const long maxBudget = 24L * 1024 * 1024;
+        const long maxMillis = 500;
+        long budget = 0;
+        var sw = Stopwatch.StartNew();
+
+        bool IsInsideAnyModule(ulong addr)
+        {
+            for (int i = 0; i < layouts.Count; i++)
+            {
+                ulong b = layouts[i].Module.Address;
+                ulong e = b + (ulong)layouts[i].Module.Length;
+                if (addr >= b && addr < e) return true;
+            }
+            return false;
+        }
+
+        var rootBuf = new byte[0x1200];
+        foreach (var layout in layouts)
+        {
+            if (layout.PointerWidthBytes != 8 || !source.IsAlive || budget >= maxBudget || collected.Count >= 32) break;
+            foreach (var sec in layout.Sections.Where(IsWritableDataSection))
+            {
+                if (budget >= maxBudget || collected.Count >= 32) break;
+                int len = (int)Math.Min(sec.VirtualSize, MaxStaticDataScanBytes);
+                if (len < 8) continue;
+                ulong secBase = layout.Module.Address + sec.VirtualAddress;
+                if (ReadSectionChunked(source, secBase, len) is not { } secBuf) continue;
+
+                for (int off = 0; off <= secBuf.Length - 8 && seenRoots.Count < maxRoots && budget < maxBudget && collected.Count < 32 && sw.ElapsedMilliseconds < maxMillis; off += 8)
+                {
+                    ulong rootPtr = BinaryPrimitives.ReadUInt64LittleEndian(secBuf.AsSpan(off, 8));
+                    if (rootPtr < 0x10000 || rootPtr >= addrLimit || (rootPtr & 7) != 0) continue;
+                    if (IsInsideAnyModule(rootPtr) || !seenRoots.Add(rootPtr)) continue;
+
+                    int gotLen = rootBuf.Length;
+                    if (!source.Read(rootPtr, rootBuf, gotLen))
+                    {
+                        gotLen = 0x400;
+                        if (!source.Read(rootPtr, rootBuf, gotLen)) continue;
+                    }
+                    budget += gotLen;
+
+                    // Scan 8-byte-aligned std::vector {begin, end, cap} headers inside the rooted singleton
+                    for (int vo = 0; vo <= gotLen - 24 && budget < maxBudget && collected.Count < 32; vo += 8)
+                    {
+                        ulong beg = BinaryPrimitives.ReadUInt64LittleEndian(rootBuf.AsSpan(vo, 8));
+                        ulong end = BinaryPrimitives.ReadUInt64LittleEndian(rootBuf.AsSpan(vo + 8, 8));
+                        ulong cap = BinaryPrimitives.ReadUInt64LittleEndian(rootBuf.AsSpan(vo + 16, 8));
+                        if (beg < 0x10000 || beg >= addrLimit || (beg & 7) != 0) continue;
+                        if (end <= beg || cap < end) continue;
+                        ulong span = end - beg;
+                        if (span < 0x40 || span > 0x2000 || cap - beg > 0x4000) continue;
+                        if (IsInsideAnyModule(beg) || !seenVectors.Add(beg)) continue;
+
+                        var vecBuf = new byte[(int)span];
+                        if (!source.Read(beg, vecBuf, vecBuf.Length)) continue;
+                        budget += vecBuf.Length;
+
+                        if (TryExtractNamedResourceVectorEntries(vecBuf, beg, $"{layout.Module.Name}+0x{sec.VirtualAddress + (uint)off:X}", seenValueAddrs, collected))
+                            break;
+                    }
+                }
+            }
+        }
+
+        return collected
+            .OrderByDescending(r => r.PriorityScore)
+            .ThenByDescending(r => r.Value)
+            .ThenBy(r => r.ResourceName, StringComparer.OrdinalIgnoreCase)
+            .Take(32)
+            .ToArray();
+    }
+
+    internal static bool TryExtractNamedResourceVectorEntries(
+        byte[] vecBuf,
+        ulong baseAddr,
+        string sourceLabel,
+        HashSet<ulong> seenValueAddrs,
+        List<NativeNamedResourceScalar> output)
+    {
+        int span = vecBuf.Length;
+        for (int stride = 0x14; stride <= 0x100; stride += 4)
+        {
+            if (span % stride != 0) continue;
+            int count = span / stride;
+            if (count is < 3 or > 64) continue;
+
+            // Pattern A: { int32 amount (+0x00); char name[N] (+0x04); ... }
+            int validA = 0, knownA = 0;
+            var namesA = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var entriesA = new List<(string Name, ulong ValAddr, ulong NameAddr, int Amount)>(count);
+            for (int i = 0; i < count; i++)
+            {
+                int eo = i * stride;
+                int amt = BinaryPrimitives.ReadInt32LittleEndian(vecBuf.AsSpan(eo, 4));
+                string? name = TryReadInlineAsciiIdent(vecBuf, eo + 4, Math.Min(32, stride - 4));
+                if (amt is < 0 or > 100_000_000 || name == null || name.Length < 2) continue;
+                if (!namesA.Add(name)) continue;
+                validA++;
+                if (KnownResourceCurrencyNames.Contains(name)) knownA++;
+                entriesA.Add((name, baseAddr + (ulong)eo, baseAddr + (ulong)(eo + 4), amt));
+            }
+
+            if (validA >= 3 && validA * 100 >= count * 75 && knownA >= 2)
+            {
+                foreach (var e in entriesA)
+                {
+                    if (!seenValueAddrs.Add(e.ValAddr)) continue;
+                    int prio = e.Name.Equals("gold", StringComparison.OrdinalIgnoreCase)
+                               || e.Name.Equals("money", StringComparison.OrdinalIgnoreCase)
+                               || e.Name.Equals("coin", StringComparison.OrdinalIgnoreCase)
+                        ? 100
+                        : KnownResourceCurrencyNames.Contains(e.Name) ? 85 : 65;
+                    if (e.Amount > 0) prio += 10;
+                    output.Add(new NativeNamedResourceScalar(
+                        sourceLabel,
+                        e.Name,
+                        e.ValAddr,
+                        e.NameAddr,
+                        Encoding.ASCII.GetBytes(e.Name + "\0"),
+                        NumberKind.Int32,
+                        e.Amount,
+                        prio));
+                }
+                return true;
+            }
+
+            // Pattern B: { char name[N] (+0x00); ...; int32 amount (+valOff); }
+            int validNamesB = 0, knownB = 0;
+            var namesB = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < count; i++)
+            {
+                string? name = TryReadInlineAsciiIdent(vecBuf, i * stride, Math.Min(32, stride - 4));
+                if (name == null || name.Length < 2 || !namesB.Add(name)) continue;
+                validNamesB++;
+                if (KnownResourceCurrencyNames.Contains(name)) knownB++;
+            }
+            if (validNamesB >= 3 && validNamesB * 100 >= count * 75 && knownB >= 2)
+            {
+                int bestValOff = -1, bestScore = -1;
+                for (int vo = 0x10; vo + 4 <= stride; vo += 4)
+                {
+                    int ok = 0, nonZero = 0;
+                    for (int i = 0; i < count; i++)
+                    {
+                        int v = BinaryPrimitives.ReadInt32LittleEndian(vecBuf.AsSpan(i * stride + vo, 4));
+                        if (v is >= 0 and <= 100_000_000)
+                        {
+                            ok++;
+                            if (v > 0 && v < 10_000_000) nonZero++;
+                        }
+                    }
+                    if (ok == count && nonZero >= 1 && nonZero * 100 + ok > bestScore)
+                    {
+                        bestScore = nonZero * 100 + ok;
+                        bestValOff = vo;
+                    }
+                }
+                if (bestValOff >= 0)
+                {
+                    for (int i = 0; i < count; i++)
+                    {
+                        int eo = i * stride;
+                        string? name = TryReadInlineAsciiIdent(vecBuf, eo, Math.Min(32, stride - 4));
+                        if (name == null) continue;
+                        int amt = BinaryPrimitives.ReadInt32LittleEndian(vecBuf.AsSpan(eo + bestValOff, 4));
+                        ulong valAddr = baseAddr + (ulong)(eo + bestValOff);
+                        if (!seenValueAddrs.Add(valAddr)) continue;
+                        int prio = ePrio(name, amt);
+                        output.Add(new NativeNamedResourceScalar(
+                            sourceLabel,
+                            name,
+                            valAddr,
+                            baseAddr + (ulong)eo,
+                            Encoding.ASCII.GetBytes(name + "\0"),
+                            NumberKind.Int32,
+                            amt,
+                            prio));
+                    }
+                    return true;
+                }
+            }
+        }
+        return false;
+
+        static int ePrio(string name, int amt)
+        {
+            int p = name.Equals("gold", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("money", StringComparison.OrdinalIgnoreCase)
+                ? 100 : KnownResourceCurrencyNames.Contains(name) ? 85 : 65;
+            return amt > 0 ? p + 10 : p;
+        }
     }
 }

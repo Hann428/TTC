@@ -29,7 +29,9 @@ internal sealed class NativeAdapterSession : IProbeAdapter, IProbeScalarAddressR
         bool IsDynamicCompanion = false,
         ulong OwnerBaseAddress = 0,
         ulong ExpectedModuleBase = 0,
-        int ExpectedModuleLength = 0);
+        int ExpectedModuleLength = 0,
+        ulong GuardInlineAddress = 0,
+        byte[]? ExpectedInlineGuardBytes = null);
 
     readonly Godot4LockSession locks;
     readonly WriteSnapbackTracker snapback = new();
@@ -279,8 +281,11 @@ internal sealed class NativeAdapterSession : IProbeAdapter, IProbeScalarAddressR
         string invNote = cached.InventoryItems is { Count: > 0 }
             ? $"、{cached.InventoryItems.Count} 项背包与弹药"
             : "";
+        string resNote = cached.NamedResources is { Count: > 0 }
+            ? $"、{cached.NamedResources.Count} 项资源与货币"
+            : "";
         string status = hasAny
-            ? $"原生 PE 已发现 {cached.ExportGlobals.Count} 项导出全局、{cached.Instances.Count} 个 RTTI 实例{cvarNote}{invNote}、{cachedCode?.StaticGlobals.Count ?? 0} 项代码静态全局{ecsNote}{boundNote}{codeNote}。"
+            ? $"原生 PE 已发现 {cached.ExportGlobals.Count} 项导出全局、{cached.Instances.Count} 个 RTTI 实例{cvarNote}{resNote}{invNote}、{cachedCode?.StaticGlobals.Count ?? 0} 项代码静态全局{ecsNote}{boundNote}{codeNote}。"
             : $"未发现直接可绑定的 RTTI/静态全局{codeNote}；请转第 2 页「代码结构反演 / 多值联合」或第 3 页「游戏数据表」。";
 
         return Snapshot(request, budget, ticks, status, players, complete: true, writeResult: writeResult,
@@ -557,11 +562,45 @@ internal sealed class NativeAdapterSession : IProbeAdapter, IProbeScalarAddressR
             .ToArray();
 
         bool hasEcsCore = ecsDiscovery is { Fields.Count: > 0 };
-        if (hasEcsCore || semanticCandidates.Length > 0)
+        bool hasNamedResources = discovery.NamedResources is { Count: > 0 };
+        if (hasEcsCore || semanticCandidates.Length > 0 || hasNamedResources)
         {
             const string coreId = "native:player-core";
             var coreFields = new List<EngineAttribute>();
             var usedCanonical = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (hasNamedResources)
+            {
+                foreach (var res in discovery.NamedResources!)
+                {
+                    if (!VerifyInlineGuard(source, res.GuardNameAddress, res.ExpectedGuardNameBytes)) continue;
+                    if (!TryReadCurrent(source, res.ValueAddress, res.Kind, out string current)) continue;
+                    string fieldName = $"wallet.{res.ResourceName}";
+                    if (bindings.ContainsKey((coreId, fieldName))) continue;
+                    string displayLabel = $"资源 · {res.ResourceName}";
+                    bindings[(coreId, fieldName)] = new NativeFieldBinding(
+                        coreId, fieldName, res.ValueAddress, res.Kind, null, null,
+                        discovery.PointerWidthBytes, displayLabel, res.ResourceName,
+                        GuardInlineAddress: res.GuardNameAddress,
+                        ExpectedInlineGuardBytes: res.ExpectedGuardNameBytes);
+                    coreFields.Add(new EngineAttribute(
+                        Name: fieldName,
+                        Value: current,
+                        Type: res.Kind.ToString(),
+                        Label: displayLabel,
+                        Note: $"静态根值类型资源数组（{res.SourceLabel} · 键名守卫）；修改后实际游戏效果待实机核对",
+                        CanTrialWrite: writeAllowed,
+                        SourceName: res.ResourceName,
+                        Group: "资源与货币",
+                        EvidenceRank: res.PriorityScore >= 95 ? 12 : 10,
+                        CanLock: writeAllowed)
+                    {
+                        ShowInQuickPanel = true,
+                        StorageBinding = $"0x{res.ValueAddress:X}:{res.Kind}",
+                        Structure = new AttributeStructure(OwnerClassToken: "Wallet", Topology: "rtti_wallet", StorageKind: res.Kind.ToString())
+                    });
+                }
+            }
 
             if (hasEcsCore)
             {
@@ -612,30 +651,37 @@ internal sealed class NativeAdapterSession : IProbeAdapter, IProbeScalarAddressR
             {
                 var orderedSem = semanticCandidates
                     .SelectMany(inst => inst.SemanticFields!.Select(sf => (Inst: inst, Field: sf)))
-                    .OrderBy(x => CoreSemanticDisplayOrder(x.Field.CanonicalKey))
+                    .OrderByDescending(x => !string.IsNullOrEmpty(x.Inst.InstanceDisplayName))
+                    .ThenBy(x => x.Inst.InstanceDisplayName ?? "", StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(x => CoreSemanticDisplayOrder(x.Field.CanonicalKey))
                     .ThenByDescending(x => x.Inst.IsRootOwned)
                     .ThenByDescending(x => x.Field.ConfidenceRank)
                     .ThenByDescending(x => string.Equals(x.Field.CanonicalKey, "Money", StringComparison.OrdinalIgnoreCase) ? x.Field.NumericValue : (x.Field.NumericValue >= 10.0 ? 1.0 : 0.0));
 
                 foreach (var (inst, sf) in orderedSem)
                 {
-                    if (!usedCanonical.Add(sf.CanonicalKey)) continue;
+                    string? heroName = inst.InstanceDisplayName;
+                    string dedupKey = string.IsNullOrEmpty(heroName) ? sf.CanonicalKey : $"{heroName}.{sf.CanonicalKey}";
+                    if (!usedCanonical.Add(dedupKey)) continue;
                     if (!TryReadCurrent(source, sf.Address, sf.Kind, out string current)) continue;
-                    string fieldName = $"rtti.{sf.CanonicalKey}";
+                    string fieldName = string.IsNullOrEmpty(heroName) ? $"rtti.{sf.CanonicalKey}" : $"rtti.{heroName}.{sf.CanonicalKey}";
                     if (bindings.ContainsKey((coreId, fieldName))) continue;
                     string provenance = $"{inst.ClassInfo.ClassName}{sf.OffsetLabel}";
+                    string label = string.IsNullOrEmpty(heroName)
+                        ? provenance
+                        : $"{heroName} · {FriendlyInlineStatZh(sf.CanonicalKey)}";
                     bindings[(coreId, fieldName)] = new NativeFieldBinding(
                         coreId, fieldName, sf.Address, sf.Kind, inst.InstanceAddress, inst.ClassInfo.VftableAddress,
-                        inst.ClassInfo.PointerWidthBytes, sf.CanonicalKey, sf.CanonicalKey);
+                        inst.ClassInfo.PointerWidthBytes, label, sf.CanonicalKey);
                     coreFields.Add(new EngineAttribute(
                         Name: fieldName,
                         Value: current,
                         Type: sf.Kind.ToString(),
-                        Label: provenance,
+                        Label: label,
                         Note: $"MSVC RTTI 实时组件候选（{provenance} · 来源 {inst.Origin}，虚表守卫）；实际游戏效果待实机核对",
                         CanTrialWrite: writeAllowed,
                         SourceName: sf.CanonicalKey,
-                        Group: "玩家实时状态",
+                        Group: string.IsNullOrEmpty(heroName) ? "玩家实时状态" : $"角色 · {heroName}",
                         EvidenceRank: sf.ConfidenceRank,
                         CanLock: writeAllowed)
                     {
@@ -914,10 +960,45 @@ internal sealed class NativeAdapterSession : IProbeAdapter, IProbeScalarAddressR
                 });
             }
 
+            if (inst.SemanticFields is { Count: > 0 })
+            {
+                foreach (var sf in inst.SemanticFields)
+                {
+                    if (!TryReadCurrent(source, sf.Address, sf.Kind, out string sfCurrent)) continue;
+                    string sfName = $"sem.{sf.CanonicalKey}";
+                    if (bindings.ContainsKey((id, sfName))) continue;
+                    string sfLabel = string.IsNullOrEmpty(inst.InstanceDisplayName)
+                        ? FriendlyInlineStatZh(sf.CanonicalKey)
+                        : $"{inst.InstanceDisplayName} · {FriendlyInlineStatZh(sf.CanonicalKey)}";
+                    bindings[(id, sfName)] = new NativeFieldBinding(
+                        id, sfName, sf.Address, sf.Kind, inst.InstanceAddress, inst.ClassInfo.VftableAddress,
+                        inst.ClassInfo.PointerWidthBytes, sfLabel, sf.CanonicalKey);
+                    fields.Add(new EngineAttribute(
+                        Name: sfName,
+                        Value: sfCurrent,
+                        Type: sf.Kind.ToString(),
+                        Label: sfLabel,
+                        Note: $"MSVC RTTI 命名属性（{inst.ClassInfo.ClassName}{sf.OffsetLabel} · 虚表守卫）；实际游戏效果待实机核对",
+                        CanTrialWrite: writeAllowed,
+                        SourceName: sf.CanonicalKey,
+                        Group: string.IsNullOrEmpty(inst.InstanceDisplayName) ? inst.ClassInfo.ClassName : inst.InstanceDisplayName,
+                        EvidenceRank: sf.ConfidenceRank,
+                        CanLock: writeAllowed)
+                    {
+                        ShowInQuickPanel = true,
+                        StorageBinding = $"0x{sf.Address:X}:{sf.Kind}",
+                        Structure = new AttributeStructure(OwnerClassToken: inst.ClassInfo.ClassName, Topology: "rtti_instance", StorageKind: sf.Kind.ToString())
+                    });
+                }
+            }
+
             if (fields.Count > 0)
             {
+                string instTitle = string.IsNullOrEmpty(inst.InstanceDisplayName)
+                    ? $"{inst.ClassInfo.ClassName} #{instNo}"
+                    : $"{inst.ClassInfo.ClassName} · {inst.InstanceDisplayName}";
                 players.Add(new EnginePlayer(id, slot++, snapback.Annotate(id, fields.ToArray(), activeLocks),
-                    $"{inst.ClassInfo.ClassName} #{instNo}",
+                    instTitle,
                     $"MSVC RTTI 虚表实例（{inst.Origin} · {fields.Count} 项标量）"));
             }
         }
@@ -954,7 +1035,7 @@ internal sealed class NativeAdapterSession : IProbeAdapter, IProbeScalarAddressR
             }
         }
 
-        if (deferredGenericCodeGlobals != null)
+        if (deferredGenericCodeGlobals != null && players.Count == 0)
             players.Add(deferredGenericCodeGlobals);
 
         return players;
@@ -980,6 +1061,9 @@ internal sealed class NativeAdapterSession : IProbeAdapter, IProbeScalarAddressR
         if (binding.GuardVptrAddress is ulong vptrAddr && binding.ExpectedVftable is ulong expectedVft
             && !VerifyVptr(source, vptrAddr, expectedVft, binding.PointerWidthBytes))
             return new(false, false, "对象虚表指针已失效或更换；没有写入。");
+        if (binding.GuardInlineAddress != 0 && binding.ExpectedInlineGuardBytes is { Length: > 0 } expInline
+            && !VerifyInlineGuard(source, binding.GuardInlineAddress, expInline))
+            return new(false, false, "资源键名守卫已变化或对象已重建，请重新识别；没有写入。");
         if (ResolveLockTarget(source, write.Identity, write.Field) is { } currentTarget && locks.Conflicts(currentTarget))
             return new(false, false, "该字段正在锁定，请先解除锁定再应用；没有写入。");
 
@@ -1037,6 +1121,9 @@ internal sealed class NativeAdapterSession : IProbeAdapter, IProbeScalarAddressR
         if (binding.GuardVptrAddress is ulong preWriteVptrAddr && binding.ExpectedVftable is ulong preWriteVft
             && !VerifyVptr(source, preWriteVptrAddr, preWriteVft, binding.PointerWidthBytes))
             return new(false, false, "写前复核对象虚表指针已失效或更换；没有写入。");
+        if (binding.GuardInlineAddress != 0 && binding.ExpectedInlineGuardBytes is { Length: > 0 } preExpInline
+            && !VerifyInlineGuard(source, binding.GuardInlineAddress, preExpInline))
+            return new(false, false, "写前复核资源键名守卫已变化；没有写入。");
         if (!source.Write(binding.Address, encoded))
             return new(true, false, "原生内存写入失败。");
         if (!TryReadCurrent(source, binding.Address, binding.Kind, binding.IsBoolean, out string after))
@@ -1119,16 +1206,20 @@ internal sealed class NativeAdapterSession : IProbeAdapter, IProbeScalarAddressR
         if (binding.GuardVptrAddress is ulong vptrAddr && binding.ExpectedVftable is ulong expectedVft
             && !VerifyVptr(source, vptrAddr, expectedVft, binding.PointerWidthBytes))
             return null;
+        if (binding.GuardInlineAddress != 0 && binding.ExpectedInlineGuardBytes is { Length: > 0 } lockInlineGuard
+            && !VerifyInlineGuard(source, binding.GuardInlineAddress, lockInlineGuard))
+            return null;
 
         string current = binding.IsBoolean
             ? (buf[0] == 0 ? "false" : "true")
             : Numbers.Format(buf, binding.Kind);
         if (binding.IsBoolean && buf[0] > 1) return null;
+        ulong guardAddr = binding.GuardVptrAddress ?? binding.GuardInlineAddress;
         byte[]? guardBytes = binding.GuardVptrAddress is not null
             ? (binding.PointerWidthBytes == 4
                 ? BitConverter.GetBytes((uint)binding.ExpectedVftable!.Value)
                 : BitConverter.GetBytes(binding.ExpectedVftable!.Value))
-            : null;
+            : binding.ExpectedInlineGuardBytes;
         bool hasSnap = snapback.HasSnapback(identity, fieldName);
         string typeText = binding.IsBoolean ? "Bool" : binding.Kind.ToString();
         var field = new EngineAttribute(binding.FieldName, current, typeText, binding.DisplayLabel, CanTrialWrite: true)
@@ -1137,7 +1228,7 @@ internal sealed class NativeAdapterSession : IProbeAdapter, IProbeScalarAddressR
             ObservedSnapback = hasSnap,
             RevertProne = hasSnap
         };
-        var storage = new Godot4Storage(binding.Address, buf, field, binding.GuardVptrAddress ?? 0, guardBytes);
+        var storage = new Godot4Storage(binding.Address, buf, field, guardAddr, guardBytes);
         bool intOnly = binding.IsBoolean || binding.Kind is not (NumberKind.Float32 or NumberKind.Float64);
         var (min, max) = binding.IsBoolean ? (0d, 1d) : binding.Kind switch
         {
@@ -1288,6 +1379,36 @@ internal sealed class NativeAdapterSession : IProbeAdapter, IProbeScalarAddressR
         ulong actual = ptrWidth == 4 ? BitConverter.ToUInt32(buf, 0) : BitConverter.ToUInt64(buf, 0);
         return actual == expectedVftable;
     }
+
+    static bool VerifyInlineGuard(IMemorySource source, ulong guardAddress, byte[] expectedBytes)
+    {
+        if (guardAddress < 0x10000UL || expectedBytes.Length == 0 || expectedBytes.Length > 64) return false;
+        var buf = new byte[expectedBytes.Length];
+        if (!source.Read(guardAddress, buf, buf.Length)) return false;
+        return buf.AsSpan().SequenceEqual(expectedBytes);
+    }
+
+    static string FriendlyInlineStatZh(string canonicalKey) => canonicalKey.ToLowerInvariant() switch
+    {
+        "health" => "当前生命",
+        "maxhealth" or "max_hp" or "max_health" => "生命上限",
+        "damage_low" or "min_damage" => "最低伤害",
+        "damage_high" or "max_damage" => "最高伤害",
+        "defense_rating" or "dodge" => "闪避",
+        "protection_rating" or "armor" or "armour" => "防护",
+        "speed_rating" or "speed" => "速度",
+        "attack_rating" or "accuracy" => "命中",
+        "crit_chance" or "crit_rate" => "暴击率",
+        "stress" => "压力",
+        "stamina" => "耐力",
+        "maxstamina" => "耐力上限",
+        "mana" => "法力",
+        "maxmana" => "法力上限",
+        "shield" => "护盾",
+        "maxshield" => "护盾上限",
+        "money" => "金钱",
+        _ => canonicalKey
+    };
 
     static bool TryReadCurrent(IMemorySource source, ulong address, NumberKind kind, out string formatted)
         => TryReadCurrent(source, address, kind, isBoolean: false, out formatted);

@@ -147,6 +147,19 @@ public static partial class TrainerCatalog
                 || FeatureVocabulary.Concepts.TryGetValue("M-0194", out var supplyConcept) && name == supplyConcept.Label)
             && TranslateFieldTerm(member, SupplyFieldTerms) is { } supplyTerm)
             return tentative + supplyTerm;
+        if (name is not ("待判断" or "推测") && HasChinese(name) && name.Contains(" · ", StringComparison.Ordinal))
+        {
+            int sep = name.IndexOf(" · ", StringComparison.Ordinal);
+            if (sep > 0 && sep + 3 < name.Length)
+            {
+                string head = name[..sep];
+                string tail = name[(sep + 3)..];
+                if (head is "资源" or "货币" or "储量" && !HasChinese(tail)
+                    && TranslateAssetIdentifierZh(tail) is { Length: > 0 } tailZh)
+                    return (guessed ? tentative : "") + head + " · " + tailZh;
+            }
+            return label;
+        }
         if (field.Meaning?.Basis != "adapter_contract" && !field.Name.StartsWith("tp:",StringComparison.Ordinal)
             && EngineFieldNames.StatFor(field.Name,member)?.Label("zh-CN") is { } specific)
             return tentative + specific;
@@ -263,7 +276,15 @@ public static partial class TrainerCatalog
         ["fertilizer"] = "肥料", ["bomb"] = "炸弹", ["chest"] = "箱子", ["fence"] = "栅栏", ["gate"] = "大门",
         ["quartz"] = "石英", ["geode"] = "晶球", ["slime"] = "史莱姆", ["egg"] = "蛋", ["milk"] = "牛奶",
         ["cheese"] = "奶酪", ["honey"] = "蜂蜜", ["jelly"] = "果酱", ["juice"] = "果汁", ["wine"] = "果酒",
-        ["beer"] = "啤酒", ["salad"] = "沙拉", ["cake"] = "蛋糕", ["pie"] = "派"
+        ["beer"] = "啤酒", ["salad"] = "沙拉", ["cake"] = "蛋糕", ["pie"] = "派",
+        ["bust"] = "半身像", ["busts"] = "半身像", ["portrait"] = "肖像", ["portraits"] = "肖像",
+        ["deed"] = "地契", ["deeds"] = "地契", ["crest"] = "徽章", ["crests"] = "徽章",
+        ["shard"] = "碎片", ["shards"] = "碎片", ["memory"] = "记忆", ["memories"] = "记忆",
+        ["blueprint"] = "蓝图", ["blueprints"] = "蓝图", ["provision"] = "补给", ["provisions"] = "补给",
+        ["heirloom"] = "祖产", ["heirlooms"] = "祖产", ["bandage"] = "绷带", ["bandages"] = "绷带",
+        ["antivenom"] = "解毒药", ["shovel"] = "铲子", ["shovels"] = "铲子", ["holy"] = "圣",
+        ["laudanum"] = "鸦片酊", ["medicinal"] = "药用", ["skeleton"] = "万能", ["key"] = "钥匙", ["keys"] = "钥匙",
+        ["blood"] = "鲜血", ["aegis"] = "庇护鳞片", ["firewood"] = "柴火", ["supply"] = "补给", ["supplies"] = "补给"
     };
 
     public static bool TryLookupAssetWordZh(string key, out string zh) =>

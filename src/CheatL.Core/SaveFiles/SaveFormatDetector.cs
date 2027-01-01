@@ -216,6 +216,8 @@ public static class SaveFormatDetector
             return TryParse(SaveFormat.UnrealGvas, () => GvasSaveReader.Read(bytes));
         if (SgdBinarySaveReader.Identify(bytes))
             return TryParse(SaveFormat.StructuredBinary, () => SgdBinarySaveReader.Read(bytes));
+        if (DsonSaveReader.Identify(bytes))
+            return TryParse(SaveFormat.StructuredBinary, () => DsonSaveReader.Read(bytes));
         if (LengthPrefixedJsonSaveReader.TryRead(bytes) is { } embeddedJsonLayout)
             return embeddedJsonLayout;
         if (SqliteSaveReader.HasMagic(bytes))

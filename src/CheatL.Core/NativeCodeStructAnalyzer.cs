@@ -1813,11 +1813,71 @@ public static class NativeCodeStructAnalyzer
                 }
             }
 
+            // Signal 3: Global CallTarget 32-bit string-hash / CRC / FNV / intern-ID initializer table.
+            // Unlike single-function registration loops, C++ static string-hash globals (`static uint32_t s_gold = Hash("gold");`)
+            // are initialized across many CRT _initterm stubs scattered across .text, all calling the same hash helper and storing
+            // high-entropy non-round 32-bit integers (e.g. 15651954, -1919802387).
+            static bool LooksLikeHashConstant32(int v) =>
+                Math.Abs((long)v) >= 1_000_000L && (v % 1000) != 0;
+
+            foreach (var grp in int32Hits.Where(h => h.CallTarget != 0).GroupBy(h => h.CallTarget))
+            {
+                var list = grp.ToList();
+                if (list.Count < 4) continue;
+                int nonZero = 0, hashLike = 0;
+                var distinctHashVals = new HashSet<int>();
+                foreach (var h in list)
+                {
+                    if (!liveVals.TryGetValue(h.Address, out int v) || v == 0) continue;
+                    nonZero++;
+                    if (LooksLikeHashConstant32(v))
+                    {
+                        hashLike++;
+                        distinctHashVals.Add(v);
+                    }
+                }
+                if (nonZero >= 4 && distinctHashVals.Count >= 3 && hashLike * 100 >= nonZero * 60)
+                {
+                    foreach (var h in list) rejectedAddrs.Add(h.Address);
+                }
+            }
+
+            // Fallback module-wide string-hash guard (handles indirect/thunked hash calls or inlined per-TU stubs)
+            var remainingInt32 = int32Hits.Where(h => !rejectedAddrs.Contains(h.Address)).ToList();
+            if (remainingInt32.Count >= 4)
+            {
+                int remNonZero = 0, remHashLike = 0, remNegHash = 0;
+                var remDistinct = new HashSet<int>();
+                foreach (var h in remainingInt32)
+                {
+                    if (!liveVals.TryGetValue(h.Address, out int v) || v == 0) continue;
+                    remNonZero++;
+                    if (LooksLikeHashConstant32(v))
+                    {
+                        remHashLike++;
+                        remDistinct.Add(v);
+                        if (v < -1_000_000) remNegHash++;
+                    }
+                }
+                if (remNonZero >= 4 && remDistinct.Count >= 3 && remHashLike * 100 >= remNonZero * 60
+                    && (remNegHash >= 1 || remDistinct.Max() - (long)remDistinct.Min() > 100_000_000L))
+                {
+                    foreach (var h in remainingInt32)
+                    {
+                        if (liveVals.TryGetValue(h.Address, out int v) && LooksLikeHashConstant32(v))
+                            rejectedAddrs.Add(h.Address);
+                    }
+                }
+            }
+
             // Also reject individual Int32 code-xref globals whose live value is clearly a module/heap pointer
+            // or a huge negative high-entropy 32-bit hash constant.
             foreach (var h in int32Hits)
             {
                 if (rejectedAddrs.Contains(h.Address)) continue;
-                if (liveVals.TryGetValue(h.Address, out int v) && LooksLikeLivePointerHandle(liveMemory, v))
+                if (liveVals.TryGetValue(h.Address, out int v)
+                    && (LooksLikeLivePointerHandle(liveMemory, v)
+                        || (v < -1_000_000 && (v % 1000) != 0)))
                     rejectedAddrs.Add(h.Address);
             }
 
