@@ -38,7 +38,15 @@ internal static class TestedGamesCatalog
 
     public static readonly IReadOnlyList<TestedGameEntry> All =
     [
-        // === Group A: Universal Adaptive TTC Live-Tested Commercial / Classic PC Games (45) ===
+        // === Group A: Universal Adaptive TTC Live-Tested Commercial / Classic PC Games (47) ===
+        new("darkest-dungeon", "暗黑地牢", "Darkest Dungeon", "原生 64 位 C++ (MSVC RTTI)", "native", "roguelike", "passed", "b370–b371",
+            "x64 C++ 序列化通用反演（106 组/639 字段）+ 多实例权威战斗血量共识（剔除 HUD 孪生镜像）+ 压力/火把/钱包/嵌套背包与 DSON 存档，实机锁血与改值全部通过",
+            "Generic x64 C++ serializer inversion (106 structs/639 fields), authoritative combat HP consensus (rejecting HUD twins), stress/torchlight/wallet/inventory & DSON saves verified live",
+            "darkest dungeon 暗黑地牢 原生 c++ 回合 肉鸽 压力 火把 存档 dson"),
+        new("stardew-valley", "星露谷物语", "Stardew Valley", "MonoGame / .NET 6", "godot", "sim", "passed", "b368–b369",
+            "零注入 ClrMD 托管包装器（NetInt/NetFloat/NetIntDelta/NetRef）自动拆包 + 兄弟镜像同步写回 + 背包道具汉化，实机生命/体力/金币与 11 组背包道具修改通过",
+            "Zero-injection ClrMD wrapper unpacking (NetInt/NetFloat/NetIntDelta/NetRef), sibling mirror writeback, and localized inventory items verified live",
+            "stardew valley 星露谷物语 星露谷 农场 经营 模拟 monogame dotnet 体力 金币 背包"),
         new("the-alters", "多重人生", "The Alters", "Unreal Engine 5", "unreal", "sim", "passed", "b360–b362",
             "UE5 大世界对象池与子系统通用反射 + 资源表与背包容器直读改写 + 资源/道具中文译名与实时回读全部通过",
             "UE5 large-world UObject/subsystem reflection, live resource/inventory writes, and Chinese localization verified",

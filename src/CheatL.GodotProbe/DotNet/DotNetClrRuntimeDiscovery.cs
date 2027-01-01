@@ -164,8 +164,10 @@ internal static partial class DotNetClrRuntimeDiscovery
         "godmode", "isgodmode", "god", "invincible", "isinvincible",
         "onehitkill", "onehitkills", "isonehitkill", "instakill",
         "infinitehp", "infinitehealth", "infinitelife", "infiniteammo", "infiniteenergy",
-        "infinitestamina", "infinitemana",
-        "nocooldown", "nocooldowns", "nocost", "freecraft",
+        "infinitestamina", "infinitemana", "infinitefuel", "infinitebattery", "infinitedurability", "infinitewater",
+        "nocooldown", "nocooldowns", "nocost", "freecraft", "freebuild", "freebuilding",
+        "instantbuild", "instantcraft", "instantresearch", "noreload", "norecoil",
+        "noradiation", "nostress", "freezetime", "noweight", "zeroweight", "ignorestorage",
         "cheatsenabled", "debugmode",
         "fullconsole", "devconsole", "unlockall", "noclip",
         "abundantpickups", "alwayslifesteal", "alwaysdodge"
@@ -178,7 +180,11 @@ internal static partial class DotNetClrRuntimeDiscovery
         "ammo", "clip", "magazine", "bullet", "bullets",
         "gold", "coin", "coins", "money", "cash", "credits", "hp", "health",
         "evopoints", "dnapoints", "dna", "reiki", "soulstone", "crystal", "crystals",
-        "food", "wood", "stone", "iron", "potion", "potions", "herb", "scroll", "charm"
+        "food", "wood", "stone", "iron", "potion", "potions", "herb", "scroll", "charm",
+        "timeofday", "gametimeinterval", "addedspeed", "movespeed", "dailyluck", "luck",
+        "friendship", "stress", "radiation", "sanity", "fuel", "battery", "oxygen", "durability",
+        "clubcoins", "qigems", "goldenwalnuts", "skillpoints", "talentpoints", "attributepoints",
+        "rerolls", "banishes", "torchlight"
     };
 
     static readonly string[] WatchedNullSlotTokens =

@@ -609,7 +609,15 @@ public partial class MainWindow
                 && field.Type != "Bool" && !isFractionalStatIncrement && TrainerCatalog.CanApply(snapshot, field)
                 && item.FieldToken is ("currendurance" or "curendurance" or "currentendurance"
                     or "currstamina" or "curstamina" or "currentstamina" or "stamina"
-                    or "reiki" or "currentreiki" or "curreiki" or "currreiki");
+                    or "reiki" or "currentreiki" or "curreiki" or "currreiki"
+                    or "suitenergy" or "currenergy" or "currentenergy" or "curenergy"
+                    or "fuel" or "currentfuel" or "curfuel"
+                    or "carbattery" or "batterycharge" or "currentbattery"
+                    or "oxygen" or "currentoxygen" or "airinlungs"
+                    or "stress" or "currentstress" or "mstress"
+                    or "sanity" or "currentsanity"
+                    or "radiation" or "currentradiation"
+                    or "torchlight" or "timeofday");
             bool isLiveOwnerSiblingCurrencyNum = !demotedScope && !blockedByMissingEvidence && !isStaticDataTemplate && !isZeroNumericValue && !isImplausibleOrSentinelValue
                 && field.Type != "Bool" && !isFractionalStatIncrement && TrainerCatalog.CanApply(snapshot, field)
                 && item.OwnerToken.Length > 0 && positiveMoneyOwners.Contains(item.OwnerToken)

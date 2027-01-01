@@ -517,10 +517,13 @@ public static partial class TrainerCatalog
             if (!isNicheWeaponKnob && (token is "cheatgodmode" or "godmode" or "nodamage" or "invincible" or "invulnerable"
                 or "infinitestamina" or "unlimitedstamina" or "infinitehealth" or "infinitehp"
                 or "infiniteammo" or "unlimitedammo" or "infinitearrows" or "unlimitedarrows"
-                or "infiniteenergy" or "infiniteoxygen"
+                or "infiniteenergy" or "infiniteoxygen" or "infinitefuel" or "infinitebattery"
+                or "infinitedurability" or "infinitewater" or "noreload" or "norecoil"
+                or "noradiation" or "nostress" or "freezetime" or "noweight" or "zeroweight" or "ignorestorage"
                 or "infiniteresources" or "isinfiniteresources" or "infiniteresource"
                 or "ignorecost" or "ignorecostcheatenabled" or "nocost"
-                or "freebuilding" or "freebuildingupgrades" or "noresearchcost"
+                or "freebuilding" or "freebuildingupgrades" or "noresearchcost" or "freecraft"
+                or "instantbuild" or "instantcraft" or "instantresearch" or "instantmining"
                 or "donotrequireparentresearch" or "novillagerupkeep" or "noanimalupkeep"
                 or "noupkeep" or "nobuildingdamage" or "unlocktimescale" or "allowcheatkeys"
                 or "buildingsdonothavemaintenancecost" or "unitsdonothavemaintenancecost"
@@ -1104,6 +1107,13 @@ public static partial class TrainerCatalog
         ["cheatunlimitedmoney"] = "无限金钱 / 资源开关", ["unlimitedmoney"] = "无限金钱 / 资源开关",
         ["cheatunlimitedammo"] = "无限弹药开关", ["unlimitedammo"] = "无限弹药开关",
         ["cheatfreebuild"] = "免费建造开关", ["freebuild"] = "免费建造开关",
+        ["freecraft"] = "免费制作开关", ["instantbuild"] = "瞬间建造开关",
+        ["instantcraft"] = "瞬间制作开关", ["instantresearch"] = "瞬间研究开关",
+        ["instantmining"] = "瞬间采集开关", ["noreload"] = "免装填开关", ["norecoil"] = "无后坐力开关",
+        ["noradiation"] = "零辐射开关", ["nostress"] = "零压力开关", ["freezetime"] = "冻结时间开关",
+        ["infinitefuel"] = "无限燃料开关", ["infinitebattery"] = "无限电量开关",
+        ["infinitedurability"] = "无限耐久开关", ["infinitewater"] = "无限水源开关",
+        ["noweight"] = "零负重开关", ["zeroweight"] = "零负重开关", ["ignorestorage"] = "无视存储上限开关",
         ["cheatbuildingsignorelimit"] = "无视建筑数量上限开关",
         ["cheatunlimitedactivations"] = "技能无限激活开关",
         ["cheatnoclip"] = "穿墙模式开关", ["noclip"] = "穿墙模式开关",
@@ -1256,7 +1266,23 @@ public static partial class TrainerCatalog
         ["infiniteskip"] = "无限跳过", ["infiniterefresh"] = "无限刷新",
         ["skillpointsbought"] = "已购技能点", ["goldconverted"] = "已兑换金币",
         ["microcharge"] = "生态充能", ["nomad"] = "游牧民", ["eonlimit"] = "纪元宙上限",
-        ["requiredprosperity"] = "所需繁荣度"
+        ["requiredprosperity"] = "所需繁荣度",
+        ["timeofday"] = "当天时刻", ["gametimeinterval"] = "时间流逝间隔", ["daytime"] = "白天时间",
+        ["timepassspeed"] = "时间流逝速度", ["addedspeed"] = "附加移速", ["dailyluck"] = "当日幸运值",
+        ["clubcoins"] = "赌场币", ["qigems"] = "齐钻", ["goldenwalnuts"] = "金核桃",
+        ["soilpile"] = "沙土数量", ["sandcount"] = "沙土数量",
+        ["suitenergy"] = "宇航服能量", ["carbattery"] = "车辆电量", ["battery"] = "电量",
+        ["currentbattery"] = "当前电量", ["currentfuel"] = "当前燃料", ["curfuel"] = "当前燃料",
+        ["currentoxygen"] = "当前氧气", ["radiation"] = "辐射值", ["currentradiation"] = "当前辐射值",
+        ["basemass"] = "基地质量", ["storagespace"] = "存储空间",
+        ["stress"] = "压力", ["currentstress"] = "当前压力", ["mstress"] = "压力",
+        ["currentsanity"] = "当前理智", ["morale"] = "士气", ["respite"] = "扎营休整点",
+        ["torchlight"] = "火把亮度", ["friendship"] = "好感度", ["hygiene"] = "卫生度",
+        ["cureprogress"] = "解药进度",
+        ["farmingexp"] = "农耕经验", ["miningexp"] = "采矿经验", ["foragingexp"] = "采集经验",
+        ["fishingexp"] = "钓鱼经验", ["combatexp"] = "战斗经验",
+        ["farminglevel"] = "农耕等级", ["mininglevel"] = "采矿等级", ["foraginglevel"] = "采集等级",
+        ["fishinglevel"] = "钓鱼等级", ["combatlevel"] = "战斗等级", ["lucklevel"] = "幸运等级"
     }.Concat(GameplayFieldTerms).ToDictionary(term => term.Key, term => term.Value, StringComparer.Ordinal);
     // Text classification is a display suggestion, never an adapter capability.
     // Mixed/unknown descriptions keep the common baseline instead of guessing.
