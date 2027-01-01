@@ -1,0 +1,58 @@
+<Window x:Class="CheatL.Desktop.LightPackReview"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:CheatL.Desktop"
+ Title="{local:UiText Import.Title}" WindowStartupLocation="CenterOwner" Width="900" Height="520" MinWidth="620" MinHeight="360"
+ ShowInTaskbar="False" Background="{DynamicResource ThemeSurface}">
+ <DockPanel Margin="18">
+  <StackPanel DockPanel.Dock="Top">
+   <TextBlock x:Name="Caution" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource ThemeText}" FontSize="15" Margin="0,0,0,12"/>
+   <TextBlock x:Name="Conflicts" TextWrapping="Wrap" Foreground="{DynamicResource ThemeText}" Margin="0,0,0,8"/>
+   <ComboBox x:Name="Strategy" AutomationProperties.Name="{local:UiText Wave18.Rule}" SelectionChanged="Refresh">
+    <ComboBoxItem Content="{local:UiText Wave18.Keep}"/>
+    <ComboBoxItem Content="{local:UiText Wave18.Replace}"/>
+    <ComboBoxItem Content="{local:UiText Wave18.Append}"/>
+   </ComboBox>
+   <CheckBox x:Name="IncludeLayout" Visibility="Collapsed" Margin="0,6,0,0" Checked="LayoutChanged" Unchecked="LayoutChanged"
+             Foreground="{DynamicResource ThemeText}" AutomationProperties.Name="{local:UiText Layout.Share}">
+    <TextBlock Text="{local:UiText Layout.Share}" TextWrapping="Wrap" Foreground="{DynamicResource ThemeText}"/>
+   </CheckBox>
+   <TextBlock x:Name="Summary" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Foreground="{DynamicResource ThemeText}" Margin="0,8"/>
+  </StackPanel>
+  <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" HorizontalAlignment="Right">
+   <Button x:Name="Confirm" Click="Accept" Padding="16,7"/>
+   <Button Content="{local:UiText Main.Cancel}" IsCancel="True"/>
+  </WrapPanel>
+  <DataGrid x:Name="Rows" AutomationProperties.Name="{local:UiText Import.GridAuto}" HeadersVisibility="Column"
+            AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" Background="{DynamicResource ThemeSurface}">
+   <DataGrid.Resources>
+    <Style x:Key="Detail" TargetType="TextBlock">
+     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+     <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+    <Style x:Key="ScaleDetail" TargetType="TextBlock" BasedOn="{StaticResource Detail}">
+     <Setter Property="TextWrapping" Value="Wrap"/>
+     <Setter Property="TextTrimming" Value="None"/>
+    </Style>
+   </DataGrid.Resources>
+   <DataGrid.ColumnHeaderStyle>
+    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+     <Setter Property="MinHeight" Value="38"/>
+     <Setter Property="Height" Value="Auto"/>
+     <Setter Property="ContentTemplate">
+      <Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" VerticalAlignment="Center"/></DataTemplate></Setter.Value>
+     </Setter>
+    </Style>
+   </DataGrid.ColumnHeaderStyle>
+   <DataGrid.Columns>
+    <DataGridTextColumn ElementStyle="{StaticResource Detail}" Header="{local:UiText Wave18.Local}" Binding="{Binding Local}" Width="*" MinWidth="114" IsReadOnly="True"/>
+    <DataGridTextColumn ElementStyle="{StaticResource Detail}" Header="{local:UiText Wave18.Name}" Binding="{Binding Name}" Width="*" MinWidth="114"/>
+    <DataGridTextColumn ElementStyle="{StaticResource Detail}" x:Name="Identifier" Header="{local:UiText Wave18.Code}" Binding="{Binding Code}" IsReadOnly="True" Width="*" MinWidth="135"/>
+    <DataGridTextColumn ElementStyle="{StaticResource ScaleDetail}" Header="{local:UiText Wave18.Scale}" Binding="{Binding Scale}" IsReadOnly="True" Width="1.4*" MinWidth="162"/>
+    <DataGridTextColumn ElementStyle="{StaticResource Detail}" Header="{local:UiText Wave18.Linked}" Binding="{Binding Linked}" Width="*" MinWidth="114"/>
+    <DataGridTextColumn ElementStyle="{StaticResource Detail}" Header="{local:UiText Wave18.Save}" Binding="{Binding Save}" Width="*" MinWidth="114"/>
+    <DataGridTextColumn ElementStyle="{StaticResource Detail}" Header="{local:UiText Wave18.Official}" Binding="{Binding Official}" Width="*" MinWidth="114"/>
+   </DataGrid.Columns>
+  </DataGrid>
+ </DockPanel>
+</Window>

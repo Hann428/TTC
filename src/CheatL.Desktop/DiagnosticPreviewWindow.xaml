@@ -1,0 +1,33 @@
+<Window x:Class="CheatL.Desktop.DiagnosticPreviewWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:CheatL.Desktop"
+ Title="{local:UiText DiagPrev.Title}" Width="700" Height="525" MinWidth="440" MinHeight="320"
+ WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Microsoft YaHei UI"
+ Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeText}">
+ <Window.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="WorkbenchStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+   <Style TargetType="Button" BasedOn="{StaticResource WorkbenchButton}"/>
+  </ResourceDictionary>
+ </Window.Resources>
+ <Grid Margin="14">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <StackPanel>
+   <TextBlock Text="{local:UiText DiagPrev.Subtitle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+   <ComboBox x:Name="Members" DisplayMemberPath="Name" SelectionChanged="Member_Changed"
+             AutomationProperties.Name="{local:UiText DiagPrev.MemberAuto}" MinWidth="190" HorizontalAlignment="Left"/>
+  </StackPanel>
+  <TextBlock Grid.Row="1" x:Name="MemberDigest" TextWrapping="Wrap" Margin="0,7,0,7"
+             Foreground="{DynamicResource ThemeMuted}" AutomationProperties.LiveSetting="Polite"/>
+  <TextBox Grid.Row="2" x:Name="MemberText" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas"
+           VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+           AutomationProperties.Name="{local:UiText DiagPrev.BodyAuto}"/>
+  <WrapPanel Grid.Row="3" HorizontalAlignment="Right" Margin="0,8,0,0">
+   <Button x:Name="ConfirmButton" IsDefault="True" Click="Confirm_Click" Margin="0,0,6,0"/>
+   <Button Content="{local:UiText Main.Cancel}" IsCancel="True"/>
+  </WrapPanel>
+ </Grid>
+</Window>

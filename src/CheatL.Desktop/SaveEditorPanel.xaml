@@ -1,0 +1,647 @@
+<UserControl x:Class="CheatL.Desktop.SaveEditorPanel"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:local="clr-namespace:CheatL.Desktop"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <UserControl.Resources>
+  <Style x:Key="PendingValue" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding IsEdited}" Value="True">
+     <Setter Property="FontWeight" Value="SemiBold"/>
+     <Setter Property="BorderBrush" Value="{DynamicResource ThemeWarn}"/>
+     <Setter Property="BorderThickness" Value="2"/>
+     <Setter Property="Padding" Value="7"/>
+     <Setter Property="AutomationProperties.ItemStatus" Value="{local:UiText Save.EditedFields}"/>
+    </DataTrigger>
+   </Style.Triggers>
+  </Style>
+  <Style x:Key="SaveDraftValue" TargetType="TextBox" BasedOn="{StaticResource PendingValue}">
+   <Setter Property="ToolTip" Value="{Binding ReadOnlyReason}"/>
+   <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding IsEdited}" Value="True">
+     <Setter Property="ToolTip" Value="{local:UiText Save.ApplyRow}"/>
+     <Setter Property="AutomationProperties.AcceleratorKey" Value="Enter"/>
+     <Setter Property="AutomationProperties.HelpText" Value="{local:UiText Save.ApplyRow}"/>
+    </DataTrigger>
+    <MultiDataTrigger>
+     <MultiDataTrigger.Conditions>
+      <Condition Binding="{Binding HasDraft}" Value="True"/>
+      <Condition Binding="{Binding Included}" Value="False"/>
+     </MultiDataTrigger.Conditions>
+     <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccent}"/>
+     <Setter Property="BorderThickness" Value="2"/>
+     <Setter Property="Padding" Value="7"/>
+    </MultiDataTrigger>
+   </Style.Triggers>
+  </Style>
+  <Style x:Key="SaveColumnHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+   <Setter Property="MinHeight" Value="31"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource ThemeLine}"/>
+   <Setter Property="BorderThickness" Value="0,0,1,1"/>
+   <Setter Property="ContentTemplate">
+    <Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" VerticalAlignment="Center"/></DataTemplate></Setter.Value>
+   </Setter>
+   <Setter Property="Padding" Value="6,3"/>
+   <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="SaveActionPrimaryButton" TargetType="Button">
+   <Setter Property="Background" Value="{DynamicResource ThemeAccentFill}"/>
+   <Setter Property="Foreground" Value="{DynamicResource ThemeAccentOn}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccentBorder}"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Padding" Value="12,5"/>
+   <Setter Property="MinHeight" Value="28"/>
+   <Setter Property="Margin" Value="0,0,6,0"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Grid>
+       <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+               BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
+        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                          TextElement.Foreground="{DynamicResource ThemeAccentOn}">
+         <ContentPresenter.Resources>
+          <Style TargetType="TextBlock">
+           <Setter Property="Foreground" Value="{DynamicResource ThemeAccentOn}"/>
+          </Style>
+         </ContentPresenter.Resources>
+        </ContentPresenter>
+       </Border>
+       <Border x:Name="SaveFocus" Style="{StaticResource WorkbenchFocusMark}" Background="{DynamicResource ThemeAccentOn}"/>
+      </Grid>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.9"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.84"/><Setter TargetName="Bd" Property="RenderTransform" Value="{StaticResource PressedButtonScale}"/></Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="SaveFocus" Property="Visibility" Value="Visible"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.42"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="SaveActionSecondaryButton" TargetType="Button">
+   <Setter Property="Background" Value="{DynamicResource ThemeSurface}"/>
+   <Setter Property="Foreground" Value="{DynamicResource ThemeText}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource ThemeControlLine}"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="Padding" Value="10,4"/>
+   <Setter Property="MinHeight" Value="28"/>
+   <Setter Property="Margin" Value="0,0,6,0"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Grid>
+       <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+               BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
+        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                          TextElement.Foreground="{DynamicResource ThemeText}">
+         <ContentPresenter.Resources>
+          <Style TargetType="TextBlock">
+           <Setter Property="Foreground" Value="{DynamicResource ThemeText}"/>
+          </Style>
+         </ContentPresenter.Resources>
+        </ContentPresenter>
+       </Border>
+       <Border x:Name="SaveSecFocus" Style="{StaticResource WorkbenchFocusMark}" Background="{TemplateBinding Foreground}"/>
+      </Grid>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ThemeAccentBorder}"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.85"/><Setter TargetName="Bd" Property="RenderTransform" Value="{StaticResource PressedButtonScale}"/></Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="SaveSecFocus" Property="Visibility" Value="Visible"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.45"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+ </UserControl.Resources>
+ <Grid x:Name="SaveModeHost">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <DockPanel Margin="0,0,0,8">
+  <ComboBox x:Name="SaveEditorMode" DockPanel.Dock="Left" SelectedIndex="0" HorizontalAlignment="Left" MinWidth="260" Margin="0,0,10,0"
+            SelectionChanged="EditorMode_Changed" AutomationProperties.Name="{local:UiText Save.Mode}">
+   <ComboBoxItem Content="{local:UiText Save.SaveFile}"/><ComboBoxItem Content="{local:UiText Save.DataFile}"/>
+  </ComboBox>
+   <Button x:Name="SaveBridgeButton" DockPanel.Dock="Right" Tag="save-bridge" Visibility="Collapsed"
+           Style="{StaticResource SaveActionSecondaryButton}" Click="Command_Click"
+           Content="{local:UiText Bridge.Sync}" AutomationProperties.Name="{local:UiText Bridge.Sync}" ToolTip="{local:UiText Bridge.Hint}"/>
+   <WrapPanel x:Name="HistoryBar" DockPanel.Dock="Right" VerticalAlignment="Center" Visibility="Collapsed" Margin="6,0,0,0">
+    <TextBlock x:Name="HistoryCount" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,10,0"
+               Foreground="{DynamicResource ThemeText}" AutomationProperties.LiveSetting="Polite"/>
+    <Button x:Name="UndoDraft" Style="{StaticResource SaveActionSecondaryButton}" Tag="undo" Click="History_Click"
+            Content="{local:UiText Wave22.Undo}" AutomationProperties.Name="{local:UiText Wave22.Undo}" AutomationProperties.AcceleratorKey="Ctrl+Z"/>
+    <Button x:Name="RedoDraft" Style="{StaticResource SaveActionSecondaryButton}" Tag="redo" Click="History_Click"
+            Content="{local:UiText Wave22.Redo}" AutomationProperties.Name="{local:UiText Wave22.Redo}" AutomationProperties.AcceleratorKey="Ctrl+Y"/>
+    <Button x:Name="RestoreOpening" Style="{StaticResource SaveActionSecondaryButton}" Tag="restore-original" Click="History_Click"
+            Content="{local:UiText Wave22.Restore}" AutomationProperties.Name="{local:UiText Wave22.Restore}"
+            ToolTip="{local:UiText Wave22.RestoreHelp}" AutomationProperties.HelpText="{local:UiText Wave22.RestoreHelp}"/>
+   </WrapPanel>
+   <Border x:Name="SaveFormatPill" HorizontalAlignment="Left" VerticalAlignment="Center"
+           Background="{DynamicResource ThemeRaised}" BorderBrush="{DynamicResource ThemeLine}"
+           BorderThickness="1" CornerRadius="6" Padding="10,4">
+    <TextBlock x:Name="SaveFormatBadge" Text="{local:UiText Save.NotOpen}" FontWeight="SemiBold"
+               Foreground="{DynamicResource ThemeText}" AutomationProperties.LiveSetting="Polite"
+               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextTrimming="CharacterEllipsis"/>
+   </Border>
+  </DockPanel>
+  <Grid x:Name="SaveSummary" Grid.Row="1" Margin="0,0,0,8" Height="52">
+   <Border x:Name="SaveReadyBar" Background="{DynamicResource ThemeRaised}" Padding="12,3" CornerRadius="6">
+    <DockPanel>
+     <TextBlock x:Name="SaveIdleCount" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,16,0"
+                Foreground="{DynamicResource ThemeText}" AutomationProperties.LiveSetting="Polite"/>
+     <TextBlock x:Name="SaveKeyGuide" VerticalAlignment="Center" HorizontalAlignment="Right"
+                Text="{local:UiText Save.Keys}" TextWrapping="Wrap" Foreground="{DynamicResource ThemeText}" FontSize="12"/>
+    </DockPanel>
+   </Border>
+  <Border x:Name="SavePendingBanner" Visibility="Collapsed" Padding="10,4" CornerRadius="6"
+          Background="{DynamicResource ThemeRaised}" BorderBrush="{DynamicResource ThemeWarn}" BorderThickness="2">
+   <DockPanel>
+    <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
+     <Button x:Name="SaveStickyWriteButton" Tag="quick-write" Content="{local:UiText Save.QuickWrite}" Click="Command_Click"
+             Style="{StaticResource SaveActionPrimaryButton}" Margin="0,0,6,0"/>
+     <Button Tag="preview" Content="{local:UiText Save.Preview}" Click="Command_Click"
+             IsEnabled="{Binding IsEnabled, ElementName=SavePreviewButton}" Style="{StaticResource SaveActionSecondaryButton}"/>
+    </WrapPanel>
+    <TextBlock x:Name="SavePendingBannerText" AutomationProperties.LiveSetting="Polite" VerticalAlignment="Center" FontWeight="SemiBold"
+               Foreground="{DynamicResource ThemeText}" TextWrapping="Wrap"
+               Text="{local:UiText Save.PendingBannerDefault}"/>
+   </DockPanel>
+  </Border>
+  </Grid>
+ <ScrollViewer x:Name="SaveReviewScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+               IsTabStop="False">
+ <Grid x:Name="SaveReviewSurface" MinHeight="474" Height="{Binding ViewportHeight, ElementName=SaveReviewScroll}">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition Height="*"/>
+   <RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <Border x:Name="SaveHeader" SizeChanged="SaveReviewExtent_Changed"
+          Background="{DynamicResource ThemeRaised}" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,6">
+   <StackPanel>
+    <WrapPanel VerticalAlignment="Center">
+     <Button Tag="open" Click="Command_Click" Background="{DynamicResource ThemeAccentFill}"
+             Padding="10,4" Margin="0,0,6,0" AutomationProperties.Name="{local:UiText Save.Open}">
+      <TextBlock Text="{local:UiText Save.Open}" Foreground="{DynamicResource ThemeAccentOn}"/>
+     </Button>
+     <Button Tag="folder" Content="{local:UiText Save.Browse}" Click="Command_Click" Padding="8,4" Margin="0,0,4,0"/>
+     <TextBox x:Name="SaveDiscoveryFilter" Width="116" Height="26" VerticalContentAlignment="Center" Margin="0,0,4,0" MaxLength="128"
+              AutomationProperties.Name="{local:UiText Save.DiscoveryName}" ToolTip="{local:UiText Save.DiscoveryHint}"/>
+     <Button Tag="discover" Content="{local:UiText Save.Discover}" Click="Command_Click" Padding="8,4" Margin="0,0,8,0"
+             ToolTip="{local:UiText Save.DiscoverHint}"/>
+     <TextBlock x:Name="SavePathStatus" Text="{local:UiText Save.ChooseLocal}" VerticalAlignment="Center" MaxWidth="360"
+                Foreground="{DynamicResource ThemeMuted}" TextTrimming="CharacterEllipsis"/>
+    </WrapPanel>
+    <StackPanel x:Name="SaveCandidatePanel" Visibility="Collapsed" Margin="0,5,0,0">
+     <DockPanel>
+      <Button DockPanel.Dock="Right" Tag="candidate" Content="{local:UiText Save.OpenCandidate}" Click="Command_Click" Padding="10,4" Margin="6,0,0,0"/>
+      <ComboBox x:Name="SaveCandidates" SelectionChanged="SaveCandidate_Changed" Height="28" VerticalContentAlignment="Center" AutomationProperties.Name="{local:UiText Save.Candidates}">
+       <ComboBox.ItemTemplate><DataTemplate>
+        <TextBlock Text="{Binding Label}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis"/>
+       </DataTemplate></ComboBox.ItemTemplate>
+      </ComboBox>
+     </DockPanel>
+    </StackPanel>
+    <TextBlock x:Name="SaveReloadTip" Margin="0,5,0,0" FontSize="12" Foreground="{DynamicResource ThemeWarn}" TextWrapping="Wrap"
+               Text="{local:UiText Save.ReloadHint}"/>
+    <DockPanel x:Name="SaveHelpBar" Visibility="Collapsed" Margin="0,6,0,0">
+     <Button x:Name="SaveHelpButton" DockPanel.Dock="Right" Content="{local:UiText Save.AskHelp}"
+             Tag="save-help" Click="Command_Click" Margin="10,0,0,0" Style="{StaticResource SaveActionSecondaryButton}"/>
+     <TextBlock x:Name="SaveHelpText" TextWrapping="Wrap" Foreground="{DynamicResource ThemeText}"
+                VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+    </DockPanel>
+    <Expander x:Name="SaveToolsExpander" Header="{local:UiText Save.Advanced}" IsExpanded="True" Margin="0,4,0,0"
+              Foreground="{DynamicResource ThemeMuted}">
+     <StackPanel Margin="0,5,0,0">
+      <TextBlock x:Name="SaveSafety" Foreground="{DynamicResource ThemeWarn}" TextWrapping="Wrap" FontSize="12"
+                 Text="{local:UiText Save.Safety}"/>
+      <DockPanel Margin="0,5,0,0">
+       <TextBlock DockPanel.Dock="Left" Text="{local:UiText Save.Directory}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="12"/>
+       <TextBox x:Name="SaveDirectoryPath" IsReadOnly="True" Height="26" VerticalContentAlignment="Center" Padding="6,2"
+                AutomationProperties.Name="{local:UiText Save.FoundDirectory}" ToolTip="{local:UiText Save.DirectoryHint}"/>
+      </DockPanel>
+      <StackPanel x:Name="BinaryReviewPanel" Visibility="Collapsed" Margin="0,6,0,0">
+       <WrapPanel>
+        <ComboBox x:Name="BinaryScalar" SelectedIndex="1" MinWidth="72" AutomationProperties.Name="{local:UiText Save.ScalarType}">
+         <ComboBoxItem Content="Int16"/><ComboBoxItem Content="Int32"/><ComboBoxItem Content="Int64"/><ComboBoxItem Content="Float32"/>
+        </ComboBox>
+        <ComboBox x:Name="BinaryOrder" SelectedIndex="0" MinWidth="62" AutomationProperties.Name="{local:UiText Save.ByteOrder}">
+         <ComboBoxItem Content="{local:UiText Save.LittleEndian}"/><ComboBoxItem Content="{local:UiText Save.BigEndian}"/>
+        </ComboBox>
+        <TextBlock Text="{local:UiText Save.Before}" VerticalAlignment="Center"/><TextBox x:Name="BinaryBefore" Width="65" MaxLength="40" AutomationProperties.Name="{local:UiText Save.BeforeHint}"/>
+        <TextBlock Text="{local:UiText Save.After}" VerticalAlignment="Center"/><TextBox x:Name="BinaryAfter" Width="65" MaxLength="40" AutomationProperties.Name="{local:UiText Save.AfterHint}"/>
+        <Button Tag="binary-compare" Content="{local:UiText Save.CompareFile}" Click="Command_Click"/>
+       </WrapPanel>
+       <WrapPanel Margin="0,4,0,0">
+        <TextBlock Text="{local:UiText Save.CharacterValues}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+        <TextBox x:Name="BinaryClusterValues" Width="156" MaxLength="128" Margin="0,0,4,0"
+                 AutomationProperties.Name="{local:UiText Save.ClusterInput}" ToolTip="{local:UiText Save.ClusterHint}"/>
+        <ComboBox x:Name="BinaryClusterWindow" SelectedIndex="1" MinWidth="68" Margin="0,0,4,0" AutomationProperties.Name="{local:UiText Save.ClusterWindow}">
+         <ComboBoxItem Content="64 B"/><ComboBoxItem Content="128 B"/><ComboBoxItem Content="256 B"/>
+        </ComboBox>
+        <Button x:Name="BinaryHudValues" IsEnabled="False" Tag="binary-hud-values" Content="{local:UiText Save.HudValues}" Click="Command_Click"
+                ToolTip="{local:UiText Save.HudHint}"/>
+        <Button x:Name="BinaryClusterButton" Tag="binary-cluster" Content="{local:UiText Save.ClusterSearch}" Click="Command_Click"/>
+        <Button x:Name="BinaryCrossMemoryButton" Tag="binary-cross-memory" Content="{local:UiText Save.CrossCheck}" Click="Command_Click" IsEnabled="False"
+                ToolTip="{local:UiText Save.CrossHint}"/>
+        <Button x:Name="BinarySendToPage2AnchorButton" Tag="binary-send-page2-anchor" Content="{local:UiText Save.SendCluster}" Click="Command_Click"
+                Style="{StaticResource SaveActionPrimaryButton}" IsEnabled="False"
+                ToolTip="{local:UiText Save.SendClusterHint}"/>
+       </WrapPanel>
+       <WrapPanel Margin="0,4,0,0">
+        <Button Tag="binary-load-schema" Content="{local:UiText Save.LoadBinarySchema}" Click="Command_Click"/>
+        <Button x:Name="BinarySaveSchemaButton" Tag="binary-save-schema" Content="{local:UiText Save.SaveBinarySchema}" Click="Command_Click" IsEnabled="False"/>
+        <Button Tag="binary-scan" Content="{local:UiText Save.ChangeScan}" Click="Command_Click"/>
+        <Button Tag="binary-review" Content="{local:UiText Save.PreviewClues}" Click="Command_Click"/>
+       </WrapPanel>
+      </StackPanel>
+      <Expander x:Name="SavePlayerPrefsEntry" Header="Unity PlayerPrefs" Margin="0,5,0,0">
+       <StackPanel Margin="0,4,0,0">
+        <TextBlock Text="{local:UiText Save.PrefsHint}"
+                   TextWrapping="Wrap" Foreground="{DynamicResource ThemeMuted}"/>
+        <WrapPanel Margin="0,4,0,0">
+         <TextBlock Text="{local:UiText Save.Company}" VerticalAlignment="Center"/>
+         <TextBox x:Name="PlayerPrefsCompany" Width="144" MaxLength="128" Margin="4,0,8,0"
+                  AutomationProperties.Name="{local:UiText Save.PrefsCompany}"/>
+         <TextBlock Text="{local:UiText Save.Product}" VerticalAlignment="Center"/>
+         <TextBox x:Name="PlayerPrefsProduct" Width="144" MaxLength="128" Margin="4,0,8,0"
+                  AutomationProperties.Name="{local:UiText Save.PrefsProduct}"/>
+         <Button Tag="playerprefs" Content="{local:UiText Save.OpenReadOnly}" Click="Command_Click"/>
+        </WrapPanel>
+       </StackPanel>
+      </Expander>
+     </StackPanel>
+    </Expander>
+   </StackPanel>
+  </Border>
+  <Border Grid.Row="1" Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,8">
+   <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+     <WrapPanel>
+      <TextBlock Text="{local:UiText Save.Attributes}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,4"/>
+      <Grid Width="210" Margin="0,0,6,4" VerticalAlignment="Center">
+       <TextBox x:Name="SaveFieldFilter" AutomationProperties.AcceleratorKey="Ctrl+F" MaxLength="128" Padding="6,2,22,2" VerticalContentAlignment="Center"
+                TextChanged="FieldFilter_Changed"
+                AutomationProperties.Name="{local:UiText Save.FilterFields}" ToolTip="{local:UiText Save.FieldSearchHint}"/>
+       <TextBlock x:Name="SaveFieldFilterPlaceholder" Text="{local:UiText Save.FieldSearchHint}"
+                  IsHitTestVisible="False" VerticalAlignment="Center" Margin="8,0,22,0"
+                  Foreground="{DynamicResource ThemeMuted}" TextTrimming="CharacterEllipsis"/>
+       <Button x:Name="SaveFieldFilterClear" AutomationProperties.Name="{local:UiText Save.ClearSearch}" AutomationProperties.AcceleratorKey="Esc" Content="×" Width="18" Height="18" Padding="0"
+               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+               Visibility="Collapsed" Click="FieldFilterClear_Click"
+               Background="Transparent" BorderThickness="0" Focusable="False"
+               Foreground="{DynamicResource ThemeMuted}"/>
+      </Grid>
+      <ComboBox x:Name="SaveFieldStatus" Width="148" SelectedIndex="0" Margin="0,0,6,4"
+                SelectionChanged="FieldStatus_Changed" AutomationProperties.Name="{local:UiText Save.FieldStatus}">
+       <ComboBoxItem Content="{local:UiText Save.AllFields}"/><ComboBoxItem Content="{local:UiText Save.Editable}"/><ComboBoxItem Content="{local:UiText Save.Pending}"/>
+       <ComboBoxItem x:Name="PlayerCoreFilter" Content="{local:UiText Save.PlayerCore}" ToolTip="{local:UiText Save.PlayerCoreHint}"
+                     AutomationProperties.Name="{local:UiText Save.PlayerCore}" AutomationProperties.HelpText="{local:UiText Save.PlayerCoreHint}"/>
+      </ComboBox>
+      <CheckBox x:Name="SlotOnly" Visibility="Collapsed" Content="{local:UiText Wave18.Only}" Margin="0,0,8,4"
+                VerticalAlignment="Center" Checked="RawCluesToggle_Changed" Unchecked="RawCluesToggle_Changed"
+                AutomationProperties.Name="{local:UiText Wave18.Only}"/>
+      <Button x:Name="SaveLocateField" Tag="locate-field" Content="{local:UiText Save.LocateTree}" Click="Command_Click"
+              IsEnabled="False" Margin="0,0,0,4"/>
+      <Button x:Name="SaveSendToPage2AnchorButton" Tag="binary-send-page2-anchor" Content="{local:UiText Save.SendCluster}" Click="Command_Click"
+              Style="{StaticResource SaveActionPrimaryButton}" Visibility="Collapsed" IsEnabled="False" Margin="6,0,0,4"
+              ToolTip="{local:UiText Save.SendClusterHint}"/>
+      <Button x:Name="SaveAiTranslateButton" Tag="ai-translate-fields" Content="{local:UiText Save.AiTranslateFields}" Click="Command_Click"
+              Style="{StaticResource SaveActionSecondaryButton}" Visibility="Collapsed" Margin="6,0,0,4"
+              ToolTip="{local:UiText Save.AiTranslateHint}"/>
+      <CheckBox x:Name="ShowRawBinaryClues" Content="{local:UiText Save.ShowRawClues}" IsChecked="False"
+                Visibility="Collapsed" VerticalAlignment="Center" Margin="8,0,0,4"
+                Checked="RawCluesToggle_Changed" Unchecked="RawCluesToggle_Changed"/>
+     </WrapPanel>
+     <TextBlock x:Name="SaveFieldStats" Text="{local:UiText Save.EmptyStats}" TextWrapping="Wrap"
+                Foreground="{DynamicResource ThemeMuted}" AutomationProperties.Name="{local:UiText Save.StatsName}"/>
+     <Border x:Name="SaveBridgeBar" Visibility="Collapsed" SizeChanged="SaveReviewExtent_Changed"
+             Margin="0,4" Padding="10,5" CornerRadius="6" Background="{DynamicResource ThemeRaised}">
+      <DockPanel>
+       <Button DockPanel.Dock="Right" Tag="bridge-close" Click="Command_Click" Style="{StaticResource SaveActionSecondaryButton}"
+               Content="{local:UiText Bridge.Close}" AutomationProperties.Name="{local:UiText Bridge.Close}"/>
+       <Button DockPanel.Dock="Right" x:Name="BridgeNext" Tag="bridge-next" Click="Command_Click" Margin="4,0"
+               Style="{StaticResource SaveActionSecondaryButton}" Content="{local:UiText Bridge.Next}" AutomationProperties.Name="{local:UiText Bridge.Next}"/>
+       <TextBlock x:Name="BridgeHint" Foreground="{DynamicResource ThemeText}" VerticalAlignment="Center"
+                  TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+      </DockPanel>
+     </Border>
+     <Border x:Name="BinaryGuidanceBanner" Visibility="Collapsed" SizeChanged="SaveReviewExtent_Changed"
+             Margin="0,6,0,4" Padding="12,10" CornerRadius="6"
+             Background="{DynamicResource ThemeRaised}" BorderBrush="{DynamicResource ThemeAccentBorder}" BorderThickness="1">
+      <StackPanel>
+       <TextBlock x:Name="BinaryBannerTitle" Text="{local:UiText Save.BinaryBannerTitle}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeText}" TextWrapping="Wrap"/>
+       <TextBlock x:Name="BinaryBannerDesc" Text="{local:UiText Save.BinaryBannerDesc}" FontSize="12" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap" Margin="0,3,0,10"/>
+       <WrapPanel x:Name="BinaryStepValuesRow" Margin="0,0,0,8" VerticalAlignment="Center">
+        <TextBlock Text="{local:UiText Save.GuideStepValues}" FontWeight="SemiBold" Foreground="{DynamicResource ThemeText}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <TextBox x:Name="GuideClusterValues" Width="210" Height="28" VerticalContentAlignment="Center" Padding="6,2" MaxLength="128" Margin="0,0,8,0"
+                 AutomationProperties.Name="{local:UiText Save.GuideValuesInput}" ToolTip="{local:UiText Save.GuideValuesHint}"/>
+        <Button Tag="binary-guide-values" Content="{local:UiText Save.GuideFindEditable}" Click="Command_Click"
+                Style="{StaticResource SaveActionPrimaryButton}"/>
+       </WrapPanel>
+       <WrapPanel x:Name="BinaryStepDiffRow" Margin="0,0,0,8" VerticalAlignment="Center">
+        <TextBlock Text="{local:UiText Save.GuideStepDiff}" FontWeight="SemiBold" Foreground="{DynamicResource ThemeText}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <ComboBox x:Name="GuideComparePeer" Width="210" Height="28" VerticalContentAlignment="Center" Margin="0,0,8,0"
+                  AutomationProperties.Name="{local:UiText Save.GuidePeerSelect}">
+         <ComboBox.ItemTemplate><DataTemplate>
+          <TextBlock Text="{Binding Label}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis"/>
+         </DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <Button x:Name="GuidePeerDiffButton" Tag="binary-guide-peer-diff" Content="{local:UiText Save.GuidePeerDiff}" Click="Command_Click"
+                Style="{StaticResource SaveActionSecondaryButton}" Margin="0,0,6,0"/>
+        <Button Tag="binary-compare" Content="{local:UiText Save.BinaryGoCompare}" Click="Command_Click"
+                Style="{StaticResource SaveActionSecondaryButton}"/>
+       </WrapPanel>
+       <WrapPanel VerticalAlignment="Center">
+        <TextBlock x:Name="BinaryStepMoreLabel" Text="{local:UiText Save.GuideStepMore}" FontWeight="SemiBold" Foreground="{DynamicResource ThemeText}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <Button x:Name="SaveOpenQuickPanelButton" Tag="open-quick-panel" Content="{local:UiText Save.OpenQuickPanel}" Click="Command_Click"
+                Style="{StaticResource SaveActionPrimaryButton}" Margin="0,0,6,0" ToolTip="{local:UiText Save.OpenQuickPanelHint}"/>
+        <Button x:Name="SaveSendToAiFormatButton" Tag="send-to-ai-format" Content="{local:UiText Save.SendToAiFormat}" Click="Command_Click"
+                Style="{StaticResource SaveActionSecondaryButton}" Margin="0,0,6,0" ToolTip="{local:UiText Save.SendToAiFormatHint}"/>
+        <Button x:Name="BinaryLoadSchemaButton" Tag="binary-load-schema" Content="{local:UiText Save.LoadBinarySchema}" Click="Command_Click"
+                Style="{StaticResource SaveActionSecondaryButton}" Margin="0,0,6,0"/>
+        <Button x:Name="BinaryGoScanButton" Tag="binary-scan" Content="{local:UiText Save.BinaryGoScan}" Click="Command_Click"
+                Style="{StaticResource SaveActionSecondaryButton}" Margin="0,0,6,0"/>
+        <Button x:Name="BinaryExpandToolsButton" Tag="binary-expand-tools" Content="{local:UiText Save.BinaryExpandTools}" Click="Command_Click"
+                Style="{StaticResource SaveActionSecondaryButton}"/>
+       </WrapPanel>
+       <Expander x:Name="SaveDecryptExpander" Header="{local:UiText Save.DecryptStandard}" IsExpanded="False" Margin="0,6,0,0"
+                 Foreground="{DynamicResource ThemeMuted}">
+        <WrapPanel Margin="0,5,0,0" VerticalAlignment="Center">
+         <ComboBox x:Name="SaveDecryptScheme" SelectedIndex="0" MinWidth="128" Height="26" VerticalContentAlignment="Center" Margin="0,0,6,4"
+                   AutomationProperties.Name="{local:UiText Save.DecryptStandard}">
+          <ComboBoxItem Content="{local:UiText Save.DecryptSchemeAuto}"/>
+          <ComboBoxItem Content="Easy Save 3 (AES)"/>
+          <ComboBoxItem Content="Godot GDEC"/>
+          <ComboBoxItem Content="AES (CBC/ECB/GCM)"/>
+          <ComboBoxItem Content="ZipCrypto (ZIP)"/>
+         </ComboBox>
+         <TextBox x:Name="SaveDecryptPassword" Width="170" Height="26" VerticalContentAlignment="Center" Padding="6,2" MaxLength="256" Margin="0,0,6,4"
+                  AutomationProperties.Name="{local:UiText Save.DecryptPassword}" ToolTip="{local:UiText Save.DecryptPasswordHint}"/>
+         <TextBox x:Name="SaveDecryptIv" Width="116" Height="26" VerticalContentAlignment="Center" Padding="6,2" MaxLength="64" Margin="0,0,6,4"
+                  AutomationProperties.Name="{local:UiText Save.DecryptIv}" ToolTip="{local:UiText Save.DecryptIvHint}"/>
+         <Button x:Name="SaveDecryptUnlockButton" Tag="unlock-encrypted-save" Content="{local:UiText Save.DecryptUnlock}" Click="Command_Click"
+                 Style="{StaticResource SaveActionPrimaryButton}" Margin="0,0,0,4"/>
+        </WrapPanel>
+       </Expander>
+      </StackPanel>
+     </Border>
+    </StackPanel>
+    <Border DockPanel.Dock="Bottom" Margin="0,4,0,0" Padding="6,3" CornerRadius="4"
+            DataContext="{Binding SelectedItem, ElementName=SaveFields}" Background="{DynamicResource ThemeRaised}">
+     <Border.Style>
+      <Style TargetType="Border">
+       <Setter Property="Visibility" Value="Collapsed"/>
+       <Style.Triggers>
+        <DataTrigger Binding="{Binding CanEdit}" Value="False">
+         <Setter Property="Visibility" Value="Visible"/>
+        </DataTrigger>
+       </Style.Triggers>
+      </Style>
+     </Border.Style>
+     <TextBlock x:Name="SaveSelectedReason" Foreground="{DynamicResource ThemeWarn}" TextWrapping="Wrap"
+                Text="{local:UiFormat Save.ReadOnlyReason, ReadOnlyReason}" AutomationProperties.LiveSetting="Polite"/>
+    </Border>
+    <DataGrid x:Name="SaveFields" Background="{DynamicResource ThemeSurface}" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Auto"
+              AutomationProperties.Name="{local:UiText Save.Attributes}" AutoGenerateColumns="False" CanUserAddRows="False"
+              CanUserDeleteRows="False" CanUserResizeColumns="True" HeadersVisibility="Column" SelectionMode="Single" RowHeight="39"
+              ColumnHeaderStyle="{StaticResource SaveColumnHeader}" MinHeight="180">
+     <DataGrid.Columns>
+      <DataGridTemplateColumn Header="{local:UiText Save.Batch}" Width="SizeToHeader" MinWidth="54">
+       <DataGridTemplateColumn.CellTemplate><DataTemplate>
+        <CheckBox IsChecked="{Binding Included, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                  IsEnabled="{Binding CanEdit}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                  AutomationProperties.Name="{local:UiFormat Save.BatchName, DisplayKey}"/>
+       </DataTemplate></DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+      <DataGridTextColumn Header="{local:UiText Save.InferredName}" Binding="{Binding Label}" IsReadOnly="True" Width="2.1*" MinWidth="96">
+       <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock">
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        <Setter Property="ToolTip" Value="{Binding Label}"/>
+       </Style></DataGridTextColumn.ElementStyle>
+      </DataGridTextColumn>
+      <DataGridTextColumn Header="{local:UiText Save.FieldPath}" Binding="{Binding Path}" IsReadOnly="True" Width="2.2*" MinWidth="104">
+       <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock">
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        <Setter Property="ToolTip" Value="{Binding Path}"/>
+       </Style></DataGridTextColumn.ElementStyle>
+      </DataGridTextColumn>
+      <DataGridTextColumn Header="{local:UiText Save.Type}" Binding="{Binding ValueType}" IsReadOnly="True" Width="0.9*" MinWidth="68">
+       <DataGridTextColumn.CellStyle>
+        <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+         <Setter Property="Padding" Value="4,11"/>
+         <Setter Property="ToolTip" Value="{Binding TypeHelp}"/>
+          <Setter Property="AutomationProperties.HelpText" Value="{Binding TypeHelp}"/>
+        </Style>
+       </DataGridTextColumn.CellStyle>
+      </DataGridTextColumn>
+      <DataGridTextColumn Header="{local:UiText Save.Original}" Binding="{Binding RawValue}" IsReadOnly="True" Width="1.0*" MinWidth="68">
+       <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock">
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        <Setter Property="ToolTip" Value="{Binding RawValue}"/>
+       </Style></DataGridTextColumn.ElementStyle>
+      </DataGridTextColumn>
+      <DataGridTemplateColumn Header="{local:UiText Save.Status}" IsReadOnly="True" Width="0.85*" MinWidth="58">
+       <DataGridTemplateColumn.CellTemplate><DataTemplate>
+        <TextBlock Text="{Binding Editability}" ToolTip="{Binding ReadOnlyReason}" VerticalAlignment="Center"/>
+       </DataTemplate></DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+      <DataGridTemplateColumn Header="{local:UiText Save.Proposed}" Width="1.45*" MinWidth="88">
+       <DataGridTemplateColumn.CellStyle>
+        <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+         <Setter Property="Padding" Value="4,1"/>
+        </Style>
+       </DataGridTemplateColumn.CellStyle>
+       <DataGridTemplateColumn.CellTemplate>
+        <DataTemplate>
+         <TextBox Style="{StaticResource SaveDraftValue}" Padding="5,3" MinHeight="26" VerticalAlignment="Center" MaxLength="4096" IsEnabled="{Binding CanEdit}"
+                  Text="{Binding Target, UpdateSourceTrigger=PropertyChanged}"
+                  AutomationProperties.Name="{local:UiFormat Save.ValueName, Path}"/>
+        </DataTemplate>
+       </DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+     </DataGrid.Columns>
+    </DataGrid>
+   </DockPanel>
+  </Border>
+  <Border x:Name="SaveFooter" Grid.Row="2" SizeChanged="SaveReviewExtent_Changed"
+          Background="{DynamicResource ThemeRaised}" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="1" CornerRadius="8" Padding="10,7">
+   <StackPanel>
+    <WrapPanel Margin="0,0,0,5" VerticalAlignment="Center">
+     <Button x:Name="SaveQuickWriteButton" Tag="quick-write" Content="{local:UiText Save.QuickWrite}" Click="Command_Click" IsEnabled="False"
+             Style="{StaticResource SaveActionPrimaryButton}"
+             ToolTip="{local:UiText Save.QuickWriteHint}"/>
+     <Button x:Name="SavePreviewButton" Tag="preview" Content="{local:UiText Save.Preview}" Click="Command_Click" IsEnabled="False"
+             Style="{StaticResource SaveActionSecondaryButton}"/>
+     <Button x:Name="CompareStructured" Tag="structured-compare" Content="{local:UiText Wave18.Compare}" ToolTip="{local:UiText Wave18.Choose}"
+             Click="Command_Click" Visibility="Collapsed" Style="{StaticResource SaveActionSecondaryButton}"/>
+     <Button x:Name="SaveCopyDiffButton" Tag="copy-diff" Content="{local:UiText Save.CopyDiff}" Click="Command_Click" IsEnabled="False"
+             Style="{StaticResource SaveActionSecondaryButton}"
+             ToolTip="{local:UiText Save.CopyDiffHint}"/>
+     <Button x:Name="SaveWriteButton" Tag="write" Content="{local:UiText Save.Write}" Click="Command_Click" IsEnabled="False"
+             Style="{StaticResource SaveActionSecondaryButton}"/>
+     <StackPanel Orientation="Horizontal" Margin="2,0,0,0">
+      <TextBlock Text="{local:UiText Save.BackupHistory}" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource ThemeMuted}"/>
+      <ComboBox x:Name="SaveBackupHistory" Width="175" DisplayMemberPath="Label" AutomationProperties.Name="{local:UiText Save.SaveBackups}"
+                SelectionChanged="BackupSelection_Changed"/>
+      <Button x:Name="SaveRestoreButton" Tag="restore" Content="{local:UiText Save.Restore}" Click="Command_Click" IsEnabled="False"
+              Style="{StaticResource SaveActionSecondaryButton}" Margin="6,0,0,0"/>
+     </StackPanel>
+    </WrapPanel>
+    <TextBlock x:Name="SaveStatus" Text="{local:UiText Save.StartHint}" Foreground="{DynamicResource ThemeMuted}"
+               TextWrapping="Wrap" MaxHeight="40" AutomationProperties.LiveSetting="Polite" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+    <DataGrid x:Name="SaveDiff" Visibility="Collapsed" AutomationProperties.Name="{local:UiText Save.DiffName}"
+              AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" MaxHeight="98" Margin="0,5,0,0">
+     <DataGrid.Columns>
+      <DataGridTextColumn Header="{local:UiText Save.FieldName}" Binding="{Binding Field}" Width="2*">
+       <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock">
+        <Setter Property="ToolTip" Value="{Binding Path}"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+       </Style></DataGridTextColumn.ElementStyle>
+      </DataGridTextColumn>
+      <DataGridTextColumn Header="{local:UiText Save.Original}" Binding="{Binding Before}" Width="*"/>
+      <DataGridTextColumn Header="{local:UiText Save.Proposed}" Binding="{Binding After}" Width="*"/>
+     </DataGrid.Columns>
+    </DataGrid>
+   </StackPanel>
+  </Border>
+ </Grid>
+ </ScrollViewer>
+ <Grid x:Name="DataTableSurface" Grid.Row="2" Visibility="Collapsed" MinHeight="540">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Border Background="{DynamicResource ThemeRaised}" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,6">
+   <StackPanel>
+    <DockPanel>
+     <TextBlock DockPanel.Dock="Left" Text="{local:UiText Save.DataTable}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+     <Button DockPanel.Dock="Right" Content="{local:UiText Save.OpenTable}" Tag="table-open" Click="Command_Click" Padding="10,4"
+             Background="{DynamicResource ThemeAccentFill}" Margin="6,0,0,0" AutomationProperties.Name="{local:UiText Save.OpenTable}">
+      <Button.ContentTemplate><DataTemplate>
+       <TextBlock Text="{Binding}" Foreground="{DynamicResource ThemeAccentOn}"/>
+      </DataTemplate></Button.ContentTemplate>
+     </Button>
+     <ComboBox x:Name="DataTableCandidates" SelectionChanged="TableCandidate_Changed" Height="28" VerticalContentAlignment="Center" AutomationProperties.Name="{local:UiText Save.TableCandidates}" MinWidth="160">
+      <ComboBox.ItemTemplate>
+       <DataTemplate><TextBlock Text="{local:TableCandidateCaption}"/></DataTemplate>
+      </ComboBox.ItemTemplate>
+     </ComboBox>
+    </DockPanel>
+    <Expander x:Name="DataTableDirExpander" Header="{local:UiText Save.TableFolders}" IsExpanded="True" Margin="0,5,0,0" Foreground="{DynamicResource ThemeMuted}">
+     <DockPanel Margin="0,5,0,0">
+      <Button DockPanel.Dock="Right" Content="{local:UiText Save.Browse}" Tag="table-folder" Click="Command_Click" Padding="10,4" Margin="6,0,0,0"/>
+      <Button DockPanel.Dock="Right" Content="{local:UiText Save.Rediscover}" Tag="table-discover" Click="Command_Click" Padding="10,4" Margin="6,0,0,0"/>
+      <TextBox x:Name="DataTableDirectory" Height="28" VerticalContentAlignment="Center" Padding="6,2" AutomationProperties.Name="{local:UiText Save.InstallFolder}" ToolTip="{local:UiText Save.TableDirectoryHint}"/>
+     </DockPanel>
+    </Expander>
+   </StackPanel>
+  </Border>
+  <TabControl Grid.Row="1" x:Name="DataTableViews" AutomationProperties.Name="{local:UiText Save.DataTable}" Margin="0,0,0,6"
+              Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeLine}">
+   <TabItem Header="{local:UiText Save.RecordFields}">
+    <DockPanel Margin="6">
+     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+      <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+       <TextBlock Text="{local:UiText Save.Search}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+       <TextBox x:Name="DataTableSearch" Width="145" Height="26" VerticalContentAlignment="Center" Padding="6,2" MaxLength="256" TextChanged="TableFilter_Changed" AutomationProperties.Name="{local:UiText Save.SearchRecords}" ToolTip="{local:UiText Save.RecordSearchHint}" Margin="0,0,8,0"/>
+       <ComboBox x:Name="DataTableRecordFilter" Width="145" Height="26" VerticalContentAlignment="Center" Margin="0,0,8,0"
+                 SelectionChanged="TableRecordFilter_Changed" AutomationProperties.Name="{local:UiText Save.FilterRecords}" ToolTip="{local:UiText Save.RecordFilterHint}"/>
+       <ComboBox x:Name="DataTableSortMode" Width="168" Height="26" SelectedIndex="0" VerticalContentAlignment="Center" Margin="0,0,8,0"
+                 SelectionChanged="TableSortMode_Changed" AutomationProperties.Name="{local:UiText Save.Sort}" ToolTip="{local:UiText Save.SortHint}">
+        <ComboBoxItem Content="{local:UiText Save.CoreFirst}"/>
+        <ComboBoxItem Content="{local:UiText Save.ValueDesc}"/>
+        <ComboBoxItem Content="{local:UiText Save.RecordName}"/>
+        <ComboBoxItem Content="{local:UiText Save.SourceLine}"/>
+       </ComboBox>
+       <CheckBox x:Name="DataTableNumericOnly" Content="{local:UiText Save.NumericOnly}" IsChecked="True" VerticalAlignment="Center" Margin="0,0,8,0"
+                 Checked="TableNumeric_Changed" Unchecked="TableNumeric_Changed" AutomationProperties.Name="{local:UiText Save.NumericFields}"/>
+       <CheckBox x:Name="DataTableEditedOnly" Content="{local:UiText Save.EditedOnly}" IsChecked="False" VerticalAlignment="Center"
+                 Checked="TableNumeric_Changed" Unchecked="TableNumeric_Changed" AutomationProperties.Name="{local:UiText Save.EditedFields}"/>
+       <TextBlock x:Name="DataTablePending" Margin="4,0,0,0" VerticalAlignment="Center"
+                  Visibility="Collapsed" FontWeight="SemiBold" Foreground="{DynamicResource ThemeWarn}"
+                  AutomationProperties.Name="{local:UiText Save.EditedFields}" AutomationProperties.LiveSetting="Polite"/>
+      </WrapPanel>
+      <TextBlock x:Name="DataTableDocumentInfo" DockPanel.Dock="Right" Text="{local:UiText Save.AutoLoad}" Foreground="{DynamicResource ThemeMuted}"
+                 VerticalAlignment="Center" HorizontalAlignment="Right" Margin="10,0,0,0" FontSize="12"
+                 TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+     </DockPanel>
+     <Border x:Name="NoTablesHint" Visibility="Collapsed" Padding="16,12" Background="{DynamicResource ThemeRaised}"
+             CornerRadius="6" VerticalAlignment="Top">
+      <TextBlock x:Name="NoTablesText" Text="{local:UiText Data.Empty}" TextWrapping="Wrap" FontSize="14"
+                 Foreground="{DynamicResource ThemeText}" AutomationProperties.LiveSetting="Polite"/>
+     </Border>
+     <DataGrid x:Name="DataTableFields" Background="{DynamicResource ThemeSurface}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" MinHeight="280"
+               SelectionChanged="TableRowSelection_Changed"
+               HeadersVisibility="Column" RowHeight="34" ColumnHeaderStyle="{StaticResource SaveColumnHeader}"
+               GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource ThemeLine}"
+               EnableRowVirtualization="True" EnableColumnVirtualization="True" AutomationProperties.Name="{local:UiText Save.TableFields}">
+      <DataGrid.CellStyle>
+       <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+        <Setter Property="Padding" Value="6,2"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+       </Style>
+      </DataGrid.CellStyle>
+      <DataGrid.Columns>
+       <DataGridTextColumn Header="{local:UiText Save.RecordTitle}" Binding="{Binding RecordTitle}" IsReadOnly="True" Width="1.5*" MinWidth="105">
+        <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding RecordTitle}"/></Style></DataGridTextColumn.ElementStyle>
+       </DataGridTextColumn>
+       <DataGridTextColumn Header="{local:UiText Save.ChineseField}" Binding="{Binding Label}" IsReadOnly="True" Width="1.15*" MinWidth="85">
+        <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="Foreground" Value="{DynamicResource ThemeAccent}"/><Setter Property="ToolTip" Value="{Binding Label}"/></Style></DataGridTextColumn.ElementStyle>
+       </DataGridTextColumn>
+       <DataGridTextColumn Header="{local:UiText Save.FieldName}" Binding="{Binding FieldName}" IsReadOnly="True" Width="1.25*" MinWidth="90">
+        <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding FieldName}"/></Style></DataGridTextColumn.ElementStyle>
+       </DataGridTextColumn>
+       <DataGridTextColumn Header="{local:UiText Save.Original}" Binding="{Binding OriginalValue}" IsReadOnly="True" Width="0.85*" MinWidth="60">
+        <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/></Style></DataGridTextColumn.ElementStyle>
+       </DataGridTextColumn>
+       <DataGridTemplateColumn Header="{local:UiText Save.Proposed}" Width="1.2*" MinWidth="100">
+        <DataGridTemplateColumn.CellTemplate><DataTemplate>
+         <TextBox Style="{StaticResource PendingValue}" Text="{Binding Target, UpdateSourceTrigger=PropertyChanged}" MaxLength="4096" Height="26" MinHeight="24"
+                  Padding="6,2" Margin="2,0" VerticalAlignment="Center" VerticalContentAlignment="Center"
+                  AutomationProperties.Name="{local:UiFormat Save.TableValueName, FieldName}"/>
+        </DataTemplate></DataGridTemplateColumn.CellTemplate>
+       </DataGridTemplateColumn>
+       <DataGridTextColumn Header="{local:UiText Save.Location}" Binding="{Binding Location}" IsReadOnly="True" Width="0.6*" MinWidth="54">
+        <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource ThemeMuted}"/></Style></DataGridTextColumn.ElementStyle>
+       </DataGridTextColumn>
+      </DataGrid.Columns>
+     </DataGrid>
+    </DockPanel>
+   </TabItem>
+   <TabItem Header="{local:UiText Save.DiffTab}">
+    <DataGrid x:Name="DataTableDiff" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Margin="6" MinHeight="280"
+              RowHeight="32" ColumnHeaderStyle="{StaticResource SaveColumnHeader}" AutomationProperties.Name="{local:UiText Save.TableDiff}">
+     <DataGrid.Columns>
+      <DataGridTextColumn Header="{local:UiText Save.RecordTitle}" Binding="{Binding RecordTitle}" Width="1.5*"/>
+      <DataGridTextColumn Header="{local:UiText Save.Field}" Binding="{Binding FieldName}" Width="1.5*"/>
+      <DataGridTextColumn Header="{local:UiText Save.Location}" Binding="{Binding Location}" Width="*"/>
+      <DataGridTextColumn Header="{local:UiText Save.Original}" Binding="{Binding Before}" Width="2*"/>
+      <DataGridTextColumn Header="{local:UiText Save.Proposed}" Binding="{Binding After}" Width="2*"/>
+     </DataGrid.Columns>
+    </DataGrid>
+   </TabItem>
+  </TabControl>
+  <Border Grid.Row="2" Background="{DynamicResource ThemeRaised}" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="1" CornerRadius="8" Padding="10,6">
+   <StackPanel>
+    <WrapPanel VerticalAlignment="Center">
+     <Button x:Name="DataTableAddToSaveButton" Content="{local:UiText Save.AddInventory}" Tag="table-add-to-save" Click="Command_Click" IsEnabled="False"
+             Style="{StaticResource SaveActionPrimaryButton}"
+             ToolTip="{local:UiText Save.AddInventoryHint}"/>
+     <Button x:Name="DataTablePreviewButton" Content="{local:UiText Save.Preview}" Tag="table-preview" Click="Command_Click" IsEnabled="False"
+             Style="{StaticResource SaveActionSecondaryButton}"/>
+     <Button x:Name="DataTableWriteButton" Content="{local:UiText Save.WriteTable}" Tag="table-write" Click="Command_Click" IsEnabled="False"
+             Style="{StaticResource SaveActionSecondaryButton}"/>
+     <TextBlock Text="{local:UiText Save.BackupHistory}" VerticalAlignment="Center" Foreground="{DynamicResource ThemeMuted}" Margin="4,0,6,0"/>
+     <ComboBox x:Name="DataTableBackups" DisplayMemberPath="Label" Width="195" Height="28" VerticalContentAlignment="Center" Margin="0,0,6,0"
+               SelectionChanged="TableBackup_Changed" AutomationProperties.Name="{local:UiText Save.TableBackups}"/>
+     <Button x:Name="DataTableRestoreButton" Content="{local:UiText Save.Restore}" Tag="table-restore" Click="Command_Click" IsEnabled="False"
+             Style="{StaticResource SaveActionSecondaryButton}" Margin="0"/>
+    </WrapPanel>
+    <TextBlock x:Name="DataTableStatus" Text="{local:UiText Save.NoTables}" TextWrapping="Wrap" Foreground="{DynamicResource ThemeMuted}" FontSize="12" Margin="0,4,0,0"
+               AutomationProperties.LiveSetting="Polite"/>
+   </StackPanel>
+  </Border>
+ </Grid>
+ </Grid>
+</UserControl>

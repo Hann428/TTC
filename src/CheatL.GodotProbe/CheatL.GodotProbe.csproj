@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><PlatformTarget>x64</PlatformTarget>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>CheatL.GodotProbe</AssemblyName><Version>0.1.0-dev.76</Version>
+    <CheatLDevelopmentAdapters Condition="'$(CheatLDevelopmentAdapters)' == ''">false</CheatLDevelopmentAdapters>
+    <DefineConstants Condition="'$(CheatLDevelopmentAdapters)' == 'true'">$(DefineConstants);CHEATL_DEVELOPMENT_ADAPTERS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\CheatL.Core\CheatL.Core.csproj" /></ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Diagnostics.Runtime" Version="4.2.751201" />
+  </ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="CheatL.GodotTests" /></ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="native\CheatL.VehGuard.dll" LogicalName="CheatL.VehGuard.dll" />
+    <EmbeddedResource Include="Native\CheatL.UnityProbe.dll" LogicalName="CheatL.UnityProbe.dll" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(CheatLDevelopmentAdapters)' != 'true'">
+    <Compile Remove="Development\**\*.cs" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(CheatLDevelopmentAdapters)' == 'true'">
+    <HealingRuntimeDirectory Condition="Exists('..\..\scripts\heal_boundary_host.py')">..\..\scripts</HealingRuntimeDirectory>
+    <HealingRuntimeDirectory Condition="'$(HealingRuntimeDirectory)' == '' and Exists('..\..\runtime\heal_boundary_host.py')">..\..\runtime</HealingRuntimeDirectory>
+    <HealingRuntimeDirectory Condition="'$(HealingRuntimeDirectory)' == ''">..\..\..\runtime</HealingRuntimeDirectory>
+  </PropertyGroup>
+  <Target Name="RequireDevelopmentAdapterSources" BeforeTargets="PrepareForBuild"
+      Condition="'$(CheatLDevelopmentAdapters)' == 'true' and !Exists('Development\DevelopmentProbeAdapters.cs')">
+    <Error Text="This source package contains only the generic engine. Build without CheatLDevelopmentAdapters." />
+  </Target>
+  <ItemGroup Condition="'$(CheatLDevelopmentAdapters)' == 'true'">
+    <Content Include="$(HealingRuntimeDirectory)\heal_boundary_host.py" Link="runtime\heal_boundary_host.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(HealingRuntimeDirectory)\heal_boundary_agent.js" Link="runtime\heal_boundary_agent.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(HealingRuntimeDirectory)\item_action_host.py" Link="runtime\item_action_host.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(HealingRuntimeDirectory)\item_action_agent.js" Link="runtime\item_action_agent.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,64 @@
+M-0002	invincible,godMode,invulnerability,invulnerable	无敌	無敵	Invincibility	無敵	무적	Неуязвимость	Invulnerabilidad
+M-0003	health,lifePoints,hitPoints,hitPoint,healthPoints,lifePoint	生命	生命	Health	体力	생명력	Здоровье	Salud
+M-0004	shield,barrier	护盾	護盾	Shield	シールド	보호막	Щит	Escudo
+M-0005	armor,armour,armorValue,armorRating,armourRating,armorPoints	护甲	護甲	Armor	防具	방어구	Броня	Armadura
+M-0007	stamina,endurance,currentStamina	耐力	耐力	Stamina	スタミナ	스태미나	Выносливость	Aguante
+M-0008	mana,magicPoints,currentMana,mp,manaPoints,magicPoint	法力	法力	Mana	マナ	마나	Мана	Maná
+M-0009	ammo,ammunition,bullets,ammoCount,remainingAmmo,ammunitionCount,ammunitionRemaining	弹药	彈藥	Ammunition	弾薬	탄약	Боеприпасы	Munición
+M-0010	skillCharges,skillCharge,abilityCharges,abilityCharge	技能充能	技能充能	Skill charges	スキルチャージ	스킬 충전	Заряды навыка	Cargas de habilidad
+M-0012	damage,attackDamage,damageDealt	伤害	傷害	Damage	ダメージ	피해	Урон	Daño
+M-0013	healing,healAmount,healPower	治疗量	治療量	Healing	回復量	치유량	Исцеление	Curación
+M-0017	dodge,evasion,evadeChance	闪避	閃避	Dodge	回避	회피	Уклонение	Evasión
+M-0026	level,playerLevel,characterLevel,lvl	等级	等級	Level	レベル	레벨	Уровень	Nivel
+M-0027	experience,xp,exp,experiencePoints,experienceAmount	经验值	經驗值	Experience	経験値	경험치	Опыт	Experiencia
+M-0028	xpMultiplier,experienceMultiplier,expMultiplier	经验倍率	經驗倍率	Experience multiplier	経験値倍率	경험치 배율	Множитель опыта	Multiplicador de experiencia
+M-0030	skillPoints,skillPoint,perkPoints,perkPoint	技能点	技能點	Skill points	スキルポイント	스킬 포인트	Очки навыков	Puntos de habilidad
+M-0033	skills,abilities,skillList	技能	技能	Skills	スキル	스킬	Навыки	Habilidades
+M-0035	skillLevel,abilityLevel,skillRank	技能等级	技能等級	Skill level	スキルレベル	스킬 레벨	Уровень навыка	Nivel de habilidad
+M-0043	items,item,inventoryItems	物品	物品	Items	アイテム	아이템	Предметы	Objetos
+M-0044	itemCount,quantity,stackCount,stackSize	物品数量	物品數量	Item quantity	アイテム数	아이템 수량	Количество предметов	Cantidad de objetos
+M-0049	quality,itemQuality,rarity	品质	品質	Quality	品質	품질	Качество	Calidad
+M-0051	durability,weaponDurability,itemDurability	耐久度	耐久度	Durability	耐久度	내구도	Прочность	Durabilidad
+M-0054	inventory,backpack,bag,playerInventory	背包	背包	Inventory	持ち物	인벤토리	Инвентарь	Inventario
+M-0055	equipmentSlots,equipSlot,gearSlots	装备栏	裝備欄	Equipment slots	装備スロット	장비 슬롯	Ячейки снаряжения	Ranuras de equipo
+M-0056	carryWeight,weightLimit,carryCapacity,maxWeight	负重上限	負重上限	Carry capacity	所持重量上限	최대 소지 무게	Грузоподъёмность	Capacidad de carga
+M-0064	money,gold,coins,cash,currency,playerCoins,walletBalance,credits,currencyAmount,moneyAmount,currentMoney	货币	貨幣	Money	所持金	소지금	Деньги	Dinero
+M-0067	materials,craftingMaterials,resources	材料	材料	Materials	素材	재료	Материалы	Materiales
+M-0069	price,shopPrice,itemPrice,buyPrice	价格	價格	Price	価格	가격	Цена	Precio
+M-0071	stock,stockCount,shopStock	库存	庫存	Stock	在庫	재고	Запасы	Existencias
+M-0078	crafting,craft,craftCost,craftingCost	制作	製作	Crafting	クラフト	제작	Создание предметов	Fabricación
+M-0115	reputation,fame,renown	声望	聲望	Reputation	評判	평판	Репутация	Reputación
+M-0124	moveSpeed,movementSpeed,walkSpeed,playerSpeed	移动速度	移動速度	Movement speed	移動速度	이동 속도	Скорость движения	Velocidad de movimiento
+M-0126	jumpHeight,jumpPower,jumpForce	跳跃高度	跳躍高度	Jump height	ジャンプの高さ	점프 높이	Высота прыжка	Altura de salto
+M-0128	vehicleSpeed,carSpeed,drivingSpeed	载具速度	載具速度	Vehicle speed	車両速度	차량 속도	Скорость транспорта	Velocidad del vehículo
+M-0135	teleport,waypoint,teleportPosition	传送	傳送	Teleport	テレポート	순간이동	Телепортация	Teletransporte
+M-0141	pickupRange,pickupRadius,lootRadius	拾取范围	拾取範圍	Pickup range	取得範囲	획득 범위	Радиус подбора	Radio de recogida
+M-0147	timer,countdown,timeRemaining,missionTimer	倒计时	倒計時	Countdown	カウントダウン	남은 시간	Обратный отсчёт	Cuenta atrás
+M-0148	gameSpeed,timeScale,gameTimeScale	游戏倍速	遊戲倍速	Game speed	ゲーム速度	게임 속도	Скорость игры	Velocidad del juego
+M-0153	oxygen,oxygenLevel,airSupply,remainingOxygen	氧气	氧氣	Oxygen	酸素	산소	Кислород	Oxígeno
+M-0161	currentStage,stageNumber,stageIndex	当前关卡	目前關卡	Current stage	現在のステージ	현재 스테이지	Текущий этап	Fase actual
+M-0166	spawnRate,spawnFrequency	生成速率	生成速率	Spawn rate	出現頻度	생성 속도	Частота появления	Frecuencia de aparición
+M-0184	population,populationCount,residents	人口	人口	Population	人口	인구	Население	Población
+M-0188	logistics,productionQueue,productionLine	生产与物流	生產與物流	Production and logistics	生産と物流	생산 및 물류	Производство и логистика	Producción y logística
+M-0194	fuel,gasoline,fuelAmount,fuelLevel,fuelRemaining,remainingFuel	燃料	燃料	Fuel	燃料	연료	Топливо	Combustible
+M-0196	research,researchPoints,techPoints	科研	科研	Research	研究	연구	Исследования	Investigación
+M-0199	blueprint,blueprints,unlockedBlueprints	蓝图	藍圖	Blueprints	設計図	설계도	Чертежи	Planos
+M-0232	currentHealth,currentHp,hp,hpCurrent,currentHitPoints,hitPointsNow	当前生命	目前生命	Current health	現在の体力	현재 생명력	Текущее здоровье	Salud actual
+M-0233	maxHealth,maxHp,hpMax,maximumHealth,healthMax,maxLifePoints,maximumHitPoints,maxHitPoints	最大生命	最大生命	Maximum health	最大体力	최대 생명력	Максимум здоровья	Salud máxima
+M-0235	currentShield,shieldPoints,shieldValue,currentShieldPoints,currentShields	当前护盾	目前護盾	Current shield	現在のシールド	현재 보호막	Текущий щит	Escudo actual
+M-0236	maxShield,shieldMax,shieldCapacity,maxShieldPoints,maximumShield	护盾上限	護盾上限	Shield capacity	シールド上限	보호막 한도	Ёмкость щита	Capacidad de escudo
+EXT-ACCURACY	accuracy,hitChance,aimAccuracy	命中率	命中率	Accuracy	命中率	명중률	Точность	Precisión
+EXT-AFFINITY	affinity,friendship,affection,bond	好感度	好感度	Affinity	好感度	호감도	Симпатия	Afinidad
+EXT-CLOCK-RATE	clockRate,timePassSpeed,daySpeed	时间流速	時間流速	Clock rate	時間経過速度	시간 흐름 속도	Ход времени	Paso del tiempo
+EXT-COMBO	combo,comboCount,comboCounter	连击	連擊	Combo	コンボ	콤보	Комбо	Combo
+EXT-DEFENSE	defenseMultiplier,defenceMultiplier,damageResistance	防御倍率	防禦倍率	Defense multiplier	防御倍率	방어 배율	Множитель защиты	Multiplicador de defensa
+EXT-DROP-RATE	dropRate,dropChance,lootChance,lootDropRate	掉落率	掉落率	Drop rate	ドロップ率	드롭률	Шанс выпадения	Probabilidad de botín
+EXT-FIRE-RATE	fireRate,rateOfFire,firingRate	射速	射速	Rate of fire	連射速度	연사 속도	Скорострельность	Cadencia de tiro
+EXT-FOV	fov,fieldOfView,cameraFov	视野范围	視野範圍	Field of view	視野角	시야각	Поле зрения	Campo de visión
+EXT-GRAVITY	gravity,gravityScale,gravityMultiplier	重力	重力	Gravity	重力	중력	Гравитация	Gravedad
+EXT-HUNGER	hunger,hungerLevel,satiety	饥饿度	飢餓度	Hunger	空腹度	배고픔	Голод	Hambre
+EXT-POWER-THROUGHPUT	powerThroughput,powerGridThroughput,productionRate	生产速率	生產速率	Production rate	生産速度	생산 속도	Скорость производства	Ritmo de producción
+EXT-RECOIL	recoil,weaponRecoil,recoilScale	后坐力	後座力	Recoil	反動	반동	Отдача	Retroceso
+EXT-STAT-EDIT	playerStats,baseStats,characterStats	基础属性	基礎屬性	Base attributes	基本能力値	기본 능력치	Базовые характеристики	Atributos básicos
+EXT-STEALTH	stealth,stealthMode,undetected	潜行	潛行	Stealth	ステルス	은신	Скрытность	Sigilo
+EXT-TURN-ENERGY	turnEnergy,actionPoints,movesLeft	行动点	行動點	Action points	行動ポイント	행동력	Очки действий	Puntos de acción

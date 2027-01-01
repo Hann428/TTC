@@ -1,0 +1,119 @@
+<UserControl x:Class="CheatL.Desktop.AssistantPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:local="clr-namespace:CheatL.Desktop"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" FontFamily="Microsoft YaHei UI" Background="{DynamicResource ThemeCanvas}">
+ <UserControl.Resources>
+  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource ThemeText}"/><Setter Property="FontSize" Value="13"/></Style>
+  <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"/>
+  <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="{DynamicResource ThemeRaised}"/><Setter Property="Padding" Value="12,7"/><Setter Property="Margin" Value="0,0,8,4"/></Style>
+ </UserControl.Resources>
+ <Grid><Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <Grid Margin="16,12" MinHeight="590">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="230"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <Border Background="{DynamicResource ThemeRaised}" BorderBrush="{DynamicResource ThemeControlLine}" BorderThickness="1" CornerRadius="3" Padding="14,10" Margin="0,0,0,10">
+    <DockPanel><TextBlock DockPanel.Dock="Right" Text="{local:UiText Assistant.OwnApi}" Foreground="{DynamicResource ThemeText}" VerticalAlignment="Center"/><StackPanel><TextBlock Text="{local:UiText Assistant.Heading}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{local:UiText Assistant.Intro}" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel></DockPanel>
+   </Border>
+   <Expander x:Name="ConnectionExpander" Grid.Row="1" Header="{local:UiText Assistant.Connection}" Foreground="{DynamicResource ThemeText}" IsExpanded="True" Margin="0,0,0,10">
+   <StackPanel>
+    <WrapPanel Margin="0,8,0,2"><TextBlock Text="{local:UiText Assistant.Profiles}" VerticalAlignment="Center" Margin="0,0,12,4"/><ComboBox x:Name="Profiles" AutomationProperties.Name="{local:UiText Assistant.Profiles}" Width="180" TextSearch.TextPath="Name" Foreground="{DynamicResource ThemeText}" Background="{DynamicResource ThemeInput}" SelectionChanged="Profiles_Changed" Margin="0,0,12,4"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" Foreground="{DynamicResource ThemeText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/></DataTemplate></ComboBox.ItemTemplate></ComboBox><TextBlock Text="{local:UiText Assistant.Name}" VerticalAlignment="Center" Margin="0,0,8,4"/><TextBox x:Name="ProfileName" AutomationProperties.Name="{local:UiText Assistant.ProfileName}" Text="{local:UiText Assistant.DefaultProfile}" TextChanged="ProfileName_Changed" Width="170" MaxLength="80" Margin="0,0,12,4"/><Button x:Name="NewProfileButton" Content="{local:UiText Assistant.NewProfile}" Click="NewProfile_Click"/><Button x:Name="DeleteProfileButton" Content="{local:UiText Assistant.DeleteProfile}" Click="Forget_Click"/></WrapPanel>
+    <Grid x:Name="ConnectionEditor" Margin="0,8,0,0">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="86"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MinWidth="62"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+     <TextBlock Text="{local:UiText Assistant.BaseUrl}" VerticalAlignment="Center"/><TextBox x:Name="Endpoint" AutomationProperties.Name="{local:UiText Assistant.BaseUrl}" Grid.Column="1" ToolTip="{local:UiText Assistant.EndpointHint}" TextChanged="Endpoint_Changed" Margin="0,0,12,6" MaxLength="500"/>
+     <TextBlock Grid.Column="2" Text="{local:UiText Assistant.Model}" VerticalAlignment="Center"/><DockPanel Grid.Column="3" Margin="0,0,0,6"><Button x:Name="FetchModels" DockPanel.Dock="Right" Content="{local:UiText Assistant.FetchModels}" Click="FetchModels_Click" Margin="8,0,0,0"/><ComboBox x:Name="Model" AutomationProperties.Name="{local:UiText Assistant.ModelId}" IsEditable="True" IsTextSearchEnabled="False" Foreground="{DynamicResource ThemeText}" Background="{DynamicResource ThemeInput}" VerticalContentAlignment="Center" MaxDropDownHeight="260" TextBox.TextChanged="ModelInput_Changed" SelectionChanged="Model_Changed" ToolTip="{local:UiText Assistant.ModelHint}"/></DockPanel>
+     <TextBlock Grid.Row="1" Text="{local:UiText Assistant.AccessKey}" VerticalAlignment="Center"/><PasswordBox x:Name="Key" AutomationProperties.Name="{local:UiText Assistant.AccessKey}" Grid.Row="1" Grid.Column="1" Background="{DynamicResource ThemeInput}" Foreground="{DynamicResource ThemeText}" CaretBrush="{DynamicResource ThemeFocus}" BorderBrush="{DynamicResource ThemeControlLine}" Padding="8" Margin="0,0,12,6" MaxLength="4096" ToolTip="{local:UiText Assistant.KeyHint}"/>
+     <WrapPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" VerticalAlignment="Center"><CheckBox x:Name="Remember" Content="{local:UiText Assistant.RememberKey}" Foreground="{DynamicResource ThemeText}" Margin="0,0,16,4"/><CheckBox x:Name="Streaming" Content="{local:UiText Assistant.Streaming}" Foreground="{DynamicResource ThemeText}" Margin="0,0,0,4" ToolTip="{local:UiText Assistant.StreamingHint}"/></WrapPanel>
+     <StackPanel Grid.Row="2" Grid.ColumnSpan="4" Margin="0,4,0,8"><WrapPanel><TextBlock Text="{local:UiText Assistant.Protocol}" VerticalAlignment="Center" Margin="0,0,8,4"/><ComboBox x:Name="ParameterProtocol" AutomationProperties.Name="{local:UiText Assistant.Protocol}" MinWidth="160" SelectedIndex="0" Foreground="{DynamicResource ThemeText}" SelectionChanged="SelectionSettings_Changed" Margin="0,0,16,4"><ComboBoxItem><TextBlock Text="{local:UiText Assistant.AutoProtocol}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{local:UiText Assistant.DeepSeekProtocol}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{local:UiText Assistant.GenericProtocol}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem></ComboBox><TextBlock Text="{local:UiText Assistant.Thinking}" VerticalAlignment="Center" Margin="0,0,8,4"/><ComboBox x:Name="Thinking" AutomationProperties.Name="{local:UiText Assistant.ThinkingMode}" MinWidth="110" SelectedIndex="0" Foreground="{DynamicResource ThemeText}" SelectionChanged="SelectionSettings_Changed" Margin="0,0,16,4"><ComboBoxItem><TextBlock Text="{local:UiText Assistant.ServiceDefault}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{local:UiText Assistant.Off}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{local:UiText Assistant.On}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem></ComboBox><TextBlock Text="{local:UiText Assistant.Effort}" VerticalAlignment="Center" Margin="0,0,8,4"/><ComboBox x:Name="Effort" AutomationProperties.Name="{local:UiText Assistant.Effort}" MinWidth="100" SelectedIndex="1" Foreground="{DynamicResource ThemeText}" SelectionChanged="SelectionSettings_Changed" Margin="0,0,0,4"><ComboBoxItem><TextBlock Text="{local:UiText Assistant.Low}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{local:UiText Assistant.High}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{local:UiText Assistant.Max}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem></ComboBox></WrapPanel><TextBlock x:Name="ModelInfo" Text="{local:UiText Assistant.NoModels}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" TextWrapping="Wrap"/></StackPanel>
+     <WrapPanel Grid.Row="3" Grid.ColumnSpan="4"><Button x:Name="SaveProfileButton" Content="{local:UiText Assistant.SaveProfile}" Click="Save_Click"/><Button x:Name="DeepSeekPresetButton" Content="{local:UiText Assistant.DeepSeekPreset}" Click="DeepSeekPreset_Click" ToolTip="{local:UiText Assistant.DeepSeekPresetHint}"/><Button x:Name="OllamaPresetButton" Content="{local:UiText Assistant.OllamaPreset}" Click="OllamaPreset_Click" ToolTip="{local:UiText Assistant.OllamaPresetHint}"/><Button x:Name="LocalAdvisoryPreset" Content="{local:UiText Assistant.LocalPreset}" Click="LocalAdvisoryPreset_Click"/><TextBlock Text="{local:UiText Assistant.ProfileInfo}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/></WrapPanel>
+     <StackPanel Grid.Row="4" Grid.ColumnSpan="4"><CheckBox x:Name="WebSearch" Content="{local:UiText Assistant.WebSearch}" Foreground="{DynamicResource ThemeText}" Margin="0,6,0,4"/><TextBlock Text="{local:UiText Assistant.WebHint}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" TextWrapping="Wrap"/></StackPanel>
+    </Grid>
+   </StackPanel>
+   </Expander>
+   <WrapPanel Grid.Row="2" Margin="0,0,0,8">
+    <ComboBox x:Name="TaskChoice" AutomationProperties.Name="{local:UiText Assistant.TaskName}" MinWidth="142" Foreground="{DynamicResource ThemeText}" Background="{DynamicResource ThemeInput}" VerticalContentAlignment="Center" SelectedIndex="0" Margin="0,0,8,4" SelectionChanged="Task_Changed"><ComboBoxItem><TextBlock Text="{local:UiText Assistant.TaskField}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{local:UiText Assistant.TaskDiagnostics}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{local:UiText Assistant.TaskSources}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{local:UiText Assistant.TaskTranslate}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{local:UiText Assistant.TaskGuide}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{local:UiText Assistant.TaskTable}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem></ComboBox>
+    <ComboBox x:Name="LanguageChoice" AutomationProperties.Name="{local:UiText Assistant.TranslateTo}" MinWidth="112" Foreground="{DynamicResource ThemeText}" DisplayMemberPath="NativeName" SelectedValuePath="Code" Margin="0,0,8,4" VerticalContentAlignment="Center" SelectionChanged="Task_Changed" Visibility="Collapsed"/>
+    <Button x:Name="FieldButton" Content="{local:UiText Assistant.AddField}" Click="Field_Click"/><Button x:Name="CandidateButton" Content="{local:UiText Assistant.AddCandidates}" Click="Candidate_Click"/><Button x:Name="AdvisoryButton" Content="{local:UiText Assistant.PrepareReview}" Click="Advisory_Click"/><Button x:Name="DiagnosticsButton" Content="{local:UiText Assistant.AddDiagnostics}" Click="Diagnostics_Click"/><Button x:Name="ProfileButton" Content="{local:UiText Assistant.AddGame}" Click="Profile_Click"/><Button x:Name="TemplateButton" Content="{local:UiText Assistant.AddQuestion}" Click="Template_Click"/>
+   </WrapPanel>
+   <Border x:Name="GuidePanel" Grid.Row="3" BorderBrush="{DynamicResource ThemeControlLine}" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,12,0,0" Visibility="Collapsed"><StackPanel><TextBlock Text="{local:UiText Assistant.BrowserGuides}" FontSize="15" Margin="0,0,0,8"/><WrapPanel><Button Content="{local:UiText Assistant.Baidu}" Tag="baidu" Click="BrowserSearch_Click"/><Button Content="Google" Tag="google" Click="BrowserSearch_Click"/><Button Content="{local:UiText Assistant.Bing}" Tag="bing" Click="BrowserSearch_Click"/><Button Content="{local:UiText Assistant.Douyin}" Tag="douyin" Click="BrowserSearch_Click"/><Button Content="{local:UiText Assistant.Bilibili}" Tag="bilibili" Click="BrowserSearch_Click"/><Button Content="YouTube" Tag="youtube" Click="BrowserSearch_Click"/></WrapPanel><TextBlock Text="{local:UiText Assistant.BrowserHint}" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0"/></StackPanel></Border>
+   <DockPanel Grid.Row="4">
+    <WrapPanel x:Name="PlayerQuestions" DockPanel.Dock="Top" Margin="0,0,0,4"
+               IsEnabled="{Binding IsEnabled,ElementName=Send}" ToolTip="{local:UiText PlayerAi.Prefill}">
+     <Button Content="{local:UiText PlayerAi.Health}" Click="PlayerQuestion_Click" Padding="9,4"
+             AutomationProperties.Name="{local:UiText PlayerAi.Health}" AutomationProperties.HelpText="{local:UiText PlayerAi.Prefill}"/>
+     <Button Content="{local:UiText PlayerAi.Gold}" Click="PlayerQuestion_Click" Padding="9,4"
+             AutomationProperties.Name="{local:UiText PlayerAi.Gold}" AutomationProperties.HelpText="{local:UiText PlayerAi.Prefill}"/>
+     <Button Content="{local:UiText PlayerAi.Readonly}" Click="PlayerQuestion_Click" Padding="9,4"
+             AutomationProperties.Name="{local:UiText PlayerAi.Readonly}" AutomationProperties.HelpText="{local:UiText PlayerAi.Prefill}"/>
+     <Button Content="{local:UiText PlayerAi.Effect}" Click="PlayerQuestion_Click" Padding="9,4"
+             AutomationProperties.Name="{local:UiText PlayerAi.Effect}" AutomationProperties.HelpText="{local:UiText PlayerAi.Prefill}"/>
+    </WrapPanel>
+   <Grid MinHeight="230"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="1.15*"/></Grid.ColumnDefinitions>
+    <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="100"/></Grid.RowDefinitions>
+     <TextBlock x:Name="InputLabel" Text="{local:UiText Assistant.Question}" Margin="0,0,0,6"/><TextBox x:Name="Question" AutomationProperties.HelpText="{local:UiText Assistant.SendKeys}" AcceptsTab="False" AutomationProperties.Name="{Binding Text, ElementName=InputLabel}" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" MaxLength="12000" TextChanged="Input_Changed"/>
+     <DockPanel Grid.Row="2" Margin="0,8,0,4"><Button x:Name="ClearContext" DockPanel.Dock="Right" Content="{local:UiText Assistant.ClearContext}" Click="ClearContext_Click" Padding="8,3" Margin="8,0,0,0"/><TextBlock Text="{local:UiText Assistant.References}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/></DockPanel>
+     <TextBox x:Name="Context" AcceptsTab="False" AutomationProperties.Name="{local:UiText Assistant.References}" Grid.Row="3" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" MaxLength="12000" TextChanged="Input_Changed"/>
+    </Grid>
+    <Grid Grid.Column="2"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+     <DockPanel Margin="0,0,0,6"><WrapPanel DockPanel.Dock="Right"><Button x:Name="ImportTtcButton" Content="{local:UiText Assistant.ImportTable}" Click="ImportTtc_Click" Padding="8,3" Margin="0,0,6,0" Visibility="Collapsed" IsEnabled="False" ToolTip="{local:UiText Assistant.ImportHint}"/><Button Content="{local:UiText Assistant.CopyResult}" Click="Copy_Click" Padding="8,3"/><Button Content="{local:UiText Assistant.ClearResult}" Click="ClearAnswer_Click" Padding="8,3" Margin="0"/></WrapPanel><TextBlock x:Name="OutputLabel" Text="{local:UiText Assistant.Reply}" VerticalAlignment="Center"/></DockPanel>
+     <TextBox x:Name="Answer" AutomationProperties.Name="{Binding Text, ElementName=OutputLabel}" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" Text="{local:UiText Assistant.EmptyAnswer}"/>
+    </Grid>
+   </Grid>
+   </DockPanel>
+   <Expander x:Name="PreviewExpander" Grid.Row="5" Header="{local:UiText Assistant.Preview}" Foreground="{DynamicResource ThemeMuted}" Margin="0,10,0,8"><TextBox x:Name="Preview" AutomationProperties.Name="{local:UiText Assistant.Preview}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="160" MinHeight="70" FontSize="12"/></Expander>
+   <StackPanel Grid.Row="6">
+    <Border x:Name="ToolControlCard" Background="{DynamicResource ThemeRaised}" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="0,2,0,6">
+     <StackPanel>
+      <WrapPanel VerticalAlignment="Center">
+       <TextBlock Text="{local:UiText Assistant.ToolControlHeading}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,4"/>
+       <Button x:Name="RunReadOnlyProbeButton" Content="{local:UiText Assistant.RunReadOnlyProbe}" Click="RunReadOnlyProbe_Click" Padding="9,4" ToolTip="{local:UiText Assistant.RunReadOnlyProbeHint}"/>
+       <Button x:Name="ParseToolCallsButton" Content="{local:UiText Assistant.ParseToolCalls}" Click="ParseToolCalls_Click" Padding="9,4" ToolTip="{local:UiText Assistant.ParseToolCallsHint}"/>
+       <Button x:Name="SaveExperienceButton" Content="{local:UiText Assistant.SaveExperience}" Click="SaveExperience_Click" Padding="9,4" ToolTip="{local:UiText Assistant.SaveExperienceHint}"/>
+       <TextBlock Text="{local:UiText Assistant.ToolConfirmLabel}" VerticalAlignment="Center" Margin="6,0,6,4" Foreground="{DynamicResource ThemeMuted}"/>
+       <ComboBox x:Name="ToolConfirmModeCombo" AutomationProperties.Name="{local:UiText Assistant.ToolConfirmLabel}" MinWidth="136" SelectedIndex="0" Foreground="{DynamicResource ThemeText}" Background="{DynamicResource ThemeInput}" VerticalContentAlignment="Center" SelectionChanged="ToolConfirmMode_Changed" Margin="0,0,0,4" ToolTip="{local:UiText Assistant.ToolConfirmHint}">
+        <ComboBoxItem><TextBlock Text="{local:UiText Assistant.ToolConfirmAsk}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem>
+        <ComboBoxItem><TextBlock Text="{local:UiText Assistant.ToolConfirmSession}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem>
+        <ComboBoxItem><TextBlock Text="{local:UiText Assistant.ToolConfirmAuto}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem>
+       </ComboBox>
+      </WrapPanel>
+      <Border x:Name="AutoConfirmWarningBanner" Visibility="Collapsed" Margin="0,4,0,2" Padding="8,6" CornerRadius="4" Background="{DynamicResource ThemeWarnSurface}" BorderBrush="{DynamicResource ThemeWarn}" BorderThickness="1">
+       <DockPanel>
+        <Button x:Name="ResetAutoConfirmButton" DockPanel.Dock="Right" Content="{local:UiText Assistant.ToolConfirmReset}" Click="ResetAutoConfirm_Click" Padding="8,3" Margin="8,0,0,0"/>
+        <TextBlock Text="{local:UiText Assistant.ToolConfirmAutoBanner}" Foreground="{DynamicResource ThemeWarn}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+       </DockPanel>
+      </Border>
+      <Expander x:Name="ToolStepsExpander" Header="{local:UiText Assistant.ToolStepsHeaderDefault}" Visibility="Collapsed" Margin="0,4,0,0" Foreground="{DynamicResource ThemeMuted}">
+       <ItemsControl x:Name="ToolStepsList" Margin="6,4,0,2">
+        <ItemsControl.ItemTemplate><DataTemplate>
+         <DockPanel Margin="0,2">
+          <TextBlock DockPanel.Dock="Left" Text="{Binding Step, StringFormat='#{0} '}" FontWeight="SemiBold" Foreground="{DynamicResource ThemeAccent}"/>
+          <TextBlock DockPanel.Dock="Left" Text="{Binding ToolName}" FontFamily="Consolas" Margin="0,0,8,0"/>
+          <TextBlock DockPanel.Dock="Left" Text="{Binding StatusBadge, StringFormat='[{0}] '}" Foreground="{DynamicResource ThemeGood}" Margin="0,0,6,0"/>
+          <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource ThemeMuted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Summary}"/>
+         </DockPanel>
+        </DataTemplate></ItemsControl.ItemTemplate>
+       </ItemsControl>
+      </Expander>
+      <Border x:Name="MutationConfirmCard" Visibility="Collapsed" Margin="0,6,0,0" Padding="10,8" CornerRadius="4" Background="{DynamicResource ThemeWarnSurface}" BorderBrush="{DynamicResource ThemeWarn}" BorderThickness="1">
+       <StackPanel>
+        <TextBlock Text="{local:UiText Assistant.MutationConfirmHeading}" FontWeight="SemiBold" Foreground="{DynamicResource ThemeWarn}" TextWrapping="Wrap"/>
+        <TextBlock x:Name="ProposalTargetText" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="12"/>
+        <TextBlock x:Name="ProposalChangeText" Margin="0,2,0,0" TextWrapping="Wrap" FontSize="12"/>
+        <TextBlock x:Name="ProposalRollbackText" Margin="0,2,0,6" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ThemeMuted}"/>
+        <WrapPanel>
+         <Button x:Name="ApproveMutationButton" Content="{local:UiText Assistant.ApproveMutation}" Click="ApproveMutation_Click" Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}" BorderThickness="0" Padding="11,5"/>
+         <Button x:Name="RejectMutationButton" Content="{local:UiText Assistant.RejectMutation}" Click="RejectMutation_Click" Padding="11,5"/>
+        </WrapPanel>
+       </StackPanel>
+      </Border>
+     </StackPanel>
+    </Border>
+    <TextBlock x:Name="PriorNotice" Text="{local:UiText Assistant.NoPriors}" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap" FontSize="12" Margin="0,2,0,4"/><ItemsControl x:Name="SearchSources" Margin="0,8,0,0"><ItemsControl.ItemTemplate><DataTemplate><TextBlock TextWrapping="Wrap" Margin="0,3"><Hyperlink NavigateUri="{Binding Url}" RequestNavigate="Source_Navigate" Foreground="{DynamicResource ThemeAccent}"><Run Text="{Binding Title}"/><Run Text="　"/><Run Text="{Binding Url}"/></Hyperlink></TextBlock></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+   </StackPanel>
+
+  </Grid>
+ </ScrollViewer>
+<StackPanel Grid.Row="1" Margin="16,6,16,10"><WrapPanel><Button x:Name="Send" AutomationProperties.AcceleratorKey="Ctrl+Enter" ToolTip="{local:UiText Assistant.SendKeys}" Content="{local:UiText Assistant.Send}" Click="Send_Click" Background="{DynamicResource ThemeRaised}"/><Button x:Name="Cancel" Content="{local:UiText Assistant.Cancel}" Click="Cancel_Click" IsEnabled="False"/><TextBlock x:Name="TargetNotice" Text="{local:UiText Assistant.TargetNotice}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" TextWrapping="Wrap"/></WrapPanel><TextBlock x:Name="AiStatus" Text="{local:UiText Assistant.Unconfigured}" Foreground="{DynamicResource ThemeWarn}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+ <TextBlock x:Name="ContextReduction" Visibility="Collapsed" Text="{local:UiText Assistant.Reduced}" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource ThemeText}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+ <TextBlock x:Name="ModelReceipt" Visibility="Collapsed" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap" FontSize="12" Margin="0,5,0,0"/>
+</StackPanel>
+ </Grid>
+</UserControl>

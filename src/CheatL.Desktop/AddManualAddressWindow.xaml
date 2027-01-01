@@ -1,0 +1,63 @@
+<Window x:Class="CheatL.Desktop.AddManualAddressWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:CheatL.Desktop"
+        Title="{local:UiText ManualAddr.Title}" Width="470" SizeToContent="Height" MinWidth="420" ResizeMode="NoResize"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource ThemeCanvas}" Foreground="{DynamicResource ThemeText}" FontFamily="Microsoft YaHei UI">
+ <Border Margin="14" Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeLine}"
+         BorderThickness="1" CornerRadius="8" Padding="14">
+  <StackPanel>
+   <TextBlock Text="{local:UiText ManualAddr.Title}" FontSize="17" FontWeight="SemiBold"
+              Foreground="{DynamicResource ThemeText}" Margin="0,0,0,10"/>
+
+   <TextBlock Text="{local:UiText ManualAddr.ExprLabel}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" Margin="0,0,0,4"/>
+   <TextBox x:Name="ExprBox" Padding="7,5" MaxLength="160" ToolTip="{local:UiText ManualAddr.ExprTip}"
+            AutomationProperties.Name="{local:UiText ManualAddr.ExprLabel}" Margin="0,0,0,10"/>
+
+   <TextBlock Text="{local:UiText ManualAddr.OffsetsLabel}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" Margin="0,0,0,4"/>
+   <TextBox x:Name="OffsetsBox" Padding="7,5" MaxLength="160" ToolTip="{local:UiText ManualAddr.OffsetsTip}"
+            AutomationProperties.Name="{local:UiText ManualAddr.OffsetsLabel}" Margin="0,0,0,10"/>
+
+   <Grid Margin="0,0,0,10">
+    <Grid.ColumnDefinitions>
+     <ColumnDefinition Width="135"/>
+     <ColumnDefinition Width="10"/>
+     <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+    <StackPanel Grid.Column="0">
+     <TextBlock Text="{local:UiText ManualAddr.TypeLabel}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" Margin="0,0,0,4"/>
+     <ComboBox x:Name="TypeBox" SelectedIndex="0" AutomationProperties.Name="{local:UiText ManualAddr.TypeLabel}">
+      <ComboBoxItem Content="Int32" Tag="Int32"/>
+      <ComboBoxItem Content="Float32" Tag="Float32"/>
+      <ComboBoxItem Content="Float64" Tag="Float64"/>
+      <ComboBoxItem Content="Int64" Tag="Int64"/>
+      <ComboBoxItem Content="Int16" Tag="Int16"/>
+      <ComboBoxItem Content="UInt16" Tag="UInt16"/>
+      <ComboBoxItem Content="Byte" Tag="Byte"/>
+     </ComboBox>
+    </StackPanel>
+    <StackPanel Grid.Column="2">
+     <TextBlock Text="{local:UiText ManualAddr.NameLabel}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" Margin="0,0,0,4"/>
+     <TextBox x:Name="NameBox" Padding="7,5" MaxLength="120" AutomationProperties.Name="{local:UiText ManualAddr.NameLabel}"/>
+    </StackPanel>
+   </Grid>
+
+   <Border Background="{DynamicResource ThemeRaised}" BorderBrush="{DynamicResource ThemeLine}"
+           BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,12">
+    <TextBlock x:Name="PreviewText" Text="{local:UiText ManualAddr.PreviewInit}"
+               Foreground="{DynamicResource ThemeMuted}" FontSize="12" TextWrapping="Wrap"/>
+   </Border>
+
+   <DockPanel LastChildFill="False">
+    <Button x:Name="TestReadButton" DockPanel.Dock="Left" Content="{local:UiText ManualAddr.TestRead}"
+            Click="TestRead_Click" Padding="12,5"/>
+    <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="{local:UiText Main.Cancel}"
+            IsCancel="True" Padding="12,5" Margin="8,0,0,0"/>
+    <Button x:Name="AddConfirmButton" DockPanel.Dock="Right" Content="{local:UiText ManualAddr.AddConfirm}"
+            IsDefault="True" Click="AddConfirm_Click" Padding="14,5"
+            Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}" BorderThickness="0"/>
+   </DockPanel>
+  </StackPanel>
+ </Border>
+</Window>

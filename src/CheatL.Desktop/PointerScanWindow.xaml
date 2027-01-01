@@ -1,0 +1,82 @@
+<Window x:Class="CheatL.Desktop.PointerScanWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:CheatL.Desktop"
+        Title="{local:UiText PtrScan.Title}" Width="680" Height="470" MinWidth="540" MinHeight="380"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource ThemeCanvas}" Foreground="{DynamicResource ThemeText}" FontFamily="Microsoft YaHei UI">
+ <Window.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="WorkbenchStyles.xaml"/>
+   </ResourceDictionary.MergedDictionaries>
+   <Style TargetType="Button" BasedOn="{StaticResource WorkbenchButton}"/>
+  </ResourceDictionary>
+ </Window.Resources>
+ <Grid Margin="14">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition Height="*"/>
+   <RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+
+  <Border Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeLine}"
+          BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
+   <WrapPanel VerticalAlignment="Center">
+    <TextBlock Text="{local:UiText PtrScan.TargetLabel}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="0,0,6,4"/>
+    <TextBox x:Name="TargetAddrBox" Width="156" Padding="6,4" Margin="0,0,10,4" MaxLength="48"
+             AutomationProperties.Name="{local:UiText PtrScan.TargetLabel}"/>
+    <TextBlock Text="{local:UiText PtrScan.DepthLabel}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="0,0,6,4"/>
+    <ComboBox x:Name="MaxDepthBox" Width="56" SelectedIndex="2" Margin="0,0,10,4"
+              AutomationProperties.Name="{local:UiText PtrScan.DepthLabel}">
+     <ComboBoxItem Content="1" Tag="1"/>
+     <ComboBoxItem Content="2" Tag="2"/>
+     <ComboBoxItem Content="3" Tag="3"/>
+    </ComboBox>
+    <TextBlock Text="{local:UiText PtrScan.OffsetLabel}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="0,0,6,4"/>
+    <ComboBox x:Name="MaxOffsetBox" Width="88" SelectedIndex="1" Margin="0,0,10,4"
+              AutomationProperties.Name="{local:UiText PtrScan.OffsetLabel}">
+     <ComboBoxItem Content="0x400" Tag="1024"/>
+     <ComboBoxItem Content="0x1000" Tag="4096"/>
+     <ComboBoxItem Content="0x2000" Tag="8192"/>
+    </ComboBox>
+    <Button x:Name="ScanButton" Content="{local:UiText PtrScan.Scan}" Click="Scan_Click" Padding="10,4" Margin="0,0,6,4"
+            Background="{DynamicResource ThemeRaised}" Foreground="{DynamicResource ThemeText}" BorderBrush="{DynamicResource ThemeAccent}" FontWeight="SemiBold"/>
+    <Button x:Name="RescanButton" Content="{local:UiText PtrScan.Rescan}" Click="Rescan_Click" IsEnabled="False"
+            Padding="10,4" Margin="0,0,0,4" ToolTip="{local:UiText PtrScan.RescanTip}"/>
+   </WrapPanel>
+  </Border>
+
+  <TextBlock x:Name="StatusText" Grid.Row="1" Text="{local:UiText PtrScan.InitHint}"
+             Foreground="{DynamicResource ThemeMuted}" FontSize="12" TextWrapping="Wrap" Margin="2,0,2,8"/>
+
+  <Border Grid.Row="2" Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeLine}"
+          BorderThickness="1" CornerRadius="8" Padding="4">
+   <DataGrid x:Name="ResultsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+             SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column"
+             GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource ThemeLine}"
+             Background="{DynamicResource ThemeSurface}" RowBackground="{DynamicResource ThemeSurface}"
+             AlternatingRowBackground="{DynamicResource ThemeRaised}" Foreground="{DynamicResource ThemeText}"
+             BorderThickness="0" SelectionChanged="ResultsGrid_SelectionChanged" MouseDoubleClick="ResultsGrid_MouseDoubleClick">
+    <DataGrid.Columns>
+     <DataGridTextColumn Header="{local:UiText PtrScan.ColDepth}" Binding="{Binding Depth}" Width="58"/>
+     <DataGridTextColumn Header="{local:UiText PtrScan.ColBase}" Binding="{Binding BaseExpression}" Width="1.2*" MinWidth="145"/>
+     <DataGridTextColumn Header="{local:UiText PtrScan.ColOffsets}" Binding="{Binding OffsetChainText}" Width="0.9*" MinWidth="105"/>
+     <DataGridTextColumn Header="{local:UiText PtrScan.ColExpr}" Binding="{Binding FullExpression}" Width="1.8*" MinWidth="200"/>
+    </DataGrid.Columns>
+   </DataGrid>
+  </Border>
+
+  <WrapPanel Grid.Row="3" Margin="0,10,0,0">
+   <Button x:Name="AddToTtcButton" DockPanel.Dock="Left" Content="{local:UiText PtrScan.AddToTtc}"
+           Click="AddToTtc_Click" IsEnabled="False" Padding="14,5"
+           Background="{DynamicResource ThemeRaised}" Foreground="{DynamicResource ThemeText}" BorderBrush="{DynamicResource ThemeAccent}" FontWeight="SemiBold"/>
+   <Button x:Name="LoadPin" Content="{local:UiText Pin.Load}" ToolTip="{local:UiText Pin.LoadHint}"
+           Click="Pack_Click" Margin="6,0" Padding="8,5"/>
+   <Button x:Name="SavePin" Content="{local:UiText Pin.Save}" ToolTip="{local:UiText Pin.SaveHint}"
+           Click="Pack_Click" IsEnabled="False" Margin="0,0,6,0" Padding="8,5"/>
+   <Button Content="{local:UiText Trouble.Close}" IsCancel="True" Click="Close_Click" Padding="12,5"/>
+  </WrapPanel>
+ </Grid>
+</Window>

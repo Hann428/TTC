@@ -1,0 +1,163 @@
+<UserControl x:Class="CheatL.Desktop.CustomTablePanel"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:local="clr-namespace:CheatL.Desktop"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:core="clr-namespace:CheatL.Core;assembly=CheatL.Core">
+ <UserControl.Resources>
+  <Style x:Key="TableColumnHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+   <Setter Property="MinHeight" Value="31"/>
+   <Setter Property="ContentTemplate">
+    <Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" VerticalAlignment="Center"/></DataTemplate></Setter.Value>
+   </Setter>
+  </Style>
+ </UserControl.Resources>
+ <Border Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="1" CornerRadius="9" Padding="9">
+  <Grid>
+   <Grid.RowDefinitions>
+    <RowDefinition Height="Auto"/>
+    <RowDefinition Height="Auto"/>
+    <RowDefinition Height="Auto"/>
+    <RowDefinition Height="Auto"/>
+    <RowDefinition Height="*" MinHeight="96"/>
+   </Grid.RowDefinitions>
+   <WrapPanel VerticalAlignment="Center">
+    <TextBlock Text="{local:UiText Table.Title}" Foreground="{DynamicResource ThemeText}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,12,0"/>
+    <Button Tag="pack-export" Content="{local:UiText Wave18.Export}" Click="Command_Click" Margin="0,2,6,2" Padding="8,4"/>
+    <Button Tag="pack-import" Content="{local:UiText Wave18.Import}" Click="Command_Click" Margin="0,2,6,2" Padding="8,4"/>
+    <Button Tag="export" Content="{local:UiText Table.Export}" Click="Command_Click" Margin="0,2,6,2" Padding="8,4"/>
+    <Button Tag="share" Content="{local:UiText Share.Verified}" ToolTip="{local:UiText Share.Help}" Click="Command_Click"
+            AutomationProperties.Name="{local:UiText Share.Verified}" Margin="0,2,6,2" Padding="8,4"/>
+    <Button Tag="import" Content="{local:UiText Table.Import}" Click="Command_Click" Margin="0,2,6,2" Padding="8,4"/>
+    <Button x:Name="CustomTableAddManual" Tag="add_manual" Content="{local:UiText Table.AddManual}" Click="Command_Click" Margin="0,2,6,2" Padding="8,4"
+            ToolTip="{local:UiText Table.AddManualTip}"/>
+    <Button Tag="preview-targets" Content="{local:UiText Table.PreviewTargets}" Click="Command_Click" Margin="0,2,6,2" Padding="8,4"
+            ToolTip="{local:UiText Table.PreviewHint}"/>
+    <Button Tag="sync" Content="{local:UiText Table.Sync}" Click="Command_Click" Margin="0,2,6,2" Padding="8,4"/>
+    <Button Tag="export-standalone" Content="{local:UiText Table.Build}" Click="Command_Click" Margin="0,2,6,2" Padding="8,4"
+            ToolTip="{local:UiText Table.BuildHint}"/>
+    <Button Tag="unlock-all" Content="{local:UiText Table.UnlockAll}" Click="Command_Click" Margin="0,2,0,2" Padding="8,4"/>
+   </WrapPanel>
+   <WrapPanel Grid.Row="1" Margin="2,5,0,0" VerticalAlignment="Center">
+    <TextBlock Text="{local:UiText Table.SearchFields}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+    <TextBox x:Name="CustomTableSearch" AutomationProperties.Name="{local:UiText Table.Search}" Width="210" Padding="5,3"
+             MaxLength="120" Margin="0,0,8,0" TextChanged="Search_Changed"
+             ToolTip="{local:UiText Table.SearchHint}"/>
+    <Button Tag="up" Content="{local:UiText Table.Up}" Click="Command_Click" Padding="7,3" Margin="0,0,5,0"
+            ToolTip="{local:UiText Table.UpHint}"/>
+    <Button Tag="down" Content="{local:UiText Table.Down}" Click="Command_Click" Padding="7,3" Margin="0"
+            ToolTip="{local:UiText Table.DownHint}"/>
+    <TextBlock Text="{local:UiText Table.Group}" VerticalAlignment="Center" Margin="10,0,5,0"/>
+    <ComboBox x:Name="CustomTableGroupFilter" AutomationProperties.Name="{local:UiText Table.GroupFilter}" MinWidth="104"
+              MaxWidth="190" DisplayMemberPath="Label" Margin="0,0,8,0" SelectionChanged="Group_Changed"/>
+    <Button x:Name="CustomTableUndo" Tag="undo" Content="{local:UiText Table.Undo}" Click="Command_Click" Padding="7,3" Margin="0,0,5,0"/>
+    <Button x:Name="CustomTableRedo" Tag="redo" Content="{local:UiText Table.Redo}" Click="Command_Click" Padding="7,3" Margin="0"/>
+   </WrapPanel>
+   <Expander Grid.Row="2" x:Name="TableMetadataPanel" Header="{local:UiText Table.Notes}" Foreground="{DynamicResource ThemeMuted}" Margin="2,6,0,0">
+    <WrapPanel Margin="0,6,0,0">
+     <StackPanel Width="205" Margin="0,0,8,4">
+      <TextBlock Text="{local:UiText Table.TableTitle}"/>
+      <TextBox x:Name="TableTitle" AutomationProperties.Name="{local:UiText Table.TableTitle}" Padding="5,3"
+               MaxLength="{x:Static core:CustomTablePack.MaximumTitleLength}"/>
+     </StackPanel>
+     <StackPanel Width="205" Margin="0,0,8,4">
+      <TextBlock Text="{local:UiText Table.GameNotes}"/>
+      <TextBox x:Name="TableGameNote" AutomationProperties.Name="{local:UiText Table.GameNotes}" Padding="5,3"
+               MaxLength="{x:Static core:CustomTablePack.MaximumNoteLength}"/>
+     </StackPanel>
+     <StackPanel Width="205" Margin="0,0,8,4">
+      <TextBlock Text="{local:UiText Table.AuthorNotes}"/>
+      <TextBox x:Name="TableAuthorVersion" AutomationProperties.Name="{local:UiText Table.AuthorNotes}" Padding="5,3"
+               MaxLength="{x:Static core:CustomTablePack.MaximumNoteLength}"/>
+     </StackPanel>
+    </WrapPanel>
+   </Expander>
+   <TextBlock Grid.Row="3" x:Name="TableStatus" Text="{local:UiText Table.InitialStatus}"
+              Foreground="{DynamicResource ThemeMuted}" FontSize="12" TextWrapping="Wrap" Margin="2,5,0,6" AutomationProperties.LiveSetting="Polite"/>
+   <DataGrid Grid.Row="4" x:Name="CustomTableGrid" AutomationProperties.Name="{local:UiText Table.Title}"
+             AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+             SelectionMode="Extended" SelectionUnit="FullRow" HeadersVisibility="Column" ColumnHeaderStyle="{StaticResource TableColumnHeader}"
+             GridLinesVisibility="Horizontal" Background="{DynamicResource ThemeSurface}" BorderThickness="0">
+    <DataGrid.RowStyle>
+     <Style TargetType="DataGridRow">
+      <Style.Triggers>
+       <DataTrigger Binding="{Binding AwaitingSessionBinding}" Value="True">
+        <Setter Property="FontStyle" Value="Italic"/>
+        <Setter Property="ToolTip" Value="{local:UiText Table.Unbound}"/>
+       </DataTrigger>
+       <DataTrigger Binding="{Binding CanEditTarget}" Value="False">
+        <Setter Property="Foreground" Value="{DynamicResource ThemeMuted}"/>
+       </DataTrigger>
+      </Style.Triggers>
+     </Style>
+    </DataGrid.RowStyle>
+    <DataGrid.Columns>
+     <DataGridTemplateColumn Header="{local:UiText Table.Star}" Width="SizeToHeader" MinWidth="46">
+      <DataGridTemplateColumn.CellTemplate><DataTemplate>
+       <Button Tag="star" Click="Command_Click" Content="{Binding StarGlyph}" FontSize="14" Padding="4,1" MinWidth="26" MinHeight="24"
+               Background="Transparent" BorderThickness="0" HorizontalAlignment="Center" VerticalAlignment="Center"
+               ToolTip="{local:UiText Table.StarHint}"
+               AutomationProperties.Name="{local:UiFormat Table.StarName, Label}">
+        <Button.Style><Style TargetType="Button">
+         <Setter Property="Foreground" Value="{DynamicResource ThemeMuted}"/>
+         <Setter Property="Cursor" Value="Hand"/>
+         <Style.Triggers>
+          <DataTrigger Binding="{Binding IsStarred}" Value="True">
+           <Setter Property="Foreground" Value="{DynamicResource ThemeAccent}"/>
+          </DataTrigger>
+         </Style.Triggers>
+        </Style></Button.Style>
+       </Button>
+      </DataTemplate></DataGridTemplateColumn.CellTemplate>
+     </DataGridTemplateColumn>
+     <DataGridTemplateColumn Header="{local:UiText Table.Lock}" Width="SizeToHeader" MinWidth="65">
+      <DataGridTemplateColumn.CellTemplate><DataTemplate>
+       <CheckBox Tag="lock" Click="Command_Click" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 IsEnabled="{Binding CanToggleLock}" IsChecked="{Binding IsLocked, Mode=OneWay}"
+                 ToolTip="{Binding LockHint}" AutomationProperties.Name="{local:UiFormat Table.LockName, Label}"/>
+      </DataTemplate></DataGridTemplateColumn.CellTemplate>
+     </DataGridTemplateColumn>
+     <DataGridTextColumn Header="{local:UiText Table.CustomName}" Binding="{Binding Label}" Width="*" MinWidth="116">
+      <DataGridTextColumn.EditingElementStyle><Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+       <Setter Property="MaxLength" Value="120"/>
+      </Style></DataGridTextColumn.EditingElementStyle>
+     </DataGridTextColumn>
+     <DataGridTextColumn Header="{local:UiText Table.Group}" Binding="{Binding Group}" Width="*" MinWidth="74">
+      <DataGridTextColumn.EditingElementStyle><Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+       <Setter Property="MaxLength" Value="{x:Static core:CustomTablePack.MaximumGroupLength}"/>
+      </Style></DataGridTextColumn.EditingElementStyle>
+     </DataGridTextColumn>
+     <DataGridTemplateColumn Header="{local:UiText Table.SourceType}" Width="1.55*" MinWidth="168" IsReadOnly="True">
+      <DataGridTemplateColumn.CellTemplate><DataTemplate>
+       <StackPanel ToolTip="{Binding State}">
+        <TextBlock Text="{Binding Source}" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="{Binding State}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource ThemeMuted}" FontSize="11"/>
+       </StackPanel>
+      </DataTemplate></DataGridTemplateColumn.CellTemplate>
+     </DataGridTemplateColumn>
+     <DataGridTextColumn Header="{local:UiText Table.Readback}" Binding="{Binding Current, Mode=OneWay}" Width="*" MinWidth="78" IsReadOnly="True"/>
+     <DataGridTemplateColumn Header="{local:UiText Table.TargetApply}" Width="1.65*" MinWidth="180">
+      <DataGridTemplateColumn.CellTemplate><DataTemplate>
+       <DockPanel LastChildFill="True">
+        <Button DockPanel.Dock="Right" Tag="apply" Content="{local:UiText Table.Apply}" Click="Command_Click" IsEnabled="{Binding CanApply}" Padding="7,3" Margin="5,0,0,0"/>
+        <Button DockPanel.Dock="Right" Tag="confirm" Content="{local:UiText Table.Verified}" Click="Command_Click" Padding="7,3" Margin="5,0,0,0">
+         <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+          <Setter Property="Visibility" Value="Collapsed"/>
+          <Style.Triggers><DataTrigger Binding="{Binding NeedsEffectConfirmation}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+         </Style></Button.Style>
+        </Button>
+        <TextBox Text="{Binding Target, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEditTarget}" MaxLength="128"
+                 Padding="5,3" ToolTip="{Binding ScaleHint}" AutomationProperties.Name="{local:UiFormat Table.TargetName, Label}"/>
+       </DockPanel>
+      </DataTemplate></DataGridTemplateColumn.CellTemplate>
+     </DataGridTemplateColumn>
+     <DataGridTemplateColumn Header="{local:UiText Table.Remove}" Width="SizeToHeader" MinWidth="67">
+      <DataGridTemplateColumn.CellTemplate><DataTemplate>
+       <Button Tag="remove" Content="{local:UiText Table.Remove}" Click="Command_Click" Padding="7,3"
+               AutomationProperties.Name="{local:UiFormat Table.RemoveName, Label}"/>
+      </DataTemplate></DataGridTemplateColumn.CellTemplate>
+     </DataGridTemplateColumn>
+    </DataGrid.Columns>
+   </DataGrid>
+  </Grid>
+ </Border>
+</UserControl>

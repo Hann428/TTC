@@ -1,0 +1,3786 @@
+{
+  "title": "游戏修改与选择指引分类词表",
+  "version": "0.2.2",
+  "updated_on": "2026-10-26",
+  "schema_status": "working_vocabulary_not_runtime_contract",
+  "catalog_is_not_runtime_evidence": true,
+  "principles": [
+    "概念ID不含父路径，移动/重命名时保留ID",
+    "一个主父节点；交叉入口使用关联和视图引用",
+    "操作/对象/技术/证据独立于玩法层次",
+    "未知结果保留未知；不推定概率或具体游戏支持"
+  ],
+  "sources": [
+    {
+      "url": "https://www.w3.org/TR/skos-primer/",
+      "use": "借鉴概念身份、标签、层次和关联的组织思路；不声称实现SKOS兼容或安装RDF系统。"
+    },
+    {
+      "url": "https://github.com/Pathoschild/SMAPI/blob/e5b8bf3d601bec0099252c8ee2f54e5571385f1a/src/SMAPI/Events/InventoryChangedEventArgs.cs",
+      "use": "参考背包事件的对象与堆叠数量分别观察，不迁移SMAPI运行依赖。"
+    },
+    {
+      "url": "https://github.com/Pathoschild/SMAPI/blob/e5b8bf3d601bec0099252c8ee2f54e5571385f1a/src/SMAPI/Framework/StateTracking/FieldWatchers/InventoryWatcher.cs",
+      "use": "对象集合变化的观察窗口与重复引用边界。"
+    },
+    {
+      "url": "https://github.com/CheatEngineNet/CheatEngine.Mcp/blob/1f987742b7fcd7760057a19508ddacbf2aad4bd8/libs/CheatEngine.Mcp.Core/Jobs/JobRegistry.cs",
+      "use": "停止请求、清理结果和原动作重放分别解释。"
+    },
+    {
+      "url": "https://github.com/pardeike/Harmony/blob/cde43a5673825873523ce6ae62aebc0ac36be3fa/Documentation/articles/patching-finalizer.md",
+      "use": "异常资源清理不能推定已恢复玩法副作用。"
+    },
+    {
+      "url": "https://github.com/frida/frida-website/blob/f4afe3648e5fdeb950616aed98a2b2cf5467f35d/_i18n/en/_docs/best-practices.md",
+      "use": "2026-10-21补充调用/存储寿命或分析缓存边界；只作研读依据，不声明运行能力。"
+    },
+    {
+      "url": "https://github.com/godotengine/godot/blob/991bb6ac74ac8c09d7683041b50a8ced3a2defb1/core/cowdata.h",
+      "use": "2026-10-21补充调用/存储寿命或分析缓存边界；只作研读依据，不声明运行能力。"
+    },
+    {
+      "url": "https://github.com/balcsida/GhydraMCP/blob/54a8c300330edbaa62d6edf16348ad48df149e98/src/main/java/eu/starsong/ghidra/util/DecompilerCache.java",
+      "use": "2026-10-21补充调用/存储寿命或分析缓存边界；只作研读依据，不声明运行能力。"
+    },
+    {
+      "url": "https://github.com/godotengine/godot/blob/77dcf97d82cbfe4e4615475fa52ca03da645dbd8/core/object/object.h",
+      "use": "对象槽位与代际校验只提供限定进程内的身份依据，不等于玩家归属或跨会话永久标识。"
+    },
+    {
+      "url": "https://github.com/godotengine/godot/blob/77dcf97d82cbfe4e4615475fa52ca03da645dbd8/doc/classes/Node.xml",
+      "use": "区分场景owner、联网authority、实际操控者与道具拥有者；不新增联网修改能力。"
+    },
+    {
+      "url": "https://github.com/dotnet/docs/blob/f0021fde66c59559fa1ba3c9a044148738f12faf/docs/core/compatibility/sdk/8.0/runtimespecific-app-default.md",
+      "use": "支持状态应按具体功能依赖与构建条件核对，不能从目标架构推定独立部署。"
+    },
+    {
+      "url": "https://github.com/python/cpython/blob/b373a386f97b12add50f8d236df4347280ef91a6/Doc/library/venv.rst",
+      "use": "本机可导入、可复建和跨机便携分别记录；venv路径存在不证明目标机能力。"
+    },
+    {
+      "url": "https://github.com/godotengine/godot/blob/77dcf97d82cbfe4e4615475fa52ca03da645dbd8/doc/classes/Skeleton3D.xml",
+      "use": "细分骨骼姿态、静止姿态与坐标系；骨骼global pose不直接等于世界坐标。"
+    },
+    {
+      "url": "https://github.com/godotengine/godot/blob/77dcf97d82cbfe4e4615475fa52ca03da645dbd8/scene/3d/skeleton_3d.cpp",
+      "use": "区分单个modifier完成、influence混合、整链结果及皮肤更新后恢复阶段。"
+    },
+    {
+      "url": "https://github.com/godotengine/godot/blob/77dcf97d82cbfe4e4615475fa52ca03da645dbd8/scene/gui/container.cpp",
+      "use": "UI布局结果受容器重新计算，不把当前position/scale当持久配置。"
+    },
+    {
+      "url": "https://docs.unity3d.com/6000.0/Documentation/ScriptReference/SkinnedMeshRenderer.SetBlendShapeWeight.html",
+      "use": "形变权重按具体Mesh与模型定义核对，不推广固定0至100范围或物理效果。"
+    },
+    {
+      "url": "https://github.com/godotengine/godot/blob/77dcf97d82cbfe4e4615475fa52ca03da645dbd8/core/io/json.cpp",
+      "use": "按写出、具体解析器和目标数值类型核对精度；文本无损不等于跨语言数值往返无损。"
+    },
+    {
+      "url": "https://github.com/godotengine/godot/blob/77dcf97d82cbfe4e4615475fa52ca03da645dbd8/doc/classes/FileAccess.xml",
+      "use": "数据解析、对象解码与代码执行边界分别记录，不为未知存档自动启用对象恢复。"
+    },
+    {
+      "url": "https://github.com/godotengine/godot/blob/77dcf97d82cbfe4e4615475fa52ca03da645dbd8/doc/classes/ResourceLoader.xml",
+      "use": "运行时对象、资源缓存、磁盘数据和存档选取分别核对；reload不代表保存或重启验证。"
+    },
+    {
+      "url": "https://github.com/icsharpcode/ILSpy/blob/a6909b2e1062d2404a52711926fa74030bd96119/ICSharpCode.Decompiler/CSharp/CSharpDecompiler.cs",
+      "use": "反编译语法还原可隐藏生成类型，不把高层显示或局部变量名当原始源码和玩家归属。"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/yield",
+      "use": "分别解释迭代器创建、推进和清理阶段；方法调用返回不自动等于实际阶段完成。"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "M-0001",
+      "scheme": "modification",
+      "label": "战斗与生存",
+      "parent_id": null,
+      "level": 1,
+      "aliases": [],
+      "definition": "战斗与生存领域的内容索引。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0002",
+      "scheme": "modification",
+      "label": "生命与防护",
+      "parent_id": "M-0001",
+      "level": 2,
+      "aliases": [],
+      "definition": "战斗与生存下的生命与防护语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0003",
+      "scheme": "modification",
+      "label": "生命",
+      "parent_id": "M-0002",
+      "level": 3,
+      "aliases": [
+        "HP",
+        "Health",
+        "血量"
+      ],
+      "definition": "战斗与生存 / 生命与防护下的生命语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "包含生命这一语义族；当前生命、最大生命分开。基础来源、缓存/显示与锁定不作为同义词。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0004",
+      "scheme": "modification",
+      "label": "护盾",
+      "parent_id": "M-0002",
+      "level": 3,
+      "aliases": [],
+      "definition": "战斗与生存 / 生命与防护下的护盾语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0005",
+      "scheme": "modification",
+      "label": "护甲与抗性",
+      "parent_id": "M-0002",
+      "level": 3,
+      "aliases": [],
+      "definition": "战斗与生存 / 生命与防护下的护甲与抗性语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0006",
+      "scheme": "modification",
+      "label": "行动资源",
+      "parent_id": "M-0001",
+      "level": 2,
+      "aliases": [],
+      "definition": "战斗与生存下的行动资源语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0007",
+      "scheme": "modification",
+      "label": "体力与耐力",
+      "parent_id": "M-0006",
+      "level": 3,
+      "aliases": [],
+      "definition": "战斗与生存 / 行动资源下的体力与耐力语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0008",
+      "scheme": "modification",
+      "label": "法力与能量",
+      "parent_id": "M-0006",
+      "level": 3,
+      "aliases": [
+        "MP",
+        "Mana"
+      ],
+      "definition": "战斗与生存 / 行动资源下的法力与能量语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0009",
+      "scheme": "modification",
+      "label": "弹药与弹匣",
+      "parent_id": "M-0006",
+      "level": 3,
+      "aliases": [],
+      "definition": "战斗与生存 / 行动资源下的弹药与弹匣语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0010",
+      "scheme": "modification",
+      "label": "技能充能",
+      "parent_id": "M-0006",
+      "level": 3,
+      "aliases": [],
+      "definition": "战斗与生存 / 行动资源下的技能充能语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0011",
+      "scheme": "modification",
+      "label": "伤害与治疗",
+      "parent_id": "M-0001",
+      "level": 2,
+      "aliases": [],
+      "definition": "战斗与生存下的伤害与治疗语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0012",
+      "scheme": "modification",
+      "label": "伤害计算",
+      "parent_id": "M-0011",
+      "level": 3,
+      "aliases": [],
+      "definition": "战斗与生存 / 伤害与治疗下的伤害计算语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0013",
+      "scheme": "modification",
+      "label": "治疗计算",
+      "parent_id": "M-0011",
+      "level": 3,
+      "aliases": [],
+      "definition": "战斗与生存 / 伤害与治疗下的治疗计算语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0014",
+      "scheme": "modification",
+      "label": "吸血与反伤",
+      "parent_id": "M-0011",
+      "level": 3,
+      "aliases": [],
+      "definition": "战斗与生存 / 伤害与治疗下的吸血与反伤语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0015",
+      "scheme": "modification",
+      "label": "动作判定",
+      "parent_id": "M-0001",
+      "level": 2,
+      "aliases": [],
+      "definition": "战斗与生存下的动作判定语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0016",
+      "scheme": "modification",
+      "label": "格挡",
+      "parent_id": "M-0015",
+      "level": 3,
+      "aliases": [],
+      "definition": "战斗与生存 / 动作判定下的格挡语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "输入窗口、成功条件及成功后效果分别建模；不默认等于自动输入或免伤。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0017",
+      "scheme": "modification",
+      "label": "闪避",
+      "parent_id": "M-0015",
+      "level": 3,
+      "aliases": [],
+      "definition": "战斗与生存 / 动作判定下的闪避语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0018",
+      "scheme": "modification",
+      "label": "命中与碰撞",
+      "parent_id": "M-0015",
+      "level": 3,
+      "aliases": [],
+      "definition": "战斗与生存 / 动作判定下的命中与碰撞语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "命中、碰撞与伤害判定须分别验证；模型、骨骼或表情的视觉变化不自动证明判定体或伤害规则随之变化。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0019",
+      "scheme": "modification",
+      "label": "硬直与韧性",
+      "parent_id": "M-0015",
+      "level": 3,
+      "aliases": [],
+      "definition": "战斗与生存 / 动作判定下的硬直与韧性语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0020",
+      "scheme": "modification",
+      "label": "异常状态",
+      "parent_id": "M-0001",
+      "level": 2,
+      "aliases": [],
+      "definition": "战斗与生存下的异常状态语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0021",
+      "scheme": "modification",
+      "label": "异常积累",
+      "parent_id": "M-0020",
+      "level": 3,
+      "aliases": [],
+      "definition": "战斗与生存 / 异常状态下的异常积累语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0022",
+      "scheme": "modification",
+      "label": "持续效果",
+      "parent_id": "M-0020",
+      "level": 3,
+      "aliases": [],
+      "definition": "战斗与生存 / 异常状态下的持续效果语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0023",
+      "scheme": "modification",
+      "label": "状态叠层",
+      "parent_id": "M-0020",
+      "level": 3,
+      "aliases": [],
+      "definition": "战斗与生存 / 异常状态下的状态叠层语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0024",
+      "scheme": "modification",
+      "label": "成长与构筑",
+      "parent_id": null,
+      "level": 1,
+      "aliases": [],
+      "definition": "成长与构筑领域的内容索引。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0025",
+      "scheme": "modification",
+      "label": "等级与经验",
+      "parent_id": "M-0024",
+      "level": 2,
+      "aliases": [],
+      "definition": "成长与构筑下的等级与经验语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0026",
+      "scheme": "modification",
+      "label": "角色等级",
+      "parent_id": "M-0025",
+      "level": 3,
+      "aliases": [],
+      "definition": "成长与构筑 / 等级与经验下的角色等级语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0027",
+      "scheme": "modification",
+      "label": "经验进度",
+      "parent_id": "M-0025",
+      "level": 3,
+      "aliases": [],
+      "definition": "成长与构筑 / 等级与经验下的经验进度语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0028",
+      "scheme": "modification",
+      "label": "成长倍率",
+      "parent_id": "M-0025",
+      "level": 3,
+      "aliases": [],
+      "definition": "成长与构筑 / 等级与经验下的成长倍率语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0029",
+      "scheme": "modification",
+      "label": "属性与职业",
+      "parent_id": "M-0024",
+      "level": 2,
+      "aliases": [],
+      "definition": "成长与构筑下的属性与职业语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0030",
+      "scheme": "modification",
+      "label": "可分配点数",
+      "parent_id": "M-0029",
+      "level": 3,
+      "aliases": [],
+      "definition": "成长与构筑 / 属性与职业下的可分配点数语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0031",
+      "scheme": "modification",
+      "label": "职业与转职",
+      "parent_id": "M-0029",
+      "level": 3,
+      "aliases": [],
+      "definition": "成长与构筑 / 属性与职业下的职业与转职语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0032",
+      "scheme": "modification",
+      "label": "熟练度",
+      "parent_id": "M-0029",
+      "level": 3,
+      "aliases": [],
+      "definition": "成长与构筑 / 属性与职业下的熟练度语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0033",
+      "scheme": "modification",
+      "label": "技能与天赋",
+      "parent_id": "M-0024",
+      "level": 2,
+      "aliases": [],
+      "definition": "成长与构筑下的技能与天赋语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0034",
+      "scheme": "modification",
+      "label": "技能学习条件",
+      "parent_id": "M-0033",
+      "level": 3,
+      "aliases": [],
+      "definition": "成长与构筑 / 技能与天赋下的技能学习条件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0035",
+      "scheme": "modification",
+      "label": "技能等级",
+      "parent_id": "M-0033",
+      "level": 3,
+      "aliases": [],
+      "definition": "成长与构筑 / 技能与天赋下的技能等级语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0036",
+      "scheme": "modification",
+      "label": "天赋节点",
+      "parent_id": "M-0033",
+      "level": 3,
+      "aliases": [],
+      "definition": "成长与构筑 / 技能与天赋下的天赋节点语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0037",
+      "scheme": "modification",
+      "label": "技能装备资格",
+      "parent_id": "M-0033",
+      "level": 3,
+      "aliases": [],
+      "definition": "成长与构筑 / 技能与天赋下的技能装备资格语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0038",
+      "scheme": "modification",
+      "label": "构筑与增益",
+      "parent_id": "M-0024",
+      "level": 2,
+      "aliases": [],
+      "definition": "成长与构筑下的构筑与增益语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0039",
+      "scheme": "modification",
+      "label": "符文与被动",
+      "parent_id": "M-0038",
+      "level": 3,
+      "aliases": [],
+      "definition": "成长与构筑 / 构筑与增益下的符文与被动语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0040",
+      "scheme": "modification",
+      "label": "祝福与诅咒",
+      "parent_id": "M-0038",
+      "level": 3,
+      "aliases": [],
+      "definition": "成长与构筑 / 构筑与增益下的祝福与诅咒语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0041",
+      "scheme": "modification",
+      "label": "临时加成",
+      "parent_id": "M-0038",
+      "level": 3,
+      "aliases": [],
+      "definition": "成长与构筑 / 构筑与增益下的临时加成语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0042",
+      "scheme": "modification",
+      "label": "永久成长",
+      "parent_id": "M-0038",
+      "level": 3,
+      "aliases": [],
+      "definition": "成长与构筑 / 构筑与增益下的永久成长语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0043",
+      "scheme": "modification",
+      "label": "道具装备与背包",
+      "parent_id": null,
+      "level": 1,
+      "aliases": [],
+      "definition": "道具装备与背包领域的内容索引。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0044",
+      "scheme": "modification",
+      "label": "持有与数量",
+      "parent_id": "M-0043",
+      "level": 2,
+      "aliases": [],
+      "definition": "道具装备与背包下的持有与数量语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0045",
+      "scheme": "modification",
+      "label": "已有道具数量",
+      "parent_id": "M-0044",
+      "level": 3,
+      "aliases": [
+        "已持有物品数量"
+      ],
+      "definition": "道具装备与背包 / 持有与数量下的已有道具数量语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "指当前已持有物品的数量语义；增加/减少/设目标/移除是否开放由具体版本功能决定，不隐含生成未持有物。合计量匹配不证明实例未替换或效果已生效；重复引用的槽位数与去重后的对象集合数需按适配器区分。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0046",
+      "scheme": "modification",
+      "label": "堆叠上限",
+      "parent_id": "M-0044",
+      "level": 3,
+      "aliases": [],
+      "definition": "道具装备与背包 / 持有与数量下的堆叠上限语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0047",
+      "scheme": "modification",
+      "label": "实例与效果变体",
+      "parent_id": "M-0044",
+      "level": 3,
+      "aliases": [],
+      "definition": "道具装备与背包 / 持有与数量下的实例与效果变体语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "同名、同游戏资源ID不保证实例和效果变体可互换；展示合并不能合并执行身份。应区分实例替换、同实例数量变化和新增/移除；具体游戏的诅咒、品质、词条、引用重复分别核对。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0048",
+      "scheme": "modification",
+      "label": "装备属性",
+      "parent_id": "M-0043",
+      "level": 2,
+      "aliases": [],
+      "definition": "道具装备与背包下的装备属性语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0049",
+      "scheme": "modification",
+      "label": "品质与强化",
+      "parent_id": "M-0048",
+      "level": 3,
+      "aliases": [],
+      "definition": "道具装备与背包 / 装备属性下的品质与强化语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0050",
+      "scheme": "modification",
+      "label": "词条与附魔",
+      "parent_id": "M-0048",
+      "level": 3,
+      "aliases": [],
+      "definition": "道具装备与背包 / 装备属性下的词条与附魔语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0051",
+      "scheme": "modification",
+      "label": "耐久与充能",
+      "parent_id": "M-0048",
+      "level": 3,
+      "aliases": [],
+      "definition": "道具装备与背包 / 装备属性下的耐久与充能语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0052",
+      "scheme": "modification",
+      "label": "绑定状态",
+      "parent_id": "M-0048",
+      "level": 3,
+      "aliases": [],
+      "definition": "道具装备与背包 / 装备属性下的绑定状态语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0053",
+      "scheme": "modification",
+      "label": "容器与归属",
+      "parent_id": "M-0043",
+      "level": 2,
+      "aliases": [],
+      "definition": "道具装备与背包下的容器与归属语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0054",
+      "scheme": "modification",
+      "label": "背包与仓库",
+      "parent_id": "M-0053",
+      "level": 3,
+      "aliases": [],
+      "definition": "道具装备与背包 / 容器与归属下的背包与仓库语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0055",
+      "scheme": "modification",
+      "label": "装备槽位",
+      "parent_id": "M-0053",
+      "level": 3,
+      "aliases": [],
+      "definition": "道具装备与背包 / 容器与归属下的装备槽位语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0056",
+      "scheme": "modification",
+      "label": "容器容量",
+      "parent_id": "M-0053",
+      "level": 3,
+      "aliases": [],
+      "definition": "道具装备与背包 / 容器与归属下的容器容量语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0057",
+      "scheme": "modification",
+      "label": "实例拥有者",
+      "parent_id": "M-0053",
+      "level": 3,
+      "aliases": [],
+      "definition": "道具装备与背包 / 容器与归属下的实例拥有者语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "指具体游戏中的物品/实例拥有者；不由引擎场景owner、父节点或网络authority字段单独推定。归属未知时保持未知，不授予操作权限。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0058",
+      "scheme": "modification",
+      "label": "物品生命周期",
+      "parent_id": "M-0043",
+      "level": 2,
+      "aliases": [],
+      "definition": "道具装备与背包下的物品生命周期语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "物品取得/移交/销毁可能涉及效果和统计；不宣称所有操作可逆。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0059",
+      "scheme": "modification",
+      "label": "获取与创建",
+      "parent_id": "M-0058",
+      "level": 3,
+      "aliases": [],
+      "definition": "道具装备与背包 / 物品生命周期下的获取与创建语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0060",
+      "scheme": "modification",
+      "label": "拆分与合并",
+      "parent_id": "M-0058",
+      "level": 3,
+      "aliases": [],
+      "definition": "道具装备与背包 / 物品生命周期下的拆分与合并语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0061",
+      "scheme": "modification",
+      "label": "移交与交换",
+      "parent_id": "M-0058",
+      "level": 3,
+      "aliases": [],
+      "definition": "道具装备与背包 / 物品生命周期下的移交与交换语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0062",
+      "scheme": "modification",
+      "label": "移除与销毁",
+      "parent_id": "M-0058",
+      "level": 3,
+      "aliases": [],
+      "definition": "道具装备与背包 / 物品生命周期下的移除与销毁语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0063",
+      "scheme": "modification",
+      "label": "经济交易与奖励",
+      "parent_id": null,
+      "level": 1,
+      "aliases": [],
+      "definition": "经济交易与奖励领域的内容索引。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0064",
+      "scheme": "modification",
+      "label": "货币与资源",
+      "parent_id": "M-0063",
+      "level": 2,
+      "aliases": [],
+      "definition": "经济交易与奖励下的货币与资源语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0065",
+      "scheme": "modification",
+      "label": "游玩货币",
+      "parent_id": "M-0064",
+      "level": 3,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 货币与资源下的游玩货币语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0066",
+      "scheme": "modification",
+      "label": "存档货币",
+      "parent_id": "M-0064",
+      "level": 3,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 货币与资源下的存档货币语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0067",
+      "scheme": "modification",
+      "label": "材料与代币",
+      "parent_id": "M-0064",
+      "level": 3,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 货币与资源下的材料与代币语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0068",
+      "scheme": "modification",
+      "label": "商店与交易",
+      "parent_id": "M-0063",
+      "level": 2,
+      "aliases": [],
+      "definition": "经济交易与奖励下的商店与交易语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0069",
+      "scheme": "modification",
+      "label": "价格与折扣",
+      "parent_id": "M-0068",
+      "level": 3,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 商店与交易下的价格与折扣语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0070",
+      "scheme": "modification",
+      "label": "出售收益",
+      "parent_id": "M-0068",
+      "level": 3,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 商店与交易下的出售收益语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0071",
+      "scheme": "modification",
+      "label": "库存与限购",
+      "parent_id": "M-0068",
+      "level": 3,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 商店与交易下的库存与限购语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0072",
+      "scheme": "modification",
+      "label": "刷新费用与次数",
+      "parent_id": "M-0068",
+      "level": 3,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 商店与交易下的刷新费用与次数语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0073",
+      "scheme": "modification",
+      "label": "掉落与奖励",
+      "parent_id": "M-0063",
+      "level": 2,
+      "aliases": [],
+      "definition": "经济交易与奖励下的掉落与奖励语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0074",
+      "scheme": "modification",
+      "label": "掉落概率与品质",
+      "parent_id": "M-0073",
+      "level": 3,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 掉落与奖励下的掉落概率与品质语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0075",
+      "scheme": "modification",
+      "label": "奖励池",
+      "parent_id": "M-0073",
+      "level": 3,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 掉落与奖励下的奖励池语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0076",
+      "scheme": "modification",
+      "label": "保底计数",
+      "parent_id": "M-0073",
+      "level": 3,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 掉落与奖励下的保底计数语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0077",
+      "scheme": "modification",
+      "label": "奖励领取",
+      "parent_id": "M-0073",
+      "level": 3,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 掉落与奖励下的奖励领取语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0078",
+      "scheme": "modification",
+      "label": "消耗与制作",
+      "parent_id": "M-0063",
+      "level": 2,
+      "aliases": [],
+      "definition": "经济交易与奖励下的消耗与制作语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0079",
+      "scheme": "modification",
+      "label": "制作费用",
+      "parent_id": "M-0078",
+      "level": 3,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 消耗与制作下的制作费用语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0080",
+      "scheme": "modification",
+      "label": "资源消耗规则",
+      "parent_id": "M-0078",
+      "level": 3,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 消耗与制作下的资源消耗规则语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "描述消耗条件/单次量/返还等规则；维持库存是另一种机制。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0081",
+      "scheme": "modification",
+      "label": "制作时长",
+      "parent_id": "M-0078",
+      "level": 3,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 消耗与制作下的制作时长语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0082",
+      "scheme": "modification",
+      "label": "制作成功率",
+      "parent_id": "M-0078",
+      "level": 3,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 消耗与制作下的制作成功率语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0083",
+      "scheme": "modification",
+      "label": "任务剧情与结局",
+      "parent_id": null,
+      "level": 1,
+      "aliases": [],
+      "definition": "任务剧情与结局领域的内容索引。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0084",
+      "scheme": "modification",
+      "label": "任务流程",
+      "parent_id": "M-0083",
+      "level": 2,
+      "aliases": [],
+      "definition": "任务剧情与结局下的任务流程语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0085",
+      "scheme": "modification",
+      "label": "接取条件",
+      "parent_id": "M-0084",
+      "level": 3,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 任务流程下的接取条件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0086",
+      "scheme": "modification",
+      "label": "任务阶段",
+      "parent_id": "M-0084",
+      "level": 3,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 任务流程下的任务阶段语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0087",
+      "scheme": "modification",
+      "label": "目标计数",
+      "parent_id": "M-0084",
+      "level": 3,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 任务流程下的目标计数语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0088",
+      "scheme": "modification",
+      "label": "完成失败与关闭",
+      "parent_id": "M-0084",
+      "level": 3,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 任务流程下的完成失败与关闭语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0089",
+      "scheme": "modification",
+      "label": "对话与选择",
+      "parent_id": "M-0083",
+      "level": 2,
+      "aliases": [],
+      "definition": "任务剧情与结局下的对话与选择语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0090",
+      "scheme": "modification",
+      "label": "可用选项",
+      "parent_id": "M-0089",
+      "level": 3,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 对话与选择下的可用选项语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0091",
+      "scheme": "modification",
+      "label": "选项前置",
+      "parent_id": "M-0089",
+      "level": 3,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 对话与选择下的选项前置语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0092",
+      "scheme": "modification",
+      "label": "对话访问记录",
+      "parent_id": "M-0089",
+      "level": 3,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 对话与选择下的对话访问记录语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0093",
+      "scheme": "modification",
+      "label": "选择事件",
+      "parent_id": "M-0089",
+      "level": 3,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 对话与选择下的选择事件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0094",
+      "scheme": "modification",
+      "label": "路线与结局",
+      "parent_id": "M-0083",
+      "level": 2,
+      "aliases": [],
+      "definition": "任务剧情与结局下的路线与结局语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0095",
+      "scheme": "modification",
+      "label": "分支资格",
+      "parent_id": "M-0094",
+      "level": 3,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 路线与结局下的分支资格语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0096",
+      "scheme": "modification",
+      "label": "路线互斥",
+      "parent_id": "M-0094",
+      "level": 3,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 路线与结局下的路线互斥语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0097",
+      "scheme": "modification",
+      "label": "结局条件",
+      "parent_id": "M-0094",
+      "level": 3,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 路线与结局下的结局条件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0098",
+      "scheme": "modification",
+      "label": "后续事件",
+      "parent_id": "M-0094",
+      "level": 3,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 路线与结局下的后续事件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0099",
+      "scheme": "modification",
+      "label": "剧情依赖",
+      "parent_id": "M-0083",
+      "level": 2,
+      "aliases": [],
+      "definition": "任务剧情与结局下的剧情依赖语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0100",
+      "scheme": "modification",
+      "label": "关键人物事件",
+      "parent_id": "M-0099",
+      "level": 3,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 剧情依赖下的关键人物事件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0101",
+      "scheme": "modification",
+      "label": "奖励发放状态",
+      "parent_id": "M-0099",
+      "level": 3,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 剧情依赖下的奖励发放状态语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0102",
+      "scheme": "modification",
+      "label": "世界剧情标记",
+      "parent_id": "M-0099",
+      "level": 3,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 剧情依赖下的世界剧情标记语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0103",
+      "scheme": "modification",
+      "label": "共享任务状态",
+      "parent_id": "M-0099",
+      "level": 3,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 剧情依赖下的共享任务状态语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0104",
+      "scheme": "modification",
+      "label": "角色队伍与关系",
+      "parent_id": null,
+      "level": 1,
+      "aliases": [],
+      "definition": "角色队伍与关系领域的内容索引。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0105",
+      "scheme": "modification",
+      "label": "身份与操控",
+      "parent_id": "M-0104",
+      "level": 2,
+      "aliases": [],
+      "definition": "角色队伍与关系下的身份与操控语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0106",
+      "scheme": "modification",
+      "label": "操控角色",
+      "parent_id": "M-0105",
+      "level": 3,
+      "aliases": [],
+      "definition": "角色队伍与关系 / 身份与操控下的操控角色语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "指游戏当前实际操控的角色；场景owner、网络控制权、节点名称和存活对象身份仅能作各自范围的候选证据，不能单独证明当前玩家归属。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0107",
+      "scheme": "modification",
+      "label": "玩家槽位",
+      "parent_id": "M-0105",
+      "level": 3,
+      "aliases": [],
+      "definition": "角色队伍与关系 / 身份与操控下的玩家槽位语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "玩家槽位须由游戏规则及当前会话确认；引擎ObjectDB槽号、内存地址和联网peer ID不是玩家槽位的同义词。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0108",
+      "scheme": "modification",
+      "label": "外观与体型",
+      "parent_id": "M-0105",
+      "level": 3,
+      "aliases": [],
+      "definition": "角色队伍与关系 / 身份与操控下的外观与体型语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "外观、体型、模型形变与游戏身份或碰撞判定分开记录；相同外观不保证同一对象，外观改变不自动证明玩法效果。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0109",
+      "scheme": "modification",
+      "label": "队伍与随从",
+      "parent_id": "M-0104",
+      "level": 2,
+      "aliases": [],
+      "definition": "角色队伍与关系下的队伍与随从语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0110",
+      "scheme": "modification",
+      "label": "招募与离队",
+      "parent_id": "M-0109",
+      "level": 3,
+      "aliases": [],
+      "definition": "角色队伍与关系 / 队伍与随从下的招募与离队语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0111",
+      "scheme": "modification",
+      "label": "队伍编成",
+      "parent_id": "M-0109",
+      "level": 3,
+      "aliases": [],
+      "definition": "角色队伍与关系 / 队伍与随从下的队伍编成语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0112",
+      "scheme": "modification",
+      "label": "宠物与召唤物",
+      "parent_id": "M-0109",
+      "level": 3,
+      "aliases": [],
+      "definition": "角色队伍与关系 / 队伍与随从下的宠物与召唤物语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0113",
+      "scheme": "modification",
+      "label": "社会关系",
+      "parent_id": "M-0104",
+      "level": 2,
+      "aliases": [],
+      "definition": "角色队伍与关系下的社会关系语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0114",
+      "scheme": "modification",
+      "label": "好感与信任",
+      "parent_id": "M-0113",
+      "level": 3,
+      "aliases": [],
+      "definition": "角色队伍与关系 / 社会关系下的好感与信任语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "关系数值或状态；不等同对话事件完成、恋爱资格或结局资格。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0115",
+      "scheme": "modification",
+      "label": "声望与阵营",
+      "parent_id": "M-0113",
+      "level": 3,
+      "aliases": [],
+      "definition": "角色队伍与关系 / 社会关系下的声望与阵营语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0116",
+      "scheme": "modification",
+      "label": "恋爱与关系事件",
+      "parent_id": "M-0113",
+      "level": 3,
+      "aliases": [],
+      "definition": "角色队伍与关系 / 社会关系下的恋爱与关系事件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0117",
+      "scheme": "modification",
+      "label": "敌友立场",
+      "parent_id": "M-0113",
+      "level": 3,
+      "aliases": [],
+      "definition": "角色队伍与关系 / 社会关系下的敌友立场语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0118",
+      "scheme": "modification",
+      "label": "NPC状态",
+      "parent_id": "M-0104",
+      "level": 2,
+      "aliases": [],
+      "definition": "角色队伍与关系下的NPC状态语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0119",
+      "scheme": "modification",
+      "label": "存活与死亡",
+      "parent_id": "M-0118",
+      "level": 3,
+      "aliases": [],
+      "definition": "角色队伍与关系 / NPC状态下的存活与死亡语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0120",
+      "scheme": "modification",
+      "label": "日程与行为",
+      "parent_id": "M-0118",
+      "level": 3,
+      "aliases": [],
+      "definition": "角色队伍与关系 / NPC状态下的日程与行为语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0121",
+      "scheme": "modification",
+      "label": "战斗目标",
+      "parent_id": "M-0118",
+      "level": 3,
+      "aliases": [],
+      "definition": "角色队伍与关系 / NPC状态下的战斗目标语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0122",
+      "scheme": "modification",
+      "label": "复活依赖",
+      "parent_id": "M-0118",
+      "level": 3,
+      "aliases": [],
+      "definition": "角色队伍与关系 / NPC状态下的复活依赖语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0123",
+      "scheme": "modification",
+      "label": "移动探索与交互",
+      "parent_id": null,
+      "level": 1,
+      "aliases": [],
+      "definition": "移动探索与交互领域的内容索引。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0124",
+      "scheme": "modification",
+      "label": "空间与运动",
+      "parent_id": "M-0123",
+      "level": 2,
+      "aliases": [],
+      "definition": "移动探索与交互下的空间与运动语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0125",
+      "scheme": "modification",
+      "label": "位置与朝向",
+      "parent_id": "M-0124",
+      "level": 3,
+      "aliases": [],
+      "definition": "移动探索与交互 / 空间与运动下的位置与朝向语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0126",
+      "scheme": "modification",
+      "label": "移动与跳跃",
+      "parent_id": "M-0124",
+      "level": 3,
+      "aliases": [],
+      "definition": "移动探索与交互 / 空间与运动下的移动与跳跃语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0127",
+      "scheme": "modification",
+      "label": "飞行与重力",
+      "parent_id": "M-0124",
+      "level": 3,
+      "aliases": [],
+      "definition": "移动探索与交互 / 空间与运动下的飞行与重力语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0128",
+      "scheme": "modification",
+      "label": "载具运动",
+      "parent_id": "M-0124",
+      "level": 3,
+      "aliases": [],
+      "definition": "移动探索与交互 / 空间与运动下的载具运动语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0129",
+      "scheme": "modification",
+      "label": "地图与探索",
+      "parent_id": "M-0123",
+      "level": 2,
+      "aliases": [],
+      "definition": "移动探索与交互下的地图与探索语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0130",
+      "scheme": "modification",
+      "label": "迷雾与已探索",
+      "parent_id": "M-0129",
+      "level": 3,
+      "aliases": [],
+      "definition": "移动探索与交互 / 地图与探索下的迷雾与已探索语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "地图可见性与已访问标记须区分；不自动解锁传送或剧情。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0131",
+      "scheme": "modification",
+      "label": "传送点资格",
+      "parent_id": "M-0129",
+      "level": 3,
+      "aliases": [],
+      "definition": "移动探索与交互 / 地图与探索下的传送点资格语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0132",
+      "scheme": "modification",
+      "label": "访问区域记录",
+      "parent_id": "M-0129",
+      "level": 3,
+      "aliases": [],
+      "definition": "移动探索与交互 / 地图与探索下的访问区域记录语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0133",
+      "scheme": "modification",
+      "label": "位置管理",
+      "parent_id": "M-0123",
+      "level": 2,
+      "aliases": [],
+      "definition": "移动探索与交互下的位置管理语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0134",
+      "scheme": "modification",
+      "label": "位置标记",
+      "parent_id": "M-0133",
+      "level": 3,
+      "aliases": [],
+      "definition": "移动探索与交互 / 位置管理下的位置标记语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0135",
+      "scheme": "modification",
+      "label": "传送目的地",
+      "parent_id": "M-0133",
+      "level": 3,
+      "aliases": [],
+      "definition": "移动探索与交互 / 位置管理下的传送目的地语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0136",
+      "scheme": "modification",
+      "label": "返回条件",
+      "parent_id": "M-0133",
+      "level": 3,
+      "aliases": [],
+      "definition": "移动探索与交互 / 位置管理下的返回条件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0137",
+      "scheme": "modification",
+      "label": "场景交互",
+      "parent_id": "M-0123",
+      "level": 2,
+      "aliases": [],
+      "definition": "移动探索与交互下的场景交互语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0138",
+      "scheme": "modification",
+      "label": "门锁与机关",
+      "parent_id": "M-0137",
+      "level": 3,
+      "aliases": [],
+      "definition": "移动探索与交互 / 场景交互下的门锁与机关语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0139",
+      "scheme": "modification",
+      "label": "宝箱与谜题",
+      "parent_id": "M-0137",
+      "level": 3,
+      "aliases": [],
+      "definition": "移动探索与交互 / 场景交互下的宝箱与谜题语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0140",
+      "scheme": "modification",
+      "label": "交互距离",
+      "parent_id": "M-0137",
+      "level": 3,
+      "aliases": [],
+      "definition": "移动探索与交互 / 场景交互下的交互距离语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0141",
+      "scheme": "modification",
+      "label": "拾取范围",
+      "parent_id": "M-0137",
+      "level": 3,
+      "aliases": [],
+      "definition": "移动探索与交互 / 场景交互下的拾取范围语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0142",
+      "scheme": "modification",
+      "label": "世界环境与时间",
+      "parent_id": null,
+      "level": 1,
+      "aliases": [],
+      "definition": "世界环境与时间领域的内容索引。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0143",
+      "scheme": "modification",
+      "label": "世界时钟",
+      "parent_id": "M-0142",
+      "level": 2,
+      "aliases": [],
+      "definition": "世界环境与时间下的世界时钟语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0144",
+      "scheme": "modification",
+      "label": "日期与昼夜",
+      "parent_id": "M-0143",
+      "level": 3,
+      "aliases": [],
+      "definition": "世界环境与时间 / 世界时钟下的日期与昼夜语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0145",
+      "scheme": "modification",
+      "label": "季节",
+      "parent_id": "M-0143",
+      "level": 3,
+      "aliases": [],
+      "definition": "世界环境与时间 / 世界时钟下的季节语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0146",
+      "scheme": "modification",
+      "label": "任务时间基准",
+      "parent_id": "M-0143",
+      "level": 3,
+      "aliases": [],
+      "definition": "世界环境与时间 / 世界时钟下的任务时间基准语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0147",
+      "scheme": "modification",
+      "label": "时间系统",
+      "parent_id": "M-0142",
+      "level": 2,
+      "aliases": [],
+      "definition": "世界环境与时间下的时间系统语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0148",
+      "scheme": "modification",
+      "label": "世界时间缩放",
+      "parent_id": "M-0147",
+      "level": 3,
+      "aliases": [],
+      "definition": "世界环境与时间 / 时间系统下的世界时间缩放语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0149",
+      "scheme": "modification",
+      "label": "物理与动画时间",
+      "parent_id": "M-0147",
+      "level": 3,
+      "aliases": [],
+      "definition": "世界环境与时间 / 时间系统下的物理与动画时间语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0150",
+      "scheme": "modification",
+      "label": "独立系统计时",
+      "parent_id": "M-0147",
+      "level": 3,
+      "aliases": [],
+      "definition": "世界环境与时间 / 时间系统下的独立系统计时语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0151",
+      "scheme": "modification",
+      "label": "环境条件",
+      "parent_id": "M-0142",
+      "level": 2,
+      "aliases": [],
+      "definition": "世界环境与时间下的环境条件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0152",
+      "scheme": "modification",
+      "label": "天气与光照",
+      "parent_id": "M-0151",
+      "level": 3,
+      "aliases": [],
+      "definition": "世界环境与时间 / 环境条件下的天气与光照语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0153",
+      "scheme": "modification",
+      "label": "温度与氧气",
+      "parent_id": "M-0151",
+      "level": 3,
+      "aliases": [],
+      "definition": "世界环境与时间 / 环境条件下的温度与氧气语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0154",
+      "scheme": "modification",
+      "label": "环境伤害",
+      "parent_id": "M-0151",
+      "level": 3,
+      "aliases": [],
+      "definition": "世界环境与时间 / 环境条件下的环境伤害语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0155",
+      "scheme": "modification",
+      "label": "世界状态",
+      "parent_id": "M-0142",
+      "level": 2,
+      "aliases": [],
+      "definition": "世界环境与时间下的世界状态语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0156",
+      "scheme": "modification",
+      "label": "生态与资源再生",
+      "parent_id": "M-0155",
+      "level": 3,
+      "aliases": [],
+      "definition": "世界环境与时间 / 世界状态下的生态与资源再生语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0157",
+      "scheme": "modification",
+      "label": "破坏与修复状态",
+      "parent_id": "M-0155",
+      "level": 3,
+      "aliases": [],
+      "definition": "世界环境与时间 / 世界状态下的破坏与修复状态语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0158",
+      "scheme": "modification",
+      "label": "区域持久变化",
+      "parent_id": "M-0155",
+      "level": 3,
+      "aliases": [],
+      "definition": "世界环境与时间 / 世界状态下的区域持久变化语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0159",
+      "scheme": "modification",
+      "label": "关卡遭遇与流程",
+      "parent_id": null,
+      "level": 1,
+      "aliases": [],
+      "definition": "关卡遭遇与流程领域的内容索引。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0160",
+      "scheme": "modification",
+      "label": "关卡与阶段",
+      "parent_id": "M-0159",
+      "level": 2,
+      "aliases": [],
+      "definition": "关卡遭遇与流程下的关卡与阶段语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0161",
+      "scheme": "modification",
+      "label": "当前关卡",
+      "parent_id": "M-0160",
+      "level": 3,
+      "aliases": [],
+      "definition": "关卡遭遇与流程 / 关卡与阶段下的当前关卡语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0162",
+      "scheme": "modification",
+      "label": "章节与波次",
+      "parent_id": "M-0160",
+      "level": 3,
+      "aliases": [],
+      "definition": "关卡遭遇与流程 / 关卡与阶段下的章节与波次语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0163",
+      "scheme": "modification",
+      "label": "倒计时",
+      "parent_id": "M-0160",
+      "level": 3,
+      "aliases": [],
+      "definition": "关卡遭遇与流程 / 关卡与阶段下的倒计时语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0164",
+      "scheme": "modification",
+      "label": "切换与结算条件",
+      "parent_id": "M-0160",
+      "level": 3,
+      "aliases": [],
+      "definition": "关卡遭遇与流程 / 关卡与阶段下的切换与结算条件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0165",
+      "scheme": "modification",
+      "label": "敌人与遭遇",
+      "parent_id": "M-0159",
+      "level": 2,
+      "aliases": [],
+      "definition": "关卡遭遇与流程下的敌人与遭遇语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0166",
+      "scheme": "modification",
+      "label": "刷怪种类与数量",
+      "parent_id": "M-0165",
+      "level": 3,
+      "aliases": [],
+      "definition": "关卡遭遇与流程 / 敌人与遭遇下的刷怪种类与数量语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0167",
+      "scheme": "modification",
+      "label": "刷怪节奏",
+      "parent_id": "M-0165",
+      "level": 3,
+      "aliases": [],
+      "definition": "关卡遭遇与流程 / 敌人与遭遇下的刷怪节奏语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0168",
+      "scheme": "modification",
+      "label": "敌人等级",
+      "parent_id": "M-0165",
+      "level": 3,
+      "aliases": [],
+      "definition": "关卡遭遇与流程 / 敌人与遭遇下的敌人等级语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0169",
+      "scheme": "modification",
+      "label": "Boss阶段",
+      "parent_id": "M-0165",
+      "level": 3,
+      "aliases": [],
+      "definition": "关卡遭遇与流程 / 敌人与遭遇下的Boss阶段语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0170",
+      "scheme": "modification",
+      "label": "路径与随机",
+      "parent_id": "M-0159",
+      "level": 2,
+      "aliases": [],
+      "definition": "关卡遭遇与流程下的路径与随机语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0171",
+      "scheme": "modification",
+      "label": "房间与路线",
+      "parent_id": "M-0170",
+      "level": 3,
+      "aliases": [],
+      "definition": "关卡遭遇与流程 / 路径与随机下的房间与路线语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0172",
+      "scheme": "modification",
+      "label": "随机事件",
+      "parent_id": "M-0170",
+      "level": 3,
+      "aliases": [],
+      "definition": "关卡遭遇与流程 / 路径与随机下的随机事件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0173",
+      "scheme": "modification",
+      "label": "种子与随机状态",
+      "parent_id": "M-0170",
+      "level": 3,
+      "aliases": [],
+      "definition": "关卡遭遇与流程 / 路径与随机下的种子与随机状态语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0174",
+      "scheme": "modification",
+      "label": "难度与目标",
+      "parent_id": "M-0159",
+      "level": 2,
+      "aliases": [],
+      "definition": "关卡遭遇与流程下的难度与目标语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0175",
+      "scheme": "modification",
+      "label": "难度参数",
+      "parent_id": "M-0174",
+      "level": 3,
+      "aliases": [],
+      "definition": "关卡遭遇与流程 / 难度与目标下的难度参数语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0176",
+      "scheme": "modification",
+      "label": "胜败条件",
+      "parent_id": "M-0174",
+      "level": 3,
+      "aliases": [],
+      "definition": "关卡遭遇与流程 / 难度与目标下的胜败条件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0177",
+      "scheme": "modification",
+      "label": "挑战限制",
+      "parent_id": "M-0174",
+      "level": 3,
+      "aliases": [],
+      "definition": "关卡遭遇与流程 / 难度与目标下的挑战限制语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0178",
+      "scheme": "modification",
+      "label": "建造经营与生产",
+      "parent_id": null,
+      "level": 1,
+      "aliases": [],
+      "definition": "建造经营与生产领域的内容索引。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0179",
+      "scheme": "modification",
+      "label": "建筑与设施",
+      "parent_id": "M-0178",
+      "level": 2,
+      "aliases": [],
+      "definition": "建造经营与生产下的建筑与设施语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0180",
+      "scheme": "modification",
+      "label": "建造条件",
+      "parent_id": "M-0179",
+      "level": 3,
+      "aliases": [],
+      "definition": "建造经营与生产 / 建筑与设施下的建造条件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0181",
+      "scheme": "modification",
+      "label": "设施位置与归属",
+      "parent_id": "M-0179",
+      "level": 3,
+      "aliases": [],
+      "definition": "建造经营与生产 / 建筑与设施下的设施位置与归属语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0182",
+      "scheme": "modification",
+      "label": "建筑等级",
+      "parent_id": "M-0179",
+      "level": 3,
+      "aliases": [],
+      "definition": "建造经营与生产 / 建筑与设施下的建筑等级语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0183",
+      "scheme": "modification",
+      "label": "建筑耐久",
+      "parent_id": "M-0179",
+      "level": 3,
+      "aliases": [],
+      "definition": "建造经营与生产 / 建筑与设施下的建筑耐久语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0184",
+      "scheme": "modification",
+      "label": "人口与需求",
+      "parent_id": "M-0178",
+      "level": 2,
+      "aliases": [],
+      "definition": "建造经营与生产下的人口与需求语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0185",
+      "scheme": "modification",
+      "label": "人口与岗位",
+      "parent_id": "M-0184",
+      "level": 3,
+      "aliases": [],
+      "definition": "建造经营与生产 / 人口与需求下的人口与岗位语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0186",
+      "scheme": "modification",
+      "label": "满意度",
+      "parent_id": "M-0184",
+      "level": 3,
+      "aliases": [],
+      "definition": "建造经营与生产 / 人口与需求下的满意度语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0187",
+      "scheme": "modification",
+      "label": "居民需求",
+      "parent_id": "M-0184",
+      "level": 3,
+      "aliases": [],
+      "definition": "建造经营与生产 / 人口与需求下的居民需求语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0188",
+      "scheme": "modification",
+      "label": "生产与物流",
+      "parent_id": "M-0178",
+      "level": 2,
+      "aliases": [],
+      "definition": "建造经营与生产下的生产与物流语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0189",
+      "scheme": "modification",
+      "label": "生产队列",
+      "parent_id": "M-0188",
+      "level": 3,
+      "aliases": [],
+      "definition": "建造经营与生产 / 生产与物流下的生产队列语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0190",
+      "scheme": "modification",
+      "label": "配方与产出",
+      "parent_id": "M-0188",
+      "level": 3,
+      "aliases": [],
+      "definition": "建造经营与生产 / 生产与物流下的配方与产出语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0191",
+      "scheme": "modification",
+      "label": "仓储容量",
+      "parent_id": "M-0188",
+      "level": 3,
+      "aliases": [],
+      "definition": "建造经营与生产 / 生产与物流下的仓储容量语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0192",
+      "scheme": "modification",
+      "label": "物流连接",
+      "parent_id": "M-0188",
+      "level": 3,
+      "aliases": [],
+      "definition": "建造经营与生产 / 生产与物流下的物流连接语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0193",
+      "scheme": "modification",
+      "label": "经营与基础设施",
+      "parent_id": "M-0178",
+      "level": 2,
+      "aliases": [],
+      "definition": "建造经营与生产下的经营与基础设施语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0194",
+      "scheme": "modification",
+      "label": "电力水与燃料",
+      "parent_id": "M-0193",
+      "level": 3,
+      "aliases": [],
+      "definition": "建造经营与生产 / 经营与基础设施下的电力水与燃料语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0195",
+      "scheme": "modification",
+      "label": "经营成本",
+      "parent_id": "M-0193",
+      "level": 3,
+      "aliases": [],
+      "definition": "建造经营与生产 / 经营与基础设施下的经营成本语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0196",
+      "scheme": "modification",
+      "label": "科技与政策",
+      "parent_id": "M-0193",
+      "level": 3,
+      "aliases": [],
+      "definition": "建造经营与生产 / 经营与基础设施下的科技与政策语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0197",
+      "scheme": "modification",
+      "label": "土地资格",
+      "parent_id": "M-0193",
+      "level": 3,
+      "aliases": [],
+      "definition": "建造经营与生产 / 经营与基础设施下的土地资格语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0198",
+      "scheme": "modification",
+      "label": "解锁收藏与长期进度",
+      "parent_id": null,
+      "level": 1,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度领域的内容索引。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0199",
+      "scheme": "modification",
+      "label": "内容解锁",
+      "parent_id": "M-0198",
+      "level": 2,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度下的内容解锁语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0200",
+      "scheme": "modification",
+      "label": "角色与武器解锁",
+      "parent_id": "M-0199",
+      "level": 3,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度 / 内容解锁下的角色与武器解锁语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0201",
+      "scheme": "modification",
+      "label": "关卡与难度解锁",
+      "parent_id": "M-0199",
+      "level": 3,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度 / 内容解锁下的关卡与难度解锁语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0202",
+      "scheme": "modification",
+      "label": "周目资格",
+      "parent_id": "M-0199",
+      "level": 3,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度 / 内容解锁下的周目资格语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0203",
+      "scheme": "modification",
+      "label": "收藏与记录",
+      "parent_id": "M-0198",
+      "level": 2,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度下的收藏与记录语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0204",
+      "scheme": "modification",
+      "label": "图鉴条目",
+      "parent_id": "M-0203",
+      "level": 3,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度 / 收藏与记录下的图鉴条目语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0205",
+      "scheme": "modification",
+      "label": "收藏进度",
+      "parent_id": "M-0203",
+      "level": 3,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度 / 收藏与记录下的收藏进度语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0206",
+      "scheme": "modification",
+      "label": "探索记录",
+      "parent_id": "M-0203",
+      "level": 3,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度 / 收藏与记录下的探索记录语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0207",
+      "scheme": "modification",
+      "label": "挑战与统计",
+      "parent_id": "M-0198",
+      "level": 2,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度下的挑战与统计语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0208",
+      "scheme": "modification",
+      "label": "本地挑战进度",
+      "parent_id": "M-0207",
+      "level": 3,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度 / 挑战与统计下的本地挑战进度语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0209",
+      "scheme": "modification",
+      "label": "游戏内成就条件",
+      "parent_id": "M-0207",
+      "level": 3,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度 / 挑战与统计下的游戏内成就条件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "游戏本地条件；不自动授权操作平台账号或SAM。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0210",
+      "scheme": "modification",
+      "label": "得分与纪录",
+      "parent_id": "M-0207",
+      "level": 3,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度 / 挑战与统计下的得分与纪录语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0211",
+      "scheme": "modification",
+      "label": "长期档案",
+      "parent_id": "M-0198",
+      "level": 2,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度下的长期档案语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0212",
+      "scheme": "modification",
+      "label": "永久升级记录",
+      "parent_id": "M-0211",
+      "level": 3,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度 / 长期档案下的永久升级记录语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0213",
+      "scheme": "modification",
+      "label": "档案标记",
+      "parent_id": "M-0211",
+      "level": 3,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度 / 长期档案下的档案标记语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0214",
+      "scheme": "modification",
+      "label": "跨周目继承",
+      "parent_id": "M-0211",
+      "level": 3,
+      "aliases": [],
+      "definition": "解锁收藏与长期进度 / 长期档案下的跨周目继承语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0215",
+      "scheme": "modification",
+      "label": "画面相机与体验",
+      "parent_id": null,
+      "level": 1,
+      "aliases": [],
+      "definition": "画面相机与体验领域的内容索引。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0216",
+      "scheme": "modification",
+      "label": "相机",
+      "parent_id": "M-0215",
+      "level": 2,
+      "aliases": [],
+      "definition": "画面相机与体验下的相机语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0217",
+      "scheme": "modification",
+      "label": "FOV与距离",
+      "parent_id": "M-0216",
+      "level": 3,
+      "aliases": [
+        "视野角"
+      ],
+      "definition": "画面相机与体验 / 相机下的FOV与距离语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0218",
+      "scheme": "modification",
+      "label": "自由相机位置",
+      "parent_id": "M-0216",
+      "level": 3,
+      "aliases": [],
+      "definition": "画面相机与体验 / 相机下的自由相机位置语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0219",
+      "scheme": "modification",
+      "label": "跟随与抖动",
+      "parent_id": "M-0216",
+      "level": 3,
+      "aliases": [],
+      "definition": "画面相机与体验 / 相机下的跟随与抖动语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0220",
+      "scheme": "modification",
+      "label": "画面呈现",
+      "parent_id": "M-0215",
+      "level": 2,
+      "aliases": [],
+      "definition": "画面相机与体验下的画面呈现语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0221",
+      "scheme": "modification",
+      "label": "亮度与色调",
+      "parent_id": "M-0220",
+      "level": 3,
+      "aliases": [],
+      "definition": "画面相机与体验 / 画面呈现下的亮度与色调语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0222",
+      "scheme": "modification",
+      "label": "视距与视觉效果",
+      "parent_id": "M-0220",
+      "level": 3,
+      "aliases": [],
+      "definition": "画面相机与体验 / 画面呈现下的视距与视觉效果语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0223",
+      "scheme": "modification",
+      "label": "动画表现",
+      "parent_id": "M-0220",
+      "level": 3,
+      "aliases": [],
+      "definition": "画面相机与体验 / 画面呈现下的动画表现语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "动画播放、骨骼姿态、IK/约束及最终蒙皮分阶段核对；字段回读不直接等于当帧渲染结果或动作判定。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0224",
+      "scheme": "modification",
+      "label": "界面信息",
+      "parent_id": "M-0215",
+      "level": 2,
+      "aliases": [],
+      "definition": "画面相机与体验下的界面信息语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0225",
+      "scheme": "modification",
+      "label": "HUD布局与缩放",
+      "parent_id": "M-0224",
+      "level": 3,
+      "aliases": [],
+      "definition": "画面相机与体验 / 界面信息下的HUD布局与缩放语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "界面位置/尺寸、锚点/偏移、容器布局与缩放分开记录；当前矩形可被布局重新计算，视觉位置变化不代替输入、遮挡、字体和分辨率验证。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0226",
+      "scheme": "modification",
+      "label": "交互提示",
+      "parent_id": "M-0224",
+      "level": 3,
+      "aliases": [],
+      "definition": "画面相机与体验 / 界面信息下的交互提示语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0227",
+      "scheme": "modification",
+      "label": "额外状态显示",
+      "parent_id": "M-0224",
+      "level": 3,
+      "aliases": [],
+      "definition": "画面相机与体验 / 界面信息下的额外状态显示语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0228",
+      "scheme": "modification",
+      "label": "操作体验",
+      "parent_id": "M-0215",
+      "level": 2,
+      "aliases": [],
+      "definition": "画面相机与体验下的操作体验语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0229",
+      "scheme": "modification",
+      "label": "单机操作便利",
+      "parent_id": "M-0228",
+      "level": 3,
+      "aliases": [],
+      "definition": "画面相机与体验 / 操作体验下的单机操作便利语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0230",
+      "scheme": "modification",
+      "label": "无障碍提示",
+      "parent_id": "M-0228",
+      "level": 3,
+      "aliases": [],
+      "definition": "画面相机与体验 / 操作体验下的无障碍提示语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0231",
+      "scheme": "modification",
+      "label": "视觉反馈",
+      "parent_id": "M-0228",
+      "level": 3,
+      "aliases": [],
+      "definition": "画面相机与体验 / 操作体验下的视觉反馈语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0232",
+      "scheme": "modification",
+      "label": "当前生命",
+      "parent_id": "M-0003",
+      "level": 4,
+      "aliases": [],
+      "definition": "战斗与生存 / 生命与防护 / 生命下的当前生命语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0233",
+      "scheme": "modification",
+      "label": "最大生命",
+      "parent_id": "M-0003",
+      "level": 4,
+      "aliases": [],
+      "definition": "战斗与生存 / 生命与防护 / 生命下的最大生命语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0234",
+      "scheme": "modification",
+      "label": "生命恢复上限",
+      "parent_id": "M-0003",
+      "level": 4,
+      "aliases": [],
+      "definition": "战斗与生存 / 生命与防护 / 生命下的生命恢复上限语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0235",
+      "scheme": "modification",
+      "label": "当前护盾",
+      "parent_id": "M-0004",
+      "level": 4,
+      "aliases": [],
+      "definition": "战斗与生存 / 生命与防护 / 护盾下的当前护盾语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0236",
+      "scheme": "modification",
+      "label": "护盾容量",
+      "parent_id": "M-0004",
+      "level": 4,
+      "aliases": [],
+      "definition": "战斗与生存 / 生命与防护 / 护盾下的护盾容量语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0237",
+      "scheme": "modification",
+      "label": "护盾恢复条件",
+      "parent_id": "M-0004",
+      "level": 4,
+      "aliases": [],
+      "definition": "战斗与生存 / 生命与防护 / 护盾下的护盾恢复条件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0238",
+      "scheme": "modification",
+      "label": "格挡有效窗口",
+      "parent_id": "M-0016",
+      "level": 4,
+      "aliases": [],
+      "definition": "战斗与生存 / 动作判定 / 格挡下的格挡有效窗口语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0239",
+      "scheme": "modification",
+      "label": "格挡资源消耗",
+      "parent_id": "M-0016",
+      "level": 4,
+      "aliases": [],
+      "definition": "战斗与生存 / 动作判定 / 格挡下的格挡资源消耗语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0240",
+      "scheme": "modification",
+      "label": "格挡成功判定",
+      "parent_id": "M-0016",
+      "level": 4,
+      "aliases": [],
+      "definition": "战斗与生存 / 动作判定 / 格挡下的格挡成功判定语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0241",
+      "scheme": "modification",
+      "label": "格挡成功后效果",
+      "parent_id": "M-0016",
+      "level": 4,
+      "aliases": [],
+      "definition": "战斗与生存 / 动作判定 / 格挡下的格挡成功后效果语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0242",
+      "scheme": "modification",
+      "label": "闪避有效窗口",
+      "parent_id": "M-0017",
+      "level": 4,
+      "aliases": [],
+      "definition": "战斗与生存 / 动作判定 / 闪避下的闪避有效窗口语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0243",
+      "scheme": "modification",
+      "label": "闪避无敌时段",
+      "parent_id": "M-0017",
+      "level": 4,
+      "aliases": [],
+      "definition": "战斗与生存 / 动作判定 / 闪避下的闪避无敌时段语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0244",
+      "scheme": "modification",
+      "label": "闪避资源消耗",
+      "parent_id": "M-0017",
+      "level": 4,
+      "aliases": [],
+      "definition": "战斗与生存 / 动作判定 / 闪避下的闪避资源消耗语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0245",
+      "scheme": "modification",
+      "label": "同一变体持有量",
+      "parent_id": "M-0045",
+      "level": 4,
+      "aliases": [],
+      "definition": "道具装备与背包 / 持有与数量 / 已有道具数量下的同一变体持有量语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "按实例资源/品质/诅咒/归属等实际变体区分；不能只按显示名称合并。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0246",
+      "scheme": "modification",
+      "label": "同ID各变体合计量",
+      "parent_id": "M-0045",
+      "level": 4,
+      "aliases": [],
+      "definition": "道具装备与背包 / 持有与数量 / 已有道具数量下的同ID各变体合计量语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0247",
+      "scheme": "modification",
+      "label": "位置坐标",
+      "parent_id": "M-0125",
+      "level": 4,
+      "aliases": [],
+      "definition": "移动探索与交互 / 空间与运动 / 位置与朝向下的位置坐标语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0248",
+      "scheme": "modification",
+      "label": "朝向角度",
+      "parent_id": "M-0125",
+      "level": 4,
+      "aliases": [],
+      "definition": "移动探索与交互 / 空间与运动 / 位置与朝向下的朝向角度语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0249",
+      "scheme": "modification",
+      "label": "位置坐标系",
+      "parent_id": "M-0125",
+      "level": 4,
+      "aliases": [],
+      "definition": "移动探索与交互 / 空间与运动 / 位置与朝向下的位置坐标系语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0250",
+      "scheme": "modification",
+      "label": "好感数值",
+      "parent_id": "M-0114",
+      "level": 4,
+      "aliases": [],
+      "definition": "角色队伍与关系 / 社会关系 / 好感与信任下的好感数值语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0251",
+      "scheme": "modification",
+      "label": "信任状态",
+      "parent_id": "M-0114",
+      "level": 4,
+      "aliases": [],
+      "definition": "角色队伍与关系 / 社会关系 / 好感与信任下的信任状态语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0252",
+      "scheme": "modification",
+      "label": "关系事件资格",
+      "parent_id": "M-0114",
+      "level": 4,
+      "aliases": [],
+      "definition": "角色队伍与关系 / 社会关系 / 好感与信任下的关系事件资格语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0253",
+      "scheme": "modification",
+      "label": "分支前置条件",
+      "parent_id": "M-0095",
+      "level": 4,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 路线与结局 / 分支资格下的分支前置条件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0254",
+      "scheme": "modification",
+      "label": "分支锁定状态",
+      "parent_id": "M-0095",
+      "level": 4,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 路线与结局 / 分支资格下的分支锁定状态语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0255",
+      "scheme": "modification",
+      "label": "当前阶段",
+      "parent_id": "M-0086",
+      "level": 4,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 任务流程 / 任务阶段下的当前阶段语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0256",
+      "scheme": "modification",
+      "label": "阶段推进事件",
+      "parent_id": "M-0086",
+      "level": 4,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 任务流程 / 任务阶段下的阶段推进事件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0257",
+      "scheme": "modification",
+      "label": "阶段前置依赖",
+      "parent_id": "M-0086",
+      "level": 4,
+      "aliases": [],
+      "definition": "任务剧情与结局 / 任务流程 / 任务阶段下的阶段前置依赖语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0258",
+      "scheme": "modification",
+      "label": "阶段总时长",
+      "parent_id": "M-0163",
+      "level": 4,
+      "aliases": [],
+      "definition": "关卡遭遇与流程 / 关卡与阶段 / 倒计时下的阶段总时长语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0259",
+      "scheme": "modification",
+      "label": "当前剩余时长",
+      "parent_id": "M-0163",
+      "level": 4,
+      "aliases": [],
+      "definition": "关卡遭遇与流程 / 关卡与阶段 / 倒计时下的当前剩余时长语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0260",
+      "scheme": "modification",
+      "label": "品质等级",
+      "parent_id": "M-0049",
+      "level": 4,
+      "aliases": [],
+      "definition": "道具装备与背包 / 装备属性 / 品质与强化下的品质等级语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0261",
+      "scheme": "modification",
+      "label": "强化等级",
+      "parent_id": "M-0049",
+      "level": 4,
+      "aliases": [],
+      "definition": "道具装备与背包 / 装备属性 / 品质与强化下的强化等级语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0262",
+      "scheme": "modification",
+      "label": "消耗条件",
+      "parent_id": "M-0080",
+      "level": 4,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 消耗与制作 / 资源消耗规则下的消耗条件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0263",
+      "scheme": "modification",
+      "label": "单次消耗量",
+      "parent_id": "M-0080",
+      "level": 4,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 消耗与制作 / 资源消耗规则下的单次消耗量语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0264",
+      "scheme": "modification",
+      "label": "消耗返还条件",
+      "parent_id": "M-0080",
+      "level": 4,
+      "aliases": [],
+      "definition": "经济交易与奖励 / 消耗与制作 / 资源消耗规则下的消耗返还条件语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0265",
+      "scheme": "guidance",
+      "label": "选择与结果指引",
+      "parent_id": null,
+      "level": 1,
+      "aliases": [],
+      "definition": "选择与结果指引领域的内容索引。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0266",
+      "scheme": "guidance",
+      "label": "剧情与关系决策",
+      "parent_id": "G-0265",
+      "level": 2,
+      "aliases": [],
+      "definition": "选择与结果指引下的剧情与关系决策语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "为游戏正常选择提供条件化后果说明，不默认改变状态或替玩家选择。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0267",
+      "scheme": "guidance",
+      "label": "对话选项结果",
+      "parent_id": "G-0266",
+      "level": 3,
+      "aliases": [],
+      "definition": "选择与结果指引 / 剧情与关系决策下的对话选项结果语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "需要具体游戏/构建、对话上下文、前置与证据；不以模型常识编造剧情。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0268",
+      "scheme": "guidance",
+      "label": "任务处理后果",
+      "parent_id": "G-0266",
+      "level": 3,
+      "aliases": [],
+      "definition": "选择与结果指引 / 剧情与关系决策下的任务处理后果语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0269",
+      "scheme": "guidance",
+      "label": "路线与阵营选择",
+      "parent_id": "G-0266",
+      "level": 3,
+      "aliases": [],
+      "definition": "选择与结果指引 / 剧情与关系决策下的路线与阵营选择语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0270",
+      "scheme": "guidance",
+      "label": "人物去留影响",
+      "parent_id": "G-0266",
+      "level": 3,
+      "aliases": [],
+      "definition": "选择与结果指引 / 剧情与关系决策下的人物去留影响语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0271",
+      "scheme": "guidance",
+      "label": "成长与构筑决策",
+      "parent_id": "G-0265",
+      "level": 2,
+      "aliases": [],
+      "definition": "选择与结果指引下的成长与构筑决策语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0272",
+      "scheme": "guidance",
+      "label": "加点与天赋比较",
+      "parent_id": "G-0271",
+      "level": 3,
+      "aliases": [],
+      "definition": "选择与结果指引 / 成长与构筑决策下的加点与天赋比较语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0273",
+      "scheme": "guidance",
+      "label": "技能选择影响",
+      "parent_id": "G-0271",
+      "level": 3,
+      "aliases": [],
+      "definition": "选择与结果指引 / 成长与构筑决策下的技能选择影响语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0274",
+      "scheme": "guidance",
+      "label": "构筑协同与代价",
+      "parent_id": "G-0271",
+      "level": 3,
+      "aliases": [],
+      "definition": "选择与结果指引 / 成长与构筑决策下的构筑协同与代价语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0275",
+      "scheme": "guidance",
+      "label": "物品与经济决策",
+      "parent_id": "G-0265",
+      "level": 2,
+      "aliases": [],
+      "definition": "选择与结果指引下的物品与经济决策语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0276",
+      "scheme": "guidance",
+      "label": "道具使用与替换结果",
+      "parent_id": "G-0275",
+      "level": 3,
+      "aliases": [],
+      "definition": "选择与结果指引 / 物品与经济决策下的道具使用与替换结果语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0277",
+      "scheme": "guidance",
+      "label": "奖励选项比较",
+      "parent_id": "G-0275",
+      "level": 3,
+      "aliases": [],
+      "definition": "选择与结果指引 / 物品与经济决策下的奖励选项比较语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0278",
+      "scheme": "guidance",
+      "label": "购买出售与制作取舍",
+      "parent_id": "G-0275",
+      "level": 3,
+      "aliases": [],
+      "definition": "选择与结果指引 / 物品与经济决策下的购买出售与制作取舍语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0279",
+      "scheme": "guidance",
+      "label": "探索与流程决策",
+      "parent_id": "G-0265",
+      "level": 2,
+      "aliases": [],
+      "definition": "选择与结果指引下的探索与流程决策语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0280",
+      "scheme": "guidance",
+      "label": "路线与关卡选择",
+      "parent_id": "G-0279",
+      "level": 3,
+      "aliases": [],
+      "definition": "选择与结果指引 / 探索与流程决策下的路线与关卡选择语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0281",
+      "scheme": "guidance",
+      "label": "时间推进后果",
+      "parent_id": "G-0279",
+      "level": 3,
+      "aliases": [],
+      "definition": "选择与结果指引 / 探索与流程决策下的时间推进后果语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0282",
+      "scheme": "guidance",
+      "label": "难度与挑战选择",
+      "parent_id": "G-0279",
+      "level": 3,
+      "aliases": [],
+      "definition": "选择与结果指引 / 探索与流程决策下的难度与挑战选择语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0283",
+      "scheme": "guidance",
+      "label": "修改影响说明",
+      "parent_id": "G-0265",
+      "level": 2,
+      "aliases": [],
+      "definition": "选择与结果指引下的修改影响说明语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "解释工具修改可能影响的对象/依赖/持续范围；不代表动作已执行或结果已确认。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0284",
+      "scheme": "guidance",
+      "label": "应用与锁定差异",
+      "parent_id": "G-0283",
+      "level": 3,
+      "aliases": [],
+      "definition": "选择与结果指引 / 修改影响说明下的应用与锁定差异语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0285",
+      "scheme": "guidance",
+      "label": "数量变更影响",
+      "parent_id": "G-0283",
+      "level": 3,
+      "aliases": [],
+      "definition": "选择与结果指引 / 修改影响说明下的数量变更影响语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "G-0286",
+      "scheme": "guidance",
+      "label": "跨场景与存档影响",
+      "parent_id": "G-0283",
+      "level": 3,
+      "aliases": [],
+      "definition": "选择与结果指引 / 修改影响说明下的跨场景与存档影响语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分别验证运行时状态、资源缓存、选入存档的字段、磁盘保存及重启重建效果；再次load可能复用缓存，不能据此判定已持久化。读取未知存档不授予对象解码、脚本执行或修改存档权限。",
+      "status": "proposed"
+    },
+    {
+      "id": "T-0287",
+      "scheme": "tool",
+      "label": "工具辅助",
+      "parent_id": null,
+      "level": 1,
+      "aliases": [],
+      "definition": "工具辅助领域的内容索引。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "T-0288",
+      "scheme": "tool",
+      "label": "信息理解",
+      "parent_id": "T-0287",
+      "level": 2,
+      "aliases": [],
+      "definition": "工具辅助下的信息理解语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "T-0289",
+      "scheme": "tool",
+      "label": "字段解释",
+      "parent_id": "T-0288",
+      "level": 3,
+      "aliases": [],
+      "definition": "工具辅助 / 信息理解下的字段解释语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "字段名、编译器生成名与反编译局部名都只是定位线索；闭包捕获、状态机字段和玩家对象须按具体构建/实例/作用阶段核对，不因可读名称授予语义或写入权限。",
+      "status": "proposed"
+    },
+    {
+      "id": "T-0290",
+      "scheme": "tool",
+      "label": "攻略与资料检索",
+      "parent_id": "T-0288",
+      "level": 3,
+      "aliases": [],
+      "definition": "工具辅助 / 信息理解下的攻略与资料检索语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "T-0291",
+      "scheme": "tool",
+      "label": "文本翻译",
+      "parent_id": "T-0288",
+      "level": 3,
+      "aliases": [],
+      "definition": "工具辅助 / 信息理解下的文本翻译语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "T-0292",
+      "scheme": "tool",
+      "label": "画面OCR与字幕",
+      "parent_id": "T-0288",
+      "level": 3,
+      "aliases": [],
+      "definition": "工具辅助 / 信息理解下的画面OCR与字幕语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "工具呈现能力；不等同修改游戏资源文件或剧情标志。",
+      "status": "proposed"
+    },
+    {
+      "id": "T-0293",
+      "scheme": "tool",
+      "label": "观察与记录",
+      "parent_id": "T-0287",
+      "level": 2,
+      "aliases": [],
+      "definition": "工具辅助下的观察与记录语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "T-0294",
+      "scheme": "tool",
+      "label": "变化观察",
+      "parent_id": "T-0293",
+      "level": 3,
+      "aliases": [],
+      "definition": "工具辅助 / 观察与记录下的变化观察语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "观察须标明玩家/容器归属、对象身份、前后值与观察窗口。窗口内集合差异可能抵消中间动作，不等于完整事件审计，也不直接证明效果或长期持续。 逻辑对象身份与当前字段/容器存储地址分别核对；相同身份或长度不证明存储未搬迁，地址变化也不直接等于换对象。",
+      "status": "proposed"
+    },
+    {
+      "id": "T-0295",
+      "scheme": "tool",
+      "label": "诊断与证据导出",
+      "parent_id": "T-0293",
+      "level": 3,
+      "aliases": [],
+      "definition": "工具辅助 / 观察与记录下的诊断与证据导出语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "诊断区分原动作执行、存储回读、玩法效果、持续性与资源清理。请求停止、停止完成、清理完成、人工恢复和遗忘记录不互相代替；清理可重试不代表原修改可重放。托管分析记录程序集SHA256/MVID、构建内token、原始CIL/异常区、还原设置和覆盖缺口；有限样本通过不证明整个程序集或游戏等价。",
+      "status": "proposed"
+    },
+    {
+      "id": "T-0296",
+      "scheme": "tool",
+      "label": "显示对照记录",
+      "parent_id": "T-0293",
+      "level": 3,
+      "aliases": [],
+      "definition": "工具辅助 / 观察与记录下的显示对照记录语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "T-0297",
+      "scheme": "tool",
+      "label": "工作区便利",
+      "parent_id": "T-0287",
+      "level": 2,
+      "aliases": [],
+      "definition": "工具辅助下的工作区便利语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "T-0298",
+      "scheme": "tool",
+      "label": "热键与快捷入口",
+      "parent_id": "T-0297",
+      "level": 3,
+      "aliases": [],
+      "definition": "工具辅助 / 工作区便利下的热键与快捷入口语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "T-0299",
+      "scheme": "tool",
+      "label": "分类搜索与筛选",
+      "parent_id": "T-0297",
+      "level": 3,
+      "aliases": [],
+      "definition": "工具辅助 / 工作区便利下的分类搜索与筛选语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "T-0300",
+      "scheme": "tool",
+      "label": "用户备注与别名",
+      "parent_id": "T-0297",
+      "level": 3,
+      "aliases": [],
+      "definition": "工具辅助 / 工作区便利下的用户备注与别名语义分类；具体操作、归属和实现另行记录。",
+      "scope_note": "分类概念；不代表具体游戏支持或执行授权。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0301",
+      "scheme": "modification",
+      "label": "骨架与骨骼姿态",
+      "parent_id": "M-0223",
+      "level": 4,
+      "aliases": [],
+      "definition": "骨骼层次、静止姿态及当前姿态的研究分类，分别记录位置、旋转、缩放和变换坐标系。",
+      "scope_note": "骨骼索引绑定具体骨架/模型；局部、骨架整体和世界坐标不混同，不把骨骼global pose直接解释成世界变换。现有未展开向量/变换不据此获得写入能力。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0302",
+      "scheme": "modification",
+      "label": "IK与骨骼约束",
+      "parent_id": "M-0223",
+      "level": 4,
+      "aliases": [],
+      "definition": "由逆向运动学、骨骼约束或修改器影响姿态的研究分类，记录执行顺序、权重与作用骨骼。",
+      "scope_note": "单个修改器、权重混合、整链结果和最终蒙皮是不同观察点；回调完成不自动等于最终显示，重置姿态不自动等于撤销游戏物理副作用。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0303",
+      "scheme": "modification",
+      "label": "模型形变与表情",
+      "parent_id": "M-0108",
+      "level": 4,
+      "aliases": [],
+      "definition": "模型顶点形变、BlendShape/Morph权重和表情状态的研究分类，与骨骼姿态及材质效果分别记录。",
+      "scope_note": "名称/索引及权重范围绑定具体模型，不推定通用0至100限制；形变的可见性、边界剔除及动画覆盖分别核对，不据外观断言碰撞或伤害改变。",
+      "status": "proposed"
+    },
+    {
+      "id": "M-0304",
+      "scheme": "modification",
+      "label": "锚点与布局约束",
+      "parent_id": "M-0225",
+      "level": 4,
+      "aliases": [],
+      "definition": "UI锚点、相对偏移、容器尺寸标志与最小尺寸等布局约束的研究分类，与一次性的像素位置分开。",
+      "scope_note": "记录父容器、分辨率、布局方向和重算时机；容器可重设矩形/旋转/缩放，不能把一次坐标写入或截图当跨布局持续成功。",
+      "status": "proposed"
+    }
+  ],
+  "relations": [
+    {
+      "type": "related",
+      "source_id": "M-0301",
+      "target_id": "M-0302",
+      "note": "姿态可受IK/约束影响，但姿态字段与约束配置不是同义词。"
+    },
+    {
+      "type": "related",
+      "source_id": "M-0303",
+      "target_id": "M-0018",
+      "note": "视觉形变与命中碰撞需要分别验证，不声称形变必然影响判定。"
+    },
+    {
+      "type": "related",
+      "source_id": "M-0045",
+      "target_id": "M-0233",
+      "note": "道具可能影响生命；具体效果由游戏/道具证据确定。"
+    },
+    {
+      "type": "related",
+      "source_id": "M-0114",
+      "target_id": "M-0097",
+      "note": "关系与结局可能有关联，不代表单改好感即可触发结局。"
+    },
+    {
+      "type": "related",
+      "source_id": "M-0130",
+      "target_id": "M-0206",
+      "note": "显示、探索状态和长期记录可相关，但不是同义词。"
+    }
+  ],
+  "facets": [
+    {
+      "id": "subject",
+      "label": "作用对象与归属",
+      "values": [
+        "当前玩家",
+        "指定玩家槽",
+        "队友",
+        "NPC",
+        "敌人/Boss",
+        "物品/容器",
+        "建筑/载具",
+        "场景/世界",
+        "存档/档案",
+        "未知归属"
+      ],
+      "note": "分别记录实际操控者、物品拥有者、场景结构owner及网络authority的证据边界；引擎字段同名不证明游戏归属，也不授予执行权限。"
+    },
+    {
+      "id": "data_shape",
+      "label": "数据形态",
+      "values": [
+        "数值",
+        "标志",
+        "枚举",
+        "对象引用",
+        "集合/关系",
+        "空间/轨迹",
+        "规则/事件"
+      ],
+      "note": "取值不授予执行权限；向量、四元数、变换和颜色等复合数据不能冒充单个标量，类型标签存在也不等于解析器已展开或可修改。序列化文本、解析后的数值类型及跨语言往返精度分别核对；大整数身份不能未经检查转为浮点数。"
+    },
+    {
+      "id": "calculation_role",
+      "label": "计算角色",
+      "values": [
+        "基础来源",
+        "当前状态",
+        "临时贡献",
+        "倍率",
+        "总计/缓存",
+        "显示",
+        "上限/阈值",
+        "不适用",
+        "未知"
+      ],
+      "note": "取值可增补；不是执行权限或最终协议定义。"
+    },
+    {
+      "id": "operation",
+      "label": "操作",
+      "values": [
+        "观察",
+        "设值",
+        "增量",
+        "乘倍率",
+        "锁定",
+        "状态设置",
+        "业务动作",
+        "转移/交换",
+        "创建/复制",
+        "移除",
+        "结果解释"
+      ],
+      "note": "取值可增补；不是执行权限或最终协议定义。"
+    },
+    {
+      "id": "duration",
+      "label": "持续范围",
+      "values": [
+        "一次动作",
+        "当前对象",
+        "战斗/场景",
+        "关卡",
+        "本局",
+        "存档",
+        "长期档案",
+        "未知"
+      ],
+      "note": "前台可显示短期/本局/长期/未知；仍保留对象、战斗、关卡、本局、存档和档案的准确生命周期。锁定不自动属于长期，内存写入也可能被保存。缓存命中、文件保存、场景重载与进程重启后恢复是不同验证窗口，分别记录，不能以同对象或再次load推定长期有效。"
+    },
+    {
+      "id": "timing",
+      "label": "生效时机",
+      "values": [
+        "立即",
+        "正常重算后",
+        "业务事件发生时",
+        "换波/切场景",
+        "读档/重启",
+        "未知"
+      ],
+      "note": "取值可增补；不是执行权限或最终协议定义。"
+    },
+    {
+      "id": "dependency",
+      "label": "依赖与副作用",
+      "values": [
+        "前置",
+        "互斥",
+        "关联重算",
+        "奖励/统计",
+        "存档影响",
+        "可逆性"
+      ],
+      "note": "可逆性需区分停止未来执行、清理订阅/补丁、补偿已发生效果与恢复持久数据；不能只因Hook已卸载就认定玩法恢复。具体依赖须由游戏/构建证据支持。"
+    },
+    {
+      "id": "implementation",
+      "label": "定位与实现",
+      "values": [
+        "游戏/构建",
+        "引擎/运行时",
+        "元数据/对象路径",
+        "指针/AOB",
+        "业务函数",
+        "规则拦截",
+        "未知"
+      ],
+      "note": "记录对应构建、目标程序/进程、对象身份及当前定位结果；反编译工程中的地址不直接等于运行时有效地址。容器搬迁、程序切换和分析状态变化须使相应缓存重新核对，不构成放宽写入守卫的依据。对象槽位与代际校验联合使用；数值ID不是跨进程永久身份，外部多次读取也不自动形成引擎锁保护下的原子快照。"
+    },
+    {
+      "id": "evidence",
+      "label": "证据",
+      "values": [
+        "作者说明",
+        "静态分析",
+        "只读观察",
+        "自建样本",
+        "实际执行",
+        "字节回读",
+        "游戏效果",
+        "跨阶段结果"
+      ],
+      "note": "分别记录动作执行、数量/字节回读、实例变化、玩法效果和跨阶段持续；事件回调或窗口净变化只证明其实际观察范围。资源清理另行核对。工具返回、反编译、重编译及有限行为样本通过分别记录；partial覆盖、未支持签名和未解码属性保持未知，不因issues为空升级为完整或实机成功。"
+    },
+    {
+      "id": "support",
+      "label": "支持状态",
+      "values": [
+        "未调查",
+        "仅规划",
+        "可识别",
+        "可读",
+        "可解释",
+        "具备受限操作",
+        "实机待验证",
+        "已验证限定范围",
+        "不支持"
+      ],
+      "note": "取值不是执行权限。按具体功能、目标构建和环境分别核对：本机可导入依赖、离线样本通过、实机功能通过和跨机便携通过不互相代替；独立.NET部署不自动包含Python、Frida或系统OCR语言能力。"
+    },
+    {
+      "id": "engine",
+      "label": "引擎与运行时",
+      "values": [
+        "引擎家族",
+        "引擎版本/定制分支",
+        "运行时/后端",
+        "平台与架构",
+        "识别证据",
+        "未知"
+      ],
+      "note": "独立于玩法和具体游戏适配；同引擎不自动保证布局、语义或执行方式兼容。"
+    },
+    {
+      "id": "gameplay",
+      "label": "玩法与游戏结构",
+      "values": [
+        "动作",
+        "回合制",
+        "角色扮演",
+        "策略",
+        "射击",
+        "平台跳跃",
+        "肉鸽",
+        "生存",
+        "建造",
+        "经营",
+        "沙盒",
+        "解谜",
+        "叙事选择",
+        "竞速/体育",
+        "混合玩法",
+        "未知"
+      ],
+      "note": "可多选；玩法标签可继续扩充，不由引擎名反推。"
+    },
+    {
+      "id": "impact_scope",
+      "label": "影响范围与传播",
+      "values": [
+        "属性",
+        "物品/容器",
+        "动作判定/规则",
+        "任务/剧情/关系",
+        "世界/流程",
+        "进度/存档/统计",
+        "工具呈现",
+        "未知"
+      ],
+      "note": "可多选；只影响属性须有对应范围的证据，否则保留未确认。数值变化不自动等于仅属性影响。"
+    }
+  ],
+  "outcome_record_fields": [
+    "choice_id",
+    "game_build",
+    "state_observed_at",
+    "context_scope",
+    "prerequisites",
+    "immediate_outcomes",
+    "delayed_outcomes",
+    "tradeoffs",
+    "locks_or_exclusions",
+    "likelihood_basis",
+    "reversibility",
+    "evidence_refs",
+    "spoiler_level",
+    "unknowns"
+  ],
+  "outcome_statuses": [
+    "匹配证据支持",
+    "满足列出条件时成立",
+    "推测",
+    "未知/证据冲突"
+  ],
+  "examples": [
+    {
+      "label": "已有道具数量改变",
+      "primary_concept": "M-0045",
+      "related_concepts": [
+        "M-0233"
+      ],
+      "operation": "增量或设目标数量",
+      "note": "操作必须服从具体游戏当前授权；关系是示例，不证明所有物品影响生命。"
+    },
+    {
+      "label": "好感可能影响结局",
+      "primary_concept": "M-0114",
+      "related_concepts": [
+        "M-0097",
+        "G-0267"
+      ],
+      "operation": "读取/条件解释",
+      "note": "关系值、事件资格和结局条件分别核对；不是给出实际游戏预测。"
+    },
+    {
+      "label": "免消耗材料与维持库存",
+      "primary_concept": "M-0080",
+      "related_concepts": [
+        "M-0067",
+        "M-0045"
+      ],
+      "operation": "候选机制比较",
+      "note": "不能作为同义词合并，表示相近目标的不同方案。"
+    }
+  ],
+  "changes": [
+    {
+      "version": "0.2.0",
+      "date": "2026-10-19",
+      "summary": "建立稳定概念ID、三级基础目录及部分四级细分，新增选择与结果指引，保留对象等独立维度和交叉关联。 加入独立引擎/玩法/影响范围标签，并明确长短期与生命周期的关系。"
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-10-20",
+      "summary": "未新增节点或维度；补充M-0045/M-0047/T-0294/T-0295及dependency/evidence边界，区分数量、实例、观察窗口、效果与清理。"
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-10-21",
+      "revision": "annotation_only",
+      "summary": "不增加节点、维度、枚举或协议；补充T-0294与implementation/evidence说明，逻辑身份和存储地址、工具返回和分析完成分别核对。"
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-10-22",
+      "revision": "annotation_only",
+      "summary": "保持300节点及13维度；补充M-0057/M-0106/M-0107和subject/implementation/support说明，区分对象代际、游戏归属、场景owner、网络authority及功能依赖与便携部署证据。"
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-10-23",
+      "summary": "保留原300个ID/层级及13维度取值，新增M-0301至M-0304四级叶节点：骨架姿态、IK约束、模型形变表情、锚点布局；共304节点。仅维护知识语义，不新增引擎后端或执行权限。"
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-10-25",
+      "revision": "annotation_only",
+      "summary": "保持304节点、13维度及取值；补充G-0286、data_shape和duration，区分数值精度、数据与对象解码、运行时缓存和磁盘/重启持久化证据。"
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-10-26",
+      "revision": "annotation_only",
+      "summary": "保持304节点与13维度取值；补充T-0289、T-0295与evidence，区分编译器生成字段、反编译还原、静态覆盖缺口和自有有限样本证据。"
+    }
+  ]
+}

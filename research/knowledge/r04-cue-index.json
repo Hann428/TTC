@@ -1,0 +1,260 @@
+[
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "比较相同事件前后的增量和单位",
+      "risk": "运算可能只影响一次结算",
+      "route": "区分倍率与余额",
+      "runtime_verified": false
+    },
+    "clues": [
+      "乘法",
+      "写入"
+    ],
+    "games": 3
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "比较相同事件前后的增量和单位",
+      "risk": "运算可能只影响一次结算",
+      "route": "区分倍率与余额",
+      "runtime_verified": false
+    },
+    "clues": [
+      "乘法",
+      "写入",
+      "宽寄存器写入",
+      "比较与分支"
+    ],
+    "games": 5
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "比较相同事件前后的增量和单位",
+      "risk": "运算可能只影响一次结算",
+      "route": "区分倍率与余额",
+      "runtime_verified": false
+    },
+    "clues": [
+      "乘法",
+      "写入",
+      "比较与分支"
+    ],
+    "games": 31
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "对照玩家、友方与非友方的同类事件",
+      "risk": "一个条件分支未必只影响己方",
+      "route": "核对阵营和对象范围",
+      "runtime_verified": false
+    },
+    "clues": [
+      "乘法",
+      "写入",
+      "比较与分支",
+      "阵营语义词"
+    ],
+    "games": 4
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "比较相同事件前后的增量和单位",
+      "risk": "运算可能只影响一次结算",
+      "route": "区分倍率与余额",
+      "runtime_verified": false
+    },
+    "clues": [
+      "乘法",
+      "比较与分支"
+    ],
+    "games": 41
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "对照玩家、友方与非友方的同类事件",
+      "risk": "一个条件分支未必只影响己方",
+      "route": "核对阵营和对象范围",
+      "runtime_verified": false
+    },
+    "clues": [
+      "乘法",
+      "比较与分支",
+      "阵营语义词"
+    ],
+    "games": 4
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "核对字段宽度、归属和下一次结算",
+      "risk": "可能写入展示缓存",
+      "route": "追踪被写入的对象",
+      "runtime_verified": false
+    },
+    "clues": [
+      "写入"
+    ],
+    "games": 40
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "比较事件前后及换对象后的引用身份",
+      "risk": "同宽整数也可能被误判成指针",
+      "route": "核对对象引用",
+      "runtime_verified": false
+    },
+    "clues": [
+      "写入",
+      "宽寄存器写入"
+    ],
+    "games": 14
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "比较事件前后及换对象后的引用身份",
+      "risk": "同宽整数也可能被误判成指针",
+      "route": "核对对象引用",
+      "runtime_verified": false
+    },
+    "clues": [
+      "写入",
+      "宽寄存器写入",
+      "比较与分支"
+    ],
+    "games": 31
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "对照玩家、友方与非友方的同类事件",
+      "risk": "一个条件分支未必只影响己方",
+      "route": "核对阵营和对象范围",
+      "runtime_verified": false
+    },
+    "clues": [
+      "写入",
+      "宽寄存器写入",
+      "比较与分支",
+      "阵营语义词"
+    ],
+    "games": 9
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "用目标与非目标对象做对照",
+      "risk": "条件可能与归属无关",
+      "route": "核对分支条件",
+      "runtime_verified": false
+    },
+    "clues": [
+      "写入",
+      "比较与分支"
+    ],
+    "games": 48
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "对照玩家、友方与非友方的同类事件",
+      "risk": "一个条件分支未必只影响己方",
+      "route": "核对阵营和对象范围",
+      "runtime_verified": false
+    },
+    "clues": [
+      "写入",
+      "比较与分支",
+      "阵营语义词"
+    ],
+    "games": 21
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "观察扣减、补给与解除后的变化",
+      "risk": "减法也可能用于其他对象",
+      "route": "区分抑制扣减与事后回补",
+      "runtime_verified": false
+    },
+    "clues": [
+      "恢复片段有减法",
+      "空操作"
+    ],
+    "games": 10
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "用目标与非目标对象做对照",
+      "risk": "条件可能与归属无关",
+      "route": "核对分支条件",
+      "runtime_verified": false
+    },
+    "clues": [
+      "比较与分支"
+    ],
+    "games": 52
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "用目标与非目标对象做对照",
+      "risk": "条件可能与归属无关",
+      "route": "核对分支条件",
+      "runtime_verified": false
+    },
+    "clues": [
+      "比较与分支",
+      "返回"
+    ],
+    "games": 16
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "对照玩家、友方与非友方的同类事件",
+      "risk": "一个条件分支未必只影响己方",
+      "route": "核对阵营和对象范围",
+      "runtime_verified": false
+    },
+    "clues": [
+      "比较与分支",
+      "阵营语义词"
+    ],
+    "games": 5
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "对照事件和恢复后的变化",
+      "risk": "不能仅凭空操作推断无限资源",
+      "route": "核对被跳过的行为",
+      "runtime_verified": false
+    },
+    "clues": [
+      "空操作"
+    ],
+    "games": 12
+  },
+  {
+    "answer": {
+      "basis": "同符号静态定义",
+      "check": "对照触发与未触发事件",
+      "risk": "返回指令本身不能证明停止消耗",
+      "route": "核对返回值和调用者",
+      "runtime_verified": false
+    },
+    "clues": [
+      "返回"
+    ],
+    "games": 10
+  }
+]

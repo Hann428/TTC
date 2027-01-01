@@ -1,0 +1,901 @@
+gauge,meter	量表	量表	Gauge	ゲージ	게이지	Шкала	Medidor
+super	超级	超級	Super	スーパー	슈퍼	Супер	Súper
+zero	归零	歸零	Zero	ゼロ	제로	Обнуление	A cero
+data	数据	資料	Data	データ	데이터	Данные	Datos
+camera,cam	镜头	鏡頭	Camera	カメラ	카메라	Камера	Cámara
+address	地址	位址	Address	アドレス	주소	Адрес	Dirección
+fast	快速	快速	Fast	高速	고속	Быстро	Rápido
+empty	清空	清空	Empty	空にする	비우기	Опустошить	Vaciar
+pointer,ptr	指针	指標	Pointer	ポインター	포인터	Указатель	Puntero
+overall	总计	總計	Overall	合計	합계	Всего	Total
+spending	支出	支出	Spending	支出	지출	Расходы	Gastos
+overallSpending	总支出	總支出	Total spending	総支出	총지출	Общие расходы	Gastos totales
+driver	车手	車手	Driver	ドライバー	드라이버	Водитель	Piloto
+script	脚本	腳本	Script	スクリプト	스크립트	Сценарий	Script
+special	特殊	特殊	Special	特殊	특수	Особый	Especial
+add	增加	增加	Add	追加	추가	Добавить	Añadir
+always	始终	始終	Always	常に	항상	Всегда	Siempre
+slow	缓慢	緩慢	Slow	低速	저속	Медленно	Lento
+slowMotion	慢动作	慢動作	Slow motion	スローモーション	슬로 모션	Замедление	Cámara lenta
+essence	精华	精華	Essence	エッセンス	정수	Эссенция	Esencia
+name	名称	名稱	Name	名前	이름	Название	Nombre
+saved	已保存	已儲存	Saved	保存済み	저장됨	Сохранено	Guardado
+coord,coordinate	坐标	座標	Coordinate	座標	좌표	Координата	Coordenada
+group	组	組	Group	グループ	그룹	Группа	Grupo
+yen	日元	日圓	Yen	円	엔	Иены	Yenes
+reset	重置	重設	Reset	リセット	초기화	Сброс	Restablecer
+stats	属性	屬性	Attributes	能力値	능력치	Характеристики	Atributos
+activate	激活	啟用	Activate	有効化	활성화	Активировать	Activar
+support	支援	支援	Support	支援	지원	Поддержка	Apoyo
+disable	禁用	停用	Disable	無効化	비활성화	Отключить	Desactivar
+resource	资源	資源	Resource	資源	자원	Ресурс	Recurso
+game	游戏	遊戲	Game	ゲーム	게임	Игра	Juego
+status	状态	狀態	Status	状態	상태	Состояние	Estado
+get,obtain	获得	獲得	Obtain	獲得	획득	Получить	Obtener
+auto	自动	自動	Automatic	自動	자동	Автоматически	Automático
+fly,flying	飞行	飛行	Flight	飛行	비행	Полёт	Vuelo
+value,values	数值	數值	Value	値	수치	Значение	Valor
+overheat	过热	過熱	Overheating	過熱	과열	Перегрев	Sobrecalentamiento
+drunk	醉酒	醉酒	Drunk	酔い	취함	Опьянение	Embriaguez
+decrease	减少	減少	Decrease	減少	감소	Уменьшение	Reducción
+smartphone	手机	手機	Smartphone	スマートフォン	스마트폰	Смартфон	Teléfono
+temperature	温度	溫度	Temperature	温度	온도	Температура	Temperatura
+hour	小时	小時	Hour	時間	시간	Час	Hora
+month	月	月	Month	月	월	Месяц	Mes
+year	年	年	Year	年	년	Год	Año
+mass	质量	質量	Mass	質量	질량	Масса	Masa
+air	空中	空中	Air	空中	공중	Воздух	Aire
+type	类型	類型	Type	種類	유형	Тип	Tipo
+influence	影响力	影響力	Influence	影響力	영향력	Влияние	Influencia
+recruit,recruitment	招募	招募	Recruitment	募集	모집	Вербовка	Reclutamiento
+gain	获取量	獲取量	Gain	獲得量	획득량	Прирост	Ganancia
+full	充满	充滿	Full	満タン	가득 참	Полный	Lleno
+radiation	辐射	輻射	Radiation	放射線	방사선	Радиация	Radiación
+veterancy	老练度	老練度	Veterancy	練度	숙련도	Опытность	Experiencia de unidad
+rapid	高速	高速	Rapid	高速	고속	Быстрый	Rápido
+rapidFire	速射	速射	Rapid fire	速射	속사	Беглый огонь	Fuego rápido
+orbs	宝珠	寶珠	Orbs	オーブ	구슬	Сферы	Orbes
+profile	档案	檔案	Profile	プロフィール	프로필	Профиль	Perfil
+capital	资本	資本	Capital	資本	자본	Капитал	Capital
+double	双重	雙重	Double	二重	이중	Двойной	Doble
+doubleJumps,doubleJump	二段跳	二段跳	Double jump	二段ジャンプ	이단 점프	Двойной прыжок	Salto doble
+synergy	协同	協同	Synergy	相乗効果	시너지	Синергия	Sinergia
+global	全局	全域	Global	全体	전역	Глобальный	Global
+pos,position	位置	位置	Position	位置	위치	Положение	Posición
+body	主体	主體	Body	本体	본체	Корпус	Cuerpo
+weather	天气	天氣	Weather	天候	날씨	Погода	Clima
+balance	余额	餘額	Balance	残高	잔액	Баланс	Saldo
+starting	初始	初始	Starting	初期	시작	Начальный	Inicial
+lives	生命次数	生命次數	Lives	残機	목숨	Жизни	Vidas
+grenades	手榴弹	手榴彈	Grenades	手榴弾	수류탄	Гранаты	Granadas
+mode	模式	模式	Mode	モード	모드	Режим	Modo
+modifier,mod	修正	修正	Modifier	補正	보정	Модификатор	Modificador
+additional	额外	額外	Additional	追加	추가	Дополнительно	Adicional
+requirements	需求	需求	Requirements	必要条件	요구 조건	Требования	Requisitos
+result,results	结果	結果	Result	結果	결과	Результат	Resultado
+back,rear	后方	後方	Rear	後方	후방	Сзади	Trasero
+check	检查	檢查	Check	確認	확인	Проверка	Comprobación
+break	破防	破防	Guard break	ブレイク	브레이크	Пробитие	Ruptura
+ignore	忽略	忽略	Ignore	無視	무시	Игнорировать	Ignorar
+soul,souls	灵魂	靈魂	Soul	魂	영혼	Душа	Alma
+day,days	天数	天數	Days	日数	일수	Дни	Días
+opponent,opponents	对手	對手	Opponent	対戦相手	상대	Соперник	Oponente
+vehicles	载具	載具	Vehicles	乗り物	차량	Транспорт	Vehículos
+blood	血液	血液	Blood	血液	혈액	Кровь	Sangre
+randomEncounter	随机遇敌	隨機遇敵	Random encounter	ランダム遭遇	무작위 조우	Случайная встреча	Encuentro aleatorio
+cap,caps	上限	上限	Cap	上限	상한	Предел	Límite
+willpower	意志力	意志力	Willpower	意志力	의지력	Сила воли	Voluntad
+stun,dizzy	眩晕	暈眩	Stun	気絶	기절	Оглушение	Aturdimiento
+easy	简单	簡單	Easy	簡単	쉬움	Легко	Fácil
+harvest	收获	收穫	Harvest	収穫	수확	Урожай	Cosecha
+potions,potion	药水	藥水	Potion	ポーション	물약	Зелье	Poción
+selected	已选	已選	Selected	選択中	선택됨	Выбрано	Seleccionado
+red	红色	紅色	Red	赤	빨강	Красный	Rojo
+preset	预设	預設	Preset	プリセット	프리셋	Шаблон	Preajuste
+race,racing	竞速	競速	Racing	レース	레이싱	Гонка	Carrera
+gear,gears	齿轮	齒輪	Gears	歯車	톱니바퀴	Шестерни	Engranajes
+learning,learn	学习	學習	Learning	学習	학습	Обучение	Aprendizaje
+worker,workers	工人	工人	Worker	作業員	노동자	Рабочий	Trabajador
+missiles,missile	导弹	飛彈	Missile	ミサイル	미사일	Ракета	Misil
+faction,factions	阵营	陣營	Faction	勢力	세력	Фракция	Facción
+engine	引擎	引擎	Engine	エンジン	엔진	Двигатель	Motor
+cards,card	卡牌	卡牌	Card	カード	카드	Карта	Carta
+flare	照明弹	照明彈	Flare	照明弾	조명탄	Сигнальная ракета	Bengala
+changed	已变更	已變更	Changed	変更済み	변경됨	Изменено	Modificado
+frenzy	狂乱	狂亂	Frenzy	狂乱	광란	Безумие	Frenesí
+sight	视野	視野	Sight	視界	시야	Обзор	Visión
+action	行动	行動	Action	行動	행동	Действие	Acción
+lock	锁定	鎖定	Lock	ロック	잠금	Блокировка	Bloqueo
+dmg	伤害	傷害	Damage	ダメージ	피해	Урон	Daño
+firstAidKit,medkits,medikit	急救包	急救包	First aid kit	救急キット	구급상자	Аптечка	Botiquín
+rank	阶级	階級	Rank	ランク	등급	Ранг	Rango
+orders	命令	命令	Orders	命令	명령	Приказы	Órdenes
+select	选择	選擇	Select	選択	선택	Выбрать	Seleccionar
+recharge	充能	充能	Recharge	再充填	충전	Подзарядка	Recarga
+shooting	射击	射擊	Shooting	射撃	사격	Стрельба	Disparo
+technology	科技	科技	Technology	技術	기술	Технология	Tecnología
+popularity	人气	人氣	Popularity	人気	인기	Популярность	Popularidad
+courage	勇气	勇氣	Courage	勇気	용기	Смелость	Valor
+mobility	机动性	機動性	Mobility	機動性	기동성	Мобильность	Movilidad
+camp	营地	營地	Camp	キャンプ	야영지	Лагерь	Campamento
+retries	重试次数	重試次數	Retries	再挑戦回数	재시도 횟수	Повторные попытки	Reintentos
+overdrive	超载	超載	Overdrive	オーバードライブ	오버드라이브	Форсаж	Sobrecarga
+enemies	敌方	敵方	Enemies	敵	적	Противники	Enemigos
+trigger	触发	觸發	Trigger	発動	발동	Срабатывание	Activación
+oneHit	一击	一擊	One hit	一撃	한 방	Один удар	Un golpe
+slowDown	减速	減速	Slow down	減速	감속	Замедление	Ralentizar
+zoom	缩放	縮放	Zoom	ズーム	확대	Масштаб	Zoom
+key,keys	钥匙	鑰匙	Key	鍵	열쇠	Ключ	Llave
+perks,perk	专长	專長	Perk	特性	특전	Особенность	Ventaja
+income	收入	收入	Income	収入	수입	Доход	Ingresos
+forging	锻造	鍛造	Forging	鍛造	단조	Ковка	Forja
+main	主要	主要	Main	メイン	주요	Основной	Principal
+info	信息	資訊	Information	情報	정보	Информация	Información
+wheel	车轮	車輪	Wheel	車輪	바퀴	Колесо	Rueda
+front	前方	前方	Front	前方	전방	Спереди	Delantero
+left	左	左	Left	左	왼쪽	Слева	Izquierda
+right	右	右	Right	右	오른쪽	Справа	Derecha
+ratio	比例	比例	Ratio	比率	비율	Соотношение	Proporción
+mandate	任期	任期	Term of office	任期	임기	Срок полномочий	Mandato
+method	方法	方法	Method	方法	방법	Метод	Método
+quick	快速	快速	Quick	クイック	빠른	Быстрый	Rápido
+heat	热量	熱量	Heat	熱量	열기	Нагрев	Calor
+mission	任务	任務	Mission	ミッション	임무	Миссия	Misión
+never	永不	永不	Never	無効	절대 안 함	Никогда	Nunca
+space	空间	空間	Space	スペース	공간	Пространство	Espacio
+run	奔跑	奔跑	Run	走行	달리기	Бег	Correr
+dice	骰子	骰子	Dice	サイコロ	주사위	Игральные кости	Dados
+shot,shots	射击	射擊	Shot	射撃	사격	Выстрел	Disparo
+bar	进度条	進度條	Bar	バー	상태 바	Полоса	Barra
+damageTaken	受到伤害	受到傷害	Damage taken	被ダメージ	받는 피해	Получаемый урон	Daño recibido
+used	已使用	已使用	Used	使用済み	사용됨	Использовано	Usado
+last	上次	上次	Last	前回	지난	Последний	Último
+flight	飞行	飛行	Flight	飛行	비행	Полёт	Vuelo
+fix	修正	修正	Fix	修正	수정	Исправление	Corrección
+crops,crop	作物	作物	Crops	作物	작물	Посевы	Cultivos
+knockback	击退	擊退	Knockback	ノックバック	넉백	Отбрасывание	Empuje
+rating,ratings	评分	評分	Rating	評価	평점	Рейтинг	Valoración
+use,uses,usage	使用	使用	Use	使用	사용	Использование	Uso
+children	儿童	兒童	Children	子供	어린이	Дети	Niños
+manager	管理器	管理器	Manager	マネージャー	관리자	Диспетчер	Gestor
+faint	昏厥	昏厥	Fainting	気絶	기절	Обморок	Desmayo
+turn	回合	回合	Turn	ターン	턴	Ход	Turno
+order	秩序	秩序	Order	秩序	질서	Порядок	Orden
+publicOrder	治安	治安	Public order	治安	치안	Общественный порядок	Orden público
+restore	恢复	恢復	Restore	回復	회복	Восстановить	Restaurar
+map	地图	地圖	Map	マップ	지도	Карта	Mapa
+magic	魔法	魔法	Magic	魔法	마법	Магия	Magia
+location	位置	位置	Location	位置	위치	Местоположение	Ubicación
+pool	池	池	Pool	プール	풀	Пул	Reserva
+kills	击杀数	擊殺數	Kills	撃破数	처치 수	Убийства	Bajas
+number	数量	數量	Number	数	개수	Количество	Cantidad
+store	商店	商店	Shop	店	상점	Магазин	Tienda
+scrap,scraps	废料	廢料	Scrap	スクラップ	고철	Лом	Chatarra
+elite	精英	精英	Elite	エリート	정예	Элита	Élite
+building,buildings	建筑	建築	Building	建物	건물	Здание	Edificio
+wateringCan	浇水壶	澆水壺	Watering can	じょうろ	물뿌리개	Лейка	Regadera
+event	事件	事件	Event	イベント	이벤트	Событие	Evento
+movement	移动	移動	Movement	移動	이동	Движение	Movimiento
+carrying	携带	攜帶	Carrying	所持	소지	Перенос	Transporte
+package	包裹	包裹	Package	荷物	소포	Посылка	Paquete
+dirtiness	污垢	污垢	Dirt	汚れ	오염	Грязь	Suciedad
+pressure	压力	壓力	Pressure	圧力	압력	Давление	Presión
+prestige	威望	威望	Prestige	威信	위신	Престиж	Prestigio
+piety	虔诚	虔誠	Piety	信仰心	신앙심	Благочестие	Piedad
+description	描述	描述	Description	説明	설명	Описание	Descripción
+tonnage	吨位	噸位	Tonnage	トン数	톤수	Тоннаж	Tonelaje
+gate	大门	大門	Gate	門	문	Ворота	Puerta
+education	教育	教育	Education	教育	교육	Образование	Educación
+toughness	韧性	韌性	Toughness	強靭さ	강인함	Стойкость	Tenacidad
+machines,machine	机器	機器	Machines	機械	기계	Машины	Máquinas
+staff,staffs	员工	員工	Staff	スタッフ	직원	Персонал	Personal
+privilege	特权	特權	Privilege	特権	특권	Привилегия	Privilegio
+growth,grow	成长	成長	Growth	成長	성장	Рост	Crecimiento
+custom	自定义	自訂	Custom	カスタム	사용자 지정	Пользовательский	Personalizado
+pouch	小袋	小袋	Pouch	ポーチ	주머니	Подсумок	Bolsa
+shards	碎片	碎片	Shards	破片	파편	Осколки	Fragmentos
+reduced	降低	降低	Reduced	低下	감소	Снижено	Reducido
+mood	心情	心情	Mood	気分	기분	Настроение	Ánimo
+source	来源	來源	Source	出所	출처	Источник	Origen
+combat	作战	作戰	Combat	戦闘	전투	Бой	Combate
+cooking	烹饪	烹飪	Cooking	料理	요리	Приготовление еды	Cocina
+braking	制动	煞車	Braking	ブレーキ	제동	Торможение	Frenado
+cornering	过弯	過彎	Cornering	コーナリング	코너링	Прохождение поворотов	Paso por curva
+smoothness	平稳度	平穩度	Smoothness	滑らかさ	부드러움	Плавность	Suavidad
+overtaking	超车	超車	Overtaking	追い越し	추월	Обгон	Adelantamiento
+consistency	稳定性	穩定性	Consistency	安定性	일관성	Стабильность	Constancia
+adaptability	适应性	適應性	Adaptability	適応力	적응력	Адаптивность	Adaptabilidad
+fitness	体能	體能	Fitness	体力	체력	Физическая форма	Forma física
+tires,tire,tyre	轮胎	輪胎	Tire	タイヤ	타이어	Шина	Neumático
+transmission	变速箱	變速箱	Transmission	変速機	변속기	Коробка передач	Transmisión
+powertrain	动力系统	動力系統	Powertrain	駆動系	동력 장치	Силовая установка	Tren motriz
+cargo	货物	貨物	Cargo	貨物	화물	Груз	Carga
+treasury	国库	國庫	Treasury	国庫	국고	Казна	Tesorería
+loan	贷款	貸款	Loan	ローン	대출	Заём	Préstamo
+wealth	财富	財富	Wealth	富	재산	Богатство	Riqueza
+timber	木材	木材	Timber	木材	목재	Древесина	Madera
+storage	储存	儲存	Storage	保管	보관	Хранилище	Almacenamiento
+livestock	牲畜	牲畜	Livestock	家畜	가축	Скот	Ganado
+ingredients	原料	原料	Ingredients	材料	재료	Ингредиенты	Ingredientes
+electricity	电力	電力	Electricity	電力	전력	Электричество	Electricidad
+bombs,bomb	炸弹	炸彈	Bomb	爆弾	폭탄	Бомба	Bomba
+throwables	投掷物	投擲物	Throwables	投てき物	투척물	Метательные предметы	Objetos arrojadizos
+interval	间隔	間隔	Interval	間隔	간격	Интервал	Intervalo
+trust	信任	信任	Trust	信頼	신뢰	Доверие	Confianza
+fear	恐惧	恐懼	Fear	恐怖	공포	Страх	Miedo
+drowning	溺水	溺水	Drowning	溺水	익사	Утопление	Ahogamiento
+bolts	弩箭	弩箭	Crossbow bolts	クロスボウの矢	석궁 화살	Арбалетные болты	Virotes
+flasks	药瓶	藥瓶	Flasks	フラスコ	약병	Фляги	Frascos
+gender	性别	性別	Gender	性別	성별	Пол	Género
+requests	委托	委託	Requests	依頼	의뢰	Поручения	Encargos
+movePoints,movementPoints	移动点	移動點	Movement points	移動ポイント	이동 포인트	Очки движения	Puntos de movimiento
+maxUnitsMovePoints	单位移动点上限	單位移動點上限	Maximum unit movement points	ユニットの最大移動ポイント	유닛 최대 이동 포인트	Предел очков движения отряда	Puntos de movimiento máximos por unidad
+weaponCooldown	武器冷却时间	武器冷卻時間	Weapon cooldown	武器のクールタイム	무기 재사용 대기시간	Перезарядка оружия	Tiempo de reutilización del arma
+noDrowning	不会溺水	不會溺水	Prevent drowning	溺れない	익사 방지	Без утопления	Evitar ahogamiento
+noRandomEncounter	关闭随机遇敌	關閉隨機遇敵	Disable random encounters	ランダム遭遇なし	무작위 조우 끄기	Без случайных встреч	Desactivar encuentros aleatorios
+foodIngredients	食材	食材	Food ingredients	食材	식재료	Ингредиенты блюд	Ingredientes de cocina
+criticalHitChance	暴击率	暴擊率	Critical hit chance	会心率	치명타 확률	Шанс критического удара	Probabilidad de crítico
+storageSpace	储存空间	儲存空間	Storage space	保管容量	저장 공간	Место на складе	Espacio de almacenamiento
+productionEfficiency	生产效率	生產效率	Production efficiency	生産効率	생산 효율	Эффективность производства	Eficiencia de producción
+craftingQueue	制作队列	製作佇列	Crafting queue	製作キュー	제작 대기열	Очередь изготовления	Cola de fabricación
+workerEfficiency	工人效率	工人效率	Worker efficiency	作業員の効率	노동자 효율	Эффективность рабочих	Eficiencia de los trabajadores
+equipmentDurability	装备耐久度	裝備耐久度	Equipment durability	装備の耐久度	장비 내구도	Прочность снаряжения	Durabilidad del equipo
+foodStock	食物库存	食物庫存	Food stock	食料備蓄	식량 비축량	Запас еды	Reserva de alimentos
+researchSpeed	研究速度	研究速度	Research speed	研究速度	연구 속도	Скорость исследований	Velocidad de investigación
+attribute,attributes	属性	屬性	Attribute	属性	속성	Атрибут	Atributo
+pts,point	点数	點數	Points	ポイント	포인트	Очки	Puntos
+raid	突袭	突襲	Raid	襲撃	습격	Рейд	Incursión
+legacy	传承	傳承	Legacy	継承	유산	Наследие	Legado
+conservation	保护	保護	Conservation	保護	보전	Охрана	Conservación
+oneTurn	一回合	一回合	One turn	1ターン	한 턴	Один ход	Un turno
+reform	改革	改革	Reform	改革	개혁	Реформа	Reforma
+administration	行政	行政	Administration	行政	행정	Администрация	Administración
+consciousness	意识	意識	Consciousness	意識	의식	Сознание	Conciencia
+container	容器	容器	Container	容器	용기	Контейнер	Contenedor
+duration	持续时间	持續時間	Duration	持続時間	지속 시간	Длительность	Duración
+brave	勇敢	勇敢	Brave	勇気	용기	Отвага	Valentía
+trainer	修改器	修改器	Trainer	トレーナー	트레이너	Трейнер	Entrenador
+tactical	战术	戰術	Tactical	戦術	전술	Тактический	Táctico
+timeDilation	时间膨胀	時間膨脹	Time dilation	時間の遅れ	시간 지연	Замедление времени	Dilatación temporal
+size	规模	規模	Size	規模	규모	Размер	Tamaño
+general	将军	將軍	General	将軍	장군	Генерал	General
+loadout	配装	配裝	Loadout	装備構成	장비 구성	Снаряжение	Equipamiento
+ichor	灵液	靈液	Ichor	霊液	영액	Ихор	Icor
+mercenary,mercenaries	雇佣兵	傭兵	Mercenary	傭兵	용병	Наёмник	Mercenario
+recruitments	招募	招募	Recruitment	招募	모집	Набор	Reclutamiento
+extend	延长	延長	Extend	延長	연장	Продлить	Ampliar
+swissBank	瑞士银行	瑞士銀行	Swiss bank	スイス銀行	스위스 은행	Швейцарский банк	Banco suizo
+richest	最富有	最富有	Richest	最富裕	최고 부유	Самый богатый	Más rico
+highest	最高	最高	Highest	最高	최고	Наивысший	Máximo
+threshold	阈值	閾值	Threshold	しきい値	임계값	Порог	Umbral
+enabled	已启用	已啟用	Enabled	有効	활성화됨	Включено	Activado
+refill	补充	補充	Refill	補充	보충	Пополнение	Recarga
+asteroid	小行星	小行星	Asteroid	小惑星	소행성	Астероид	Asteroide
+free	免费	免費	Free	無料	무료	Бесплатно	Gratis
+bld	建筑	建築	Building	建物	건물	Здание	Edificio
+rsrch	研究	研究	Research	研究	연구	Исследование	Investigación
+tower	塔	塔	Tower	タワー	탑	Башня	Torre
+buy	购买	購買	Buy	購入	구매	Купить	Comprar
+honor	荣誉	榮譽	Honor	名誉	명예	Честь	Honor
+boss	首领	首領	Boss	ボス	우두머리	Босс	Jefe
+death,deaths	死亡	死亡	Death	死亡	사망	Смерть	Muerte
+trial	试炼	試煉	Trial	試練	시련	Испытание	Prueba
+life	生命	生命	Life	生命	생명	Жизнь	Vida
+cells,cell	单元	單元	Cells	セル	셀	Ячейки	Celdas
+reveal	显示	顯示	Reveal	表示	공개	Показать	Revelar
+spirit	精神	精神	Spirit	精神	정신	Дух	Espíritu
+light	光	光	Light	光	빛	Свет	Luz
+campus	校园	校園	Campus	キャンパス	캠퍼스	Кампус	Campus
+enhancement	强化	強化	Enhancement	強化	강화	Усиление	Mejora
+cookings	料理	料理	Cooking	料理	요리	Кулинария	Cocina
+preferences	偏好	偏好	Preferences	好み	선호	Предпочтения	Preferencias
+psychokinesis	念动力	念動力	Psychokinesis	念動力	염동력	Телекинез	Telequinesis
+devotion	虔诚	虔誠	Devotion	信仰	헌신	Преданность	Devoción
+splendor	辉煌	輝煌	Splendor	栄華	영광	Великолепие	Esplendor
+musou	无双	無雙	Musou	無双	무쌍	Мусо	Musou
+gameVer	游戏版本	遊戲版本	Game version	ゲーム版	게임 버전	Версия игры	Versión del juego
+karma	业力	業力	Karma	カルマ	업보	Карма	Karma
+medicine	药品	藥品	Medicine	薬品	의약품	Лекарства	Medicina
+semi	半	半	Semi	半	반	Полу	Semi
+advance	推进	推進	Advance	進める	진행	Продвинуть	Avanzar
+rewind	回退	回退	Rewind	巻き戻し	되감기	Отмотать	Retroceder
+timeOfDay	时刻	時刻	Time of day	時刻	시각	Время суток	Hora del día
+living	活体	活體	Living	生体	생체	Живой	Viviente
+echoes	回响	迴響	Echoes	残響	메아리	Эхо	Ecos
+resonant	共鸣	共鳴	Resonant	共鳴	공명	Резонанс	Resonante
+tokens	代币	代幣	Tokens	トークン	토큰	Жетоны	Fichas
+aberrant	异变	異變	Aberrant	変異	변이	Аномальный	Aberrante
+dino,dinosaur	恐龙	恐龍	Dinosaur	恐竜	공룡	Динозавр	Dinosaurio
+team	队伍	隊伍	Team	チーム	팀	Команда	Equipo
+blindBoxes	盲盒	盲盒	Blind boxes	ブラインドボックス	랜덤 상자	Случайные коробки	Cajas sorpresa
+pickUp	拾取	拾取	Pick up	拾得	줍기	Подбор	Recoger
+requirement	条件	條件	Requirement	条件	조건	Требование	Requisito
+shoulder	肩部	肩部	Shoulder	肩	어깨	Плечо	Hombro
+return	返回	返回	Return	帰還	귀환	Возврат	Regreso
+theurgy	神术	神術	Theurgy	神術	신술	Теургия	Teurgia
+structure	建筑物	建築物	Structure	建造物	구조물	Сооружение	Estructura
+uncap	突破上限	突破上限	Uncap	上限解放	한도 해제	Снять лимит	Quitar límite
+job	职业	職業	Job	ジョブ	직업	Профессия	Profesión
+applicants	应聘者	應徵者	Applicants	応募者	지원자	Кандидаты	Solicitantes
+students	学生	學生	Students	学生	학생	Студенты	Estudiantes
+course	课程	課程	Course	コース	강좌	Курс	Curso
+madness	疯狂	瘋狂	Madness	狂気	광기	Безумие	Locura
+doppelgangers	分身	分身	Doppelgangers	分身	분신	Двойники	Dobles
+battery	电量	電量	Battery	電池残量	배터리	Заряд батареи	Batería
+dread	畏惧	畏懼	Dread	恐怖	공포	Страх	Temor
+assemble	组装	組裝	Assemble	組立	조립	Сборка	Ensamblar
+summon	召唤	召喚	Summon	召喚	소환	Призыв	Invocación
+overload	过载	過載	Overload	過負荷	과부하	Перегрузка	Sobrecarga
+element	元素	元素	Element	元素	원소	Элемент	Elemento
+release	释放	釋放	Release	解放	해방	Высвобождение	Liberación
+crystal	水晶	水晶	Crystal	水晶	수정	Кристалл	Cristal
+catchFish	钓鱼	釣魚	Catch fish	釣り	낚시	Рыбалка	Pescar
+drop	掉落	掉落	Drop	ドロップ	드롭	Выпадение	Botín
+parameter	参数	參數	Parameter	パラメータ	매개변수	Параметр	Parámetro
+common	通用	通用	Common	共通	공통	Общий	Común
+racer	车手	車手	Racer	レーサー	레이서	Гонщик	Piloto
+spikes	钉刺	釘刺	Spikes	スパイク	가시	Шипы	Pinchos
+roadblock	路障	路障	Roadblock	バリケード	바리케이드	Блокпост	Barricada
+helicopter	直升机	直升機	Helicopter	ヘリ	헬기	Вертолёт	Helicóptero
+jammer	干扰器	干擾器	Jammer	妨害装置	교란기	Глушитель	Inhibidor
+turbo	涡轮增压	渦輪增壓	Turbo	ターボ	터보	Турбо	Turbo
+fill	充满	充滿	Fill	充填	채우기	Заполнение	Llenar
+available	可用	可用	Available	利用可能	사용 가능	Доступно	Disponible
+stacking	叠加	疊加	Stacking	重複	중첩	Наложение	Acumulación
+session	会话	工作階段	Session	セッション	세션	Сеанс	Sesión
+pointerScan	指针扫描	指標掃描	Pointer scan	ポインタースキャン	포인터 검색	Сканирование указателей	Búsqueda de punteros
+honest	诚实	誠實	Honest	正直	정직	Честность	Honestidad
+socialite	社交名流	社交名流	Socialite	社交家	사교계 인사	Светская персона	Celebridad
+world	世界	世界	World	世界	세계	Мир	Mundo
+unbreakable	不损坏	不損壞	Unbreakable	破損しない	파괴 불가	Неразрушимый	Irrompible
+initial	初始	初始	Initial	初期	초기	Начальный	Inicial
+activities	活动	活動	Activities	活動	활동	Активности	Actividades
+axis	轴	軸	Axis	軸	축	Ось	Eje
+chamber	腔室	腔室	Chamber	チャンバー	챔버	Камера	Cámara
+cost	消耗	消耗	Cost	コスト	비용	Расход	Coste
+drainRate	消耗速率	消耗速率	Drain rate	消耗率	소모율	Скорость расхода	Ritmo de consumo
+sensor	传感器	感測器	Sensor	センサー	센서	Датчик	Sensor
+charge	充能	充能	Charge	チャージ	충전	Заряд	Carga
+pack	包	包	Pack	パック	팩	Набор	Paquete
+blastingCap	雷管	雷管	Blasting cap	雷管	뇌관	Детонатор	Detonador
+bondingAgent	黏合剂	黏合劑	Bonding agent	接着剤	접착제	Клей	Adhesivo
+capture	捕获	捕獲	Capture	捕獲	포획	Захват	Captura
+comfort	舒适度	舒適度	Comfort	快適度	쾌적도	Комфорт	Comodidad
+best	最佳	最佳	Best	最高	최고	Лучший	Mejor
+finisher	终结技	終結技	Finisher	フィニッシュ技	마무리 기술	Добивание	Remate
+destroy	摧毁	摧毀	Destroy	破壊	파괴	Уничтожение	Destruir
+flowRate,resourceFlow	流量	流量	Flow	流量	유량	Поток	Flujo
+flow	流	流	Flow	フロー	흐름	Поток	Flujo
+pendants	吊坠	吊墜	Pendants	ペンダント	펜던트	Подвески	Colgantes
+coal	煤	煤	Coal	炭	석탄	Уголь	Carbón
+wood	木材	木材	Wood	木材	목재	Древесина	Madera
+steel	钢材	鋼材	Steel	鋼鉄	강철	Сталь	Acero
+steamCores	蒸汽核心	蒸汽核心	Steam cores	蒸気コア	증기 코어	Паровые ядра	Núcleos de vapor
+rawFood	生食	生食	Raw food	生食材	날음식	Сырая пища	Comida cruda
+prosthesis	义肢	義肢	Prosthesis	義肢	의지	Протез	Prótesis
+gasMask	防毒面具	防毒面具	Gas mask	ガスマスク	방독면	Противогаз	Máscara de gas
+filter	过滤器	過濾器	Filter	フィルター	필터	Фильтр	Filtro
+policy	政策	政策	Policy	政策	정책	Политика	Política
+setup	设置	設定	Setup	設定	설정	Настройка	Configuración
+films	影片	影片	Films	映画	영화	Фильмы	Películas
+rerolls	重掷	重擲	Rerolls	振り直し	다시 굴리기	Перебросы	Relanzamientos
+redraws	重抽	重抽	Redraws	引き直し	다시 뽑기	Перетягивания	Robos nuevos
+falter	失衡	失衡	Falter	怯み	경직	Пошатывание	Tambaleo
+torch	火把	火把	Torch	松明	횃불	Факел	Antorcha
+skull,skulls	骷髅	骷髏	Skull	頭蓋骨	해골	Череп	Calavera
+killStreak	连杀	連殺	Kill streak	連続キル	연속 처치	Серия убийств	Racha de bajas
+parts	零件	零件	Parts	パーツ	부품	Детали	Piezas
+facility	设施	設施	Facility	施設	시설	Объект	Instalación
+complete	完成	完成	Complete	完了	완료	Завершить	Completar
+tasks	任务	任務	Tasks	タスク	과제	Задания	Tareas
+park	公园	公園	Park	公園	공원	Парк	Parque
+memory	记忆	記憶	Memory	記憶	기억	Память	Memoria
+magicFind	寻宝率	尋寶率	Magic find	アイテム発見率	아이템 발견율	Шанс находки	Hallazgo mágico
+database	数据库	資料庫	Database	データベース	데이터베이스	База данных	Base de datos
+instance	实例	實例	Instance	インスタンス	인스턴스	Экземпляр	Instancia
+freeArmoryRestock	免费补充军械	免費補充軍械	Free armory restock	武器庫の無料補充	무기고 무료 보급	Бесплатное снабжение арсенала	Reposición gratis del arsenal
+reserve	备用	備用	Reserve	予備	예비	Резерв	Reserva
+stagger	硬直	硬直	Stagger	硬直	경직	Ошеломление	Tambaleo
+god	神	神	God	神	신	Бог	Dios
+skips	跳过次数	跳過次數	Skips	スキップ回数	건너뛰기 횟수	Пропуски	Saltos
+fatalities	终结技	終結技	Fatalities	とどめの一撃	필살기	Добивания	Remates
+figure	角色	角色	Figure	キャラクター	캐릭터	Персонаж	Personaje
+base	基础	基礎	Base	基礎	기본	База	Base
+car,cars	汽车	汽車	Car	車	자동차	Машина	Coche
+all	全部	全部	All	すべて	전체	Все	Todo
+runningTime	运行时间	執行時間	Running time	稼働時間	실행 시간	Время работы	Tiempo de ejecución
+bounty	赏金	賞金	Bounty	賞金	현상금	Награда	Recompensa
+medal	勋章	勳章	Medal	メダル	메달	Медаль	Medalla
+driving	驾驶	駕駛	Driving	運転	운전	Вождение	Conducción
+ammoInClip	弹匣内弹药	彈匣內彈藥	Ammo in clip	弾倉内の弾薬	탄창 내 탄약	Патроны в магазине	Munición del cargador
+punch	拳击	拳擊	Punch	パンチ	펀치	Удар кулаком	Puñetazo
+skill	技能	技能	Skill	スキル	기술	Навык	Habilidad
+teens	青少年	青少年	Teens	青少年	청소년	Подростки	Adolescentes
+find	查找	查找	Find	尋ねる	찾기	Найти	Buscar
+read	读取	讀取	Read	読込	읽기	Чтение	Lectura
+compare	比较	比較	Compare	比較	비교	Сравнение	Comparación
+variables	变量	變數	Variables	変数	변수	Переменные	Variables
+subtraction	扣减	扣減	Subtraction	減算	차감	Вычитание	Resta
+boron	硼	硼	Boron	ホウ素	붕소	Бор	Boro
+argon	氩	氬	Argon	アルゴン	아르곤	Аргон	Argón
+split	分割	分割	Split	分割	분할	Разделение	División
+pirates	海盗	海盜	Pirates	海賊	해적	Пираты	Piratas
+attachment	附件	附件	Attachment	アタッチメント	부착물	Крепление	Accesorio
+flaps	襟翼	襟翼	Flaps	フラップ	플랩	Закрылки	Flaps
+inf,unl	无限	無限	Infinite	無限	무제한	Бесконечно	Infinito
+darkBlast	暗黑冲击	暗黑衝擊	Dark blast	暗黒の衝撃	암흑 충격	Тёмный взрыв	Explosión oscura
+extra	额外	額外	Extra	追加	추가	Дополнительный	Extra
+clusters	集群	集群	Clusters	クラスター	군집	Кластеры	Grupos
+skip	跳过	跳過	Skip	スキップ	건너뛰기	Пропустить	Omitir
+animations	动画	動畫	Animations	アニメーション	애니메이션	Анимации	Animaciones
+goToSaved	前往保存位置	前往儲存位置	Go to saved	保存位置へ	저장 위치로	К сохранённой позиции	Ir a la posición guardada
+count	数量	數量	Count	数	수	Количество	Cantidad
+system	系统	系統	System	システム	시스템	Система	Sistema
+faster	加快	加快	Faster	加速	가속	Быстрее	Más rápido
+tile	地块	地塊	Tile	タイル	타일	Клетка	Casilla
+progress	进度	進度	Progress	進捗	진행도	Прогресс	Progreso
+contact	联系人	聯絡人	Contact	連絡先	연락처	Контакт	Contacto
+miningRigs	矿机	礦機	Mining rigs	採掘機	채굴기	Добывающие установки	Equipos de minería
+graphicCards	显卡	顯示卡	Graphic cards	グラフィックカード	그래픽 카드	Видеокарты	Tarjetas gráficas
+gullible	轻信	輕信	Gullible	信じやすい	잘 속음	Доверчивость	Ingenuidad
+deceitful	狡诈	狡詐	Deceitful	狡猾	기만적	Коварство	Engañoso
+elitist	精英主义	菁英主義	Elitist	エリート主義	엘리트주의	Элитарность	Elitista
+walking	步行	步行	Walking	歩行	걷기	Ходьба	Marcha
+list	列表	清單	List	一覧	목록	Список	Lista
+swap	切换	切換	Swap	切替	교체	Смена	Cambio
+forSwap	用于交换	用於交換	For swap	交換用	교환용	Для обмена	Para intercambio
+fat	脂肪	脂肪	Fat	脂肪	지방	Жир	Grasa
+carbs	碳水化合物	碳水化合物	Carbs	炭水化物	탄수화물	Углеводы	Carbohidratos
+protein	蛋白质	蛋白質	Protein	タンパク質	단백질	Белок	Proteína
+beforePause	暂停前	暫停前	Before pause	一時停止前	일시정지 전	До паузы	Antes de pausar
+beforeEvent	事件前	事件前	Before event	イベント前	이벤트 전	До события	Antes del evento
+tax	税收	稅收	Tax	税金	세금	Налог	Impuesto
+delta	变化量	變化量	Delta	変化量	변화량	Изменение	Variación
+bailout	救助金	救助金	Bailout	救済金	구제금	Финансовая помощь	Rescate financiero
+accepted	已接受	已接受	Accepted	承認済み	수락됨	Принято	Aceptado
+showing	显示中	顯示中	Showing	表示中	표시 중	Показывается	Visible
+blaster	爆能枪	爆能槍	Blaster	ブラスター	블래스터	Бластер	Bláster
+ether	以太	以太	Ether	エーテル	에테르	Эфир	Éter
+trait	特质	特質	Trait	特性	특성	Черта	Rasgo
+counter	计数器	計數器	Counter	カウンター	카운터	Счётчик	Contador
+crew	团队	團隊	Crew	クルー	조직	Команда	Equipo
+mafia	黑手党	黑手黨	Mafia	マフィア	마피아	Мафия	Mafia
+people	民众	民眾	People	民衆	민중	Народ	Pueblo
+tow	拖车	拖車	Tow	牽引	견인	Буксировка	Remolque
+forQuota	计入配额	計入配額	For quota	割当用	할당량용	В счёт квоты	Para cuota
+ticket,tickets	票券	票券	Ticket	チケット	티켓	Билет	Billete
+parking	停车	停車	Parking	駐車	주차	Парковка	Aparcamiento
+deploy	部署	部署	Deploy	配備	배치	Развёртывание	Despliegue
+redeploy	重新部署	重新部署	Redeploy	再配備	재배치	Передислокация	Redesplegar
+suppression	压制	壓制	Suppression	制圧	제압	Подавление	Supresión
+supply,supplies	补给	補給	Supply	補給	보급	Снабжение	Suministros
+military	军事	軍事	Military	軍事	군사	Военный	Militar
+salaries	薪资	薪資	Salaries	給与	급여	Зарплаты	Salarios
+saves	存档	存檔	Saves	セーブ	저장	Сохранения	Partidas guardadas
+pesetas	比塞塔	比塞塔	Pesetas	ペセタ	페세타	Песеты	Pesetas
+loss	损失	損失	Loss	損失	손실	Потеря	Pérdida
+bosonic	玻色子	玻色子	Bosonic	ボース粒子	보손	Бозонный	Bosónico
+sellPrice	售价	售價	Sell price	売却価格	판매가	Цена продажи	Precio de venta
+crouched	蹲姿	蹲姿	Crouched	しゃがみ	웅크림	Приседание	Agachado
+xpos	横坐标	橫座標	X position	X座標	X좌표	Координата X	Coordenada X
+ypos	纵坐标	縱座標	Y position	Y座標	Y좌표	Координата Y	Coordenada Y
+noOneTakesDamage	全员免伤	全員免傷	No one takes damage	全員ダメージ無効	모두 피해 면역	Никто не получает урон	Nadie recibe daño
+hoverAgain	再次悬浮	再次懸浮	Hover again	再ホバー	다시 부유	Повторное зависание	Volver a flotar
+controller	控制器	控制器	Controller	コントローラー	컨트롤러	Контроллер	Controlador
+service	服务	服務	Service	サービス	서비스	Служба	Servicio
+real	实际	實際	Real	実際の	실제	Фактический	Real
+total	总计	總計	Total	合計	합계	Всего	Total
+perSecond	每秒	每秒	Per second	毎秒	초당	В секунду	Por segundo
+pets	宠物	寵物	Pets	ペット	반려동물	Питомцы	Mascotas
+limit	上限	上限	Limit	上限	한도	Лимит	Límite
+purchases	购买	購買	Purchases	購入	구매	Покупки	Compras
+room	房间	房間	Room	部屋	방	Комната	Sala
+adjusted	已调整	已調整	Adjusted	調整後	조정됨	Скорректированный	Ajustado
+default	默认	預設	Default	デフォルト	기본값	По умолчанию	Predeterminado
+access	访问	存取	Access	アクセス	접근	Доступ	Acceso
+alien	外星生物	外星生物	Alien	エイリアン	외계 생명체	Пришелец	Alienígena
+attack	攻击	攻擊	Attack	攻撃	공격	Атака	Ataque
+invisibility	隐身	隱身	Invisibility	透明化	투명화	Невидимость	Invisibilidad
+lockOn	锁定	鎖定	Lock on	ロックオン	조준 고정	Захват цели	Fijación
+range	范围	範圍	Range	範囲	범위	Дальность	Alcance
+homing	追踪	追蹤	Homing	追尾	유도	Самонаведение	Guiado
+delay	延迟	延遲	Delay	遅延	지연	Задержка	Retraso
+distance	距离	距離	Distance	距離	거리	Расстояние	Distancia
+capability	能力	能力	Capability	能力	능력	Способность	Capacidad
+sneak	潜行	潛行	Sneak	隠密	은신	Скрытность	Sigilo
+splatter	飞溅	飛濺	Splatter	飛散	튀김	Брызги	Salpicadura
+opacity	不透明度	不透明度	Opacity	不透明度	불투명도	Непрозрачность	Opacidad
+chance	概率	機率	Chance	確率	확률	Шанс	Probabilidad
+neverDie	不死	不死	Never die	不死	불사	Бессмертие	Inmortalidad
+pratfalls	摔倒	摔倒	Pratfalls	転倒	넘어짐	Падения	Caídas
+smash	撞毁	撞毀	Smash	破壊	박살	Разбить	Destrozar
+other	其他	其他	Other	その他	기타	Прочее	Otros
+ammoThatRemains	剩余弹药	剩餘彈藥	Ammo that remains	残弾	남은 탄약	Остаток патронов	Munición restante
+normal	普通	普通	Normal	通常	일반	Обычный	Normal
+radius	半径	半徑	Radius	半径	반경	Радиус	Radio
+incendiary	燃烧	燃燒	Incendiary	焼夷	소이	Зажигательный	Incendiario
+tome	典籍	典籍	Tome	典籍	서적	Фолиант	Tomo
+mutation	变异	變異	Mutation	変異	변이	Мутация	Mutación
+heartbeat	心跳	心跳	Heartbeat	心拍	심박	Сердцебиение	Latido
+onHand	持有	持有	On hand	持ち分	보유	На руках	Disponible
+fertilize	施肥	施肥	Fertilize	施肥	비료 주기	Удобрять	Fertilizar
+modding	改装	改裝	Modding	改造	개조	Модификация	Modificación
+leadership	领导力	領導力	Leadership	統率力	지도력	Лидерство	Liderazgo
+talent	天赋	天賦	Talent	才能	재능	Талант	Talento
+arcane	奥术	奧術	Arcane	秘術	비전	Тайный	Arcano
+warfare	战争	戰爭	Warfare	戦争	전쟁	Война	Guerra
+animal	动物	動物	Animal	動物	동물	Животное	Animal
+disks	磁盘	磁碟	Disks	ディスク	디스크	Диски	Discos
+ability	能力	能力	Ability	能力	능력	Способность	Habilidad
+companions	同伴	同伴	Companions	仲間	동료	Спутники	Compañeros
+perfect	完美	完美	Perfect	完璧	완벽	Идеальный	Perfecto
+tech	科技	科技	Tech	技術	기술	Технология	Tecnología
+components	组件	元件	Components	部品	부품	Компоненты	Componentes
+hits	命中次数	命中次數	Hits	命中回数	명중 횟수	Попадания	Impactos
+pointers	指针	指標	Pointers	ポインター	포인터	Указатели	Punteros
+shortcut	快捷栏	快捷列	Shortcut	ショートカット	단축키	Быстрый доступ	Acceso directo
+misc	杂项	雜項	Miscellaneous	その他	기타	Разное	Varios
+hunt	狩猎	狩獵	Hunt	狩猟	사냥	Охота	Caza
+movingSpeed	移动速度	移動速度	Moving speed	移動速度	이동 속도	Скорость движения	Velocidad de movimiento
+increase	增加	增加	Increase	増加	증가	Увеличить	Aumentar
+social	社交	社交	Social	社交	사교	Социальный	Social
+persona	人格	人格	Persona	人格	인격	Личность	Personalidad
+basic	基础	基礎	Basic	基本	기본	Базовый	Básico
+link	连接	連結	Link	リンク	연결	Связь	Enlace
+gems	宝石	寶石	Gems	宝石	보석	Самоцветы	Gemas
+divine	神圣	神聖	Divine	神聖	신성	Божественный	Divino
+hero	英雄	英雄	Hero	英雄	영웅	Герой	Héroe
+climax	高潮	高潮	Climax	絶頂	절정	Кульминация	Clímax
+proficiency	熟练度	熟練度	Proficiency	熟練度	숙련도	Мастерство	Dominio
+ultimate	终极	終極	Ultimate	究極	궁극	Предельный	Definitivo
+burn	燃烧	燃燒	Burn	燃焼	연소	Горение	Quemadura
+win	获胜	獲勝	Win	勝利	승리	Победа	Victoria
+wound,wounds	伤口	傷口	Wound	傷	상처	Рана	Herida
+heal	治疗	治療	Heal	回復	회복	Исцеление	Curar
+poison	中毒	中毒	Poison	毒	중독	Отравление	Veneno
+fatigue	疲劳	疲勞	Fatigue	疲労	피로	Усталость	Fatiga
+vitality	活力	活力	Vitality	活力	활력	Жизненная сила	Vitalidad
+standby	待命	待命	Standby	待機	대기	Ожидание	Espera
+counts	次数	次數	Counts	回数	횟수	Число раз	Veces
+exchange	交换	交換	Exchange	交換	교환	Обмен	Intercambio
+tiredness	疲惫	疲憊	Tiredness	疲れ	피곤함	Утомление	Cansancio
+operation	操作	操作	Operation	操作	조작	Операция	Operación
+rehabilitation	康复	康復	Rehabilitation	リハビリ	재활	Реабилитация	Rehabilitación
+bury	埋葬	埋葬	Bury	埋葬	매장	Захоронение	Enterrar
+improvements	改进	改進	Improvements	改善	개선	Улучшения	Mejoras
+awaken,awakening	觉醒	覺醒	Awaken	覚醒	각성	Пробуждение	Despertar
+alchemy	炼金	鍊金	Alchemy	錬金術	연금술	Алхимия	Alquimia
+scientist	科学家	科學家	Scientist	科学者	과학자	Учёный	Científico
+reliability	可靠性	可靠性	Reliability	信頼性	신뢰성	Надёжность	Fiabilidad
+sharpness	锋利度	鋒利度	Sharpness	切れ味	예리도	Острота	Afilado
+fund	资金	資金	Fund	資金	자금	Фонд	Fondo
+singing	歌唱	歌唱	Singing	歌唱	노래	Пение	Canto
+cabaret	歌舞厅	歌舞廳	Cabaret	キャバレー	카바레	Кабаре	Cabaré
+explosions	爆炸	爆炸	Explosions	爆発	폭발	Взрывы	Explosiones
+metal	金属	金屬	Metal	金属	금속	Металл	Metal
+remnant	遗留	遺留	Remnant	残存	잔존	Остаток	Restante
+spark	火花	火花	Spark	火花	불꽃	Искра	Chispa
+ambers	琥珀	琥珀	Ambers	琥珀	호박	Янтарь	Ámbar
+unlock	解锁	解鎖	Unlock	解放	잠금 해제	Открыть	Desbloquear
+achievements	成就	成就	Achievements	実績	업적	Достижения	Logros
+party	队伍	隊伍	Party	パーティー	파티	Отряд	Grupo
+satisfaction	满意度	滿意度	Satisfaction	満足度	만족도	Удовлетворённость	Satisfacción
+kart	卡丁车	卡丁車	Kart	カート	카트	Карт	Kart
+restorative	恢复	恢復	Restorative	回復	회복	Восстановительный	Restaurador
+terrain	地形	地形	Terrain	地形	지형	Местность	Terreno
+adaptivities	适应性	適應性	Adaptivities	適応性	적응력	Адаптивность	Adaptabilidad
+police,cop	警察	警察	Police	警察	경찰	Полиция	Policía
+defense	防御	防禦	Defense	防御	방어	Защита	Defensa
+hexNuts	六角螺母	六角螺母	Hex nuts	六角ナット	육각 너트	Шестигранные гайки	Tuercas hexagonales
+weaponSwap	武器切换	武器切換	Weapon swap	武器切替	무기 교체	Смена оружия	Cambio de arma
+levelOfInfluence	影响力等级	影響力等級	Level of influence	影響力レベル	영향력 등급	Уровень влияния	Nivel de influencia
+levelOfDevotion	虔诚等级	虔誠等級	Level of devotion	信仰レベル	헌신 등급	Уровень преданности	Nivel de devoción
+levelOfFame	声望等级	聲望等級	Level of fame	名声レベル	명성 등급	Уровень славы	Nivel de fama
+levelOfSplendor	辉煌等级	輝煌等級	Level of splendor	栄華レベル	영광 등급	Уровень великолепия	Nivel de esplendor
+willpowerAndRage	意志与怒气	意志與怒氣	Willpower and rage	意志力と怒り	의지와 분노	Воля и ярость	Voluntad e ira
+symbolOfFriendship	友谊象征	友誼象徵	Symbol of friendship	友情の証	우정의 상징	Символ дружбы	Símbolo de amistad
+resID	资源编号	資源編號	Resource id	資源ID	자원 ID	Код ресурса	ID de recurso
+resMul	资源倍率	資源倍率	Resource multiplier	資源倍率	자원 배율	Множитель ресурсов	Multiplicador de recursos
+resDropRate	资源掉落率	資源掉落率	Resource drop rate	資源ドロップ率	자원 드롭률	Шанс выпадения ресурсов	Tasa de obtención de recursos
+popCap	人口上限	人口上限	Population cap	人口上限	인구 한도	Лимит населения	Límite de población
+autoAssemble	自动汇编	自動組譯	Auto assemble	自動アセンブル	자동 어셈블	Автосборка	Ensamblado automático
+buyTowerNoUseResources	购买塔不消耗资源	購買塔不消耗資源	Buy towers without spending resources	塔購入時の資源消費なし	탑 구매 시 자원 소모 없음	Покупка башни без затрат	Comprar torre sin gastar recursos
+supplyPoints	补给点数	補給點數	Supply points	補給ポイント	보급 점수	Очки снабжения	Puntos de suministro
+resourceCount	资源数量	資源數量	Resource count	資源数	자원 수량	Количество ресурсов	Cantidad de recursos
+equipmentSlotsCount	装备栏位数量	裝備欄位數量	Equipment slots count	装備枠数	장비 슬롯 수	Число ячеек снаряжения	Número de ranuras de equipo
+fishingSkill	钓鱼技能	釣魚技能	Fishing skill	釣りスキル	낚시 기술	Навык рыбалки	Habilidad de pesca
+talentPoints	天赋点数	天賦點數	Talent points	才能ポイント	특성 포인트	Очки таланта	Puntos de talento
+defenseRating	防御评级	防禦評級	Defense rating	防御評価	방어 등급	Рейтинг защиты	Valor de defensa
+craftingTime	制作时间	製作時間	Crafting time	製作時間	제작 시간	Время изготовления	Tiempo de fabricación
+upgradeCost	升级费用	升級費用	Upgrade cost	強化費用	강화 비용	Стоимость улучшения	Coste de mejora
+armorDurability	护甲耐久度	護甲耐久度	Armor durability	防具耐久度	방어구 내구도	Прочность брони	Durabilidad de armadura
+hungerDrainRate	饥饿消耗速率	飢餓消耗速率	Hunger drain rate	空腹度の減少率	허기 감소율	Скорость роста голода	Ritmo de aumento del hambre
+toolDurability	工具耐久度	工具耐久度	Tool durability	工具耐久度	도구 내구도	Прочность инструмента	Durabilidad de herramientas
+lootDropChance	战利品掉落率	戰利品掉落率	Loot drop chance	戦利品ドロップ率	전리품 드롭률	Шанс выпадения добычи	Probabilidad de botín
+foodConsumption	食物消耗	食物消耗	Food consumption	食料消費	식량 소모	Расход пищи	Consumo de comida
+staminaRegen	体力恢复	體力恢復	Stamina regen	スタミナ回復	스태미나 회복	Восстановление выносливости	Recuperación de aguante
+growUp	长大	長大	Grow up	成長	성장	Взросление	Crecer
+elders	老年人	老年人	Elders	高齢者	노인	Пожилые	Mayores
+resetTo	恢复为	恢復為	Reset to	に戻す	상태로 복귀	Вернуть в	Restablecer a
+youngAdults	青年	青年	Young adults	若者	청년	Молодёжь	Jóvenes
+freeBldAndRsrch	免费建造和研究	免費建造與研究	Free building and research	建設と研究の無料化	무료 건설과 연구	Бесплатные строительство и исследования	Construcción e investigación gratis
+godModeAndInstantBuild	无敌与即时建造	無敵與即時建造	God mode and instant build	無敵と即時建設	무적과 즉시 건설	Бессмертие и мгновенное строительство	Invencibilidad y construcción instantánea
+immuneToAllNegativeStatus	免疫所有负面状态	免疫所有負面狀態	Immune to all negative status	全状態異常無効	모든 해로운 상태 면역	Иммунитет ко всем отрицательным эффектам	Inmunidad a estados negativos
+mortalWounds	致命伤	致命傷	Mortal wounds	致命傷	치명상	Смертельные раны	Heridas mortales
+generateDemandProcess	需求生成流程	需求生成流程	Generate demand process	需要生成処理	수요 생성 과정	Создание спроса	Generación de demanda
+numChoicesMade	已做选择次数	已做選擇次數	Decisions made	選択回数	선택 횟수	Число сделанных выборов	Decisiones tomadas
+upgradeSchedulePaused	升级计划已暂停	升級計畫已暫停	Upgrade schedule paused	強化計画を一時停止	업그레이드 일정 중지	График улучшений приостановлен	Plan de mejora en pausa
+keyPressed	按键已按下	按鍵已按下	Key pressed	キー押下	키 눌림	Клавиша нажата	Tecla pulsada
+resourcesAndResearch	资源与研究	資源與研究	Resources and research	資源と研究	자원과 연구	Ресурсы и исследования	Recursos e investigación
+forHumanPlayer	供人类玩家使用	供人類玩家使用	For human player	人間プレイヤー用	인간 플레이어용	Для человека	Para jugador humano
+canThrow	可投掷	可投擲	Can throw	投擲可能	투척 가능	Можно бросить	Se puede lanzar
+desiredLookAtFocusDistance	目标对焦距离	目標對焦距離	Desired look at focus distance	目標焦点距離	목표 초점 거리	Целевая дистанция фокуса	Distancia de enfoque deseada
+mult	倍率	倍率	Multiplier	倍率	배율	Множитель	Multiplicador
+honorAddedOnEliteDeath	击败精英获得荣誉	擊敗菁英獲得榮譽	Honor added on elite death	エリート撃破時の名誉	정예 처치 시 명예	Честь за победу над элитой	Honor por derrotar élites
+honorAddedOnBossDeath	击败首领获得荣誉	擊敗首領獲得榮譽	Honor added on boss death	ボス撃破時の名誉	우두머리 처치 시 명예	Честь за победу над боссом	Honor por derrotar al jefe
+onDrop	掉落时	掉落時	On drop	ドロップ時	드롭 시	При выпадении	Al caer
+amount	数量	數量	Amount	数量	수량	Количество	Cantidad
+reinforcements	援军	援軍	Reinforcements	援軍	지원군	Подкрепления	Refuerzos
+fortification	防御工事	防禦工事	Fortification	防御施設	방어 시설	Укрепление	Fortificación
+buildTime	建造时间	建造時間	Build time	建設時間	건설 시간	Время строительства	Tiempo de construcción
+ration,rations	口粮	口糧	Ration	食糧	배급량	Паёк	Ración
+irrigation	灌溉	灌溉	Irrigation	灌漑	관개	Орошение	Riego
+table	表	表	Table	テーブル	표	Таблица	Tabla
+luaScript	Lua脚本	Lua指令碼	Lua script	Luaスクリプト	Lua 스크립트	Скрипт Lua	Script Lua
+primordial	原初	原初	Primordial	原初	태초	Первозданный	Primordial
+antiCheat	反作弊	反作弊	Anti cheat	アンチチート	안티치트	Античит	Antitrampas
+jamEnemyWeapons	干扰敌方武器	干擾敵方武器	Jam enemy weapons	敵の武器を妨害	적 무기 교란	Помехи оружию врага	Inhibir armas enemigas
+restoreArmySizeToMax	恢复满编	恢復滿編	Restore army size to max	兵力を最大まで回復	병력 최대치로 회복	Восстановить численность армии	Completar el ejército
+ki,気力	气力	氣力	Ki	気力	기력	Ки	Ki
+builtInCheats	内置秘籍	內建祕技	Built in cheats	内蔵チート	내장 치트	Встроенные читы	Trucos integrados
+hotkeysActive	快捷键已启用	快速鍵已啟用	Hotkeys active	ホットキー有効	단축키 활성화	Горячие клавиши активны	Atajos activos
+resourceHackEnabled	资源修改已启用	資源修改已啟用	Resource hack enabled	資源変更が有効	자원 변경 활성화	Изменение ресурсов включено	Modificación de recursos activa
+veterancyHackEnabled	老练度修改已启用	資歷修改已啟用	Veterancy hack enabled	熟練度変更が有効	숙련도 변경 활성화	Изменение опыта включено	Modificación de veteranía activa
+yokaiShift,妖怪化	妖怪化	妖怪化	Yokai shift	妖怪化	요괴화	Превращение в ёкая	Transformación en yōkai
+strength,筋力	力量	力量	Strength	筋力	힘	Сила	Fuerza
+gemsOfDeparted	逝者宝石	逝者寶石	Gems of departed	亡者の宝石	망자의 보석	Самоцветы усопших	Gemas de los difuntos
+gameData	游戏数据	遊戲資料	Game data	ゲームデータ	게임 데이터	Данные игры	Datos del juego
+activateMeToEnableGameDataPointers	启用游戏数据指针	啟用遊戲資料指標	Enable game data pointers	ゲームデータポインターを有効化	게임 데이터 포인터 활성화	Включить указатели игровых данных	Activar punteros de datos del juego
+walkUpdate	行走更新	行走更新	Walk update	歩行更新	걷기 갱신	Обновление ходьбы	Actualización de marcha
+fieldMoveSpeed	场景移动速度	場景移動速度	Field move speed	フィールド移動速度	필드 이동 속도	Скорость на карте	Velocidad en el mapa
+lotDropItem	掉落物品	掉落物品	Lot drop item	ドロップアイテム	드롭 아이템	Выпадающий предмет	Objeto de botín
+setTo	设置为	設為	Set to	に設定	값 설정	Установить	Establecer en
+honorAddedPerNewWaveDefeated	每击退一波获得的荣誉	每擊退一波獲得的榮譽	Honor added per new wave defeated	波ごとの獲得名誉	웨이브별 획득 명예	Честь за каждую волну	Honor por oleada superada
+resouceCount	资源数量	資源數量	Resource count	資源数	자원 수	Количество ресурсов	Cantidad de recursos
+weaponConditioner	武器保养	武器保養	Weapon conditioner	武器整備	무기 정비	Обслуживание оружия	Mantenimiento de armas
+armourConditioner,armorConditioner	护甲保养	護甲保養	Armour conditioner	防具整備	방어구 정비	Обслуживание брони	Mantenimiento de armadura
+armourFixer,armorFixer	护甲修复	護甲修復	Armour fixer	防具修理	방어구 수리	Починка брони	Reparación de armadura
+devilTrigger	恶魔变身	惡魔變身	Devil trigger	魔人化	마인화	Демоническая форма	Forma demoníaca
+activateCost	启动消耗	啟動消耗	Activation cost	発動コスト	발동 비용	Стоимость активации	Coste de activación
+aoyi,奥義	奥义	奧義	Secret technique	奥義	오의	Секретная техника	Técnica secreta
+zhaoshi	招式	招式	Technique	技	기술	Приём	Técnica
+cd,再使用時間	冷却时间	冷卻時間	Cooldown	クールタイム	재사용 시간	Время перезарядки	Tiempo de recarga
+wuxun	武勋	武勳	Military merit	武勲	무공	Военные заслуги	Mérito militar
+sultan	苏丹	蘇丹	Sultan	スルタン	술탄	Султан	Sultán
+ko	击倒	擊倒	Knockout	ノックアウト	녹아웃	Нокаут	Nocaut
+teammates	队友	隊友	Teammates	チームメイト	팀원	Союзники	Compañeros
+diamons,diamonds	钻石	鑽石	Diamonds	ダイヤモンド	다이아몬드	Алмазы	Diamantes
+flyModeStauts,flyModeStatus	飞行模式状态	飛行模式狀態	Flight mode status	飛行モード状態	비행 모드 상태	Состояние полёта	Estado de vuelo
+flyModeIni	飞行模式配置	飛行模式設定	Flight mode configuration	飛行モード設定	비행 모드 설정	Настройки полёта	Ajustes de vuelo
+testThreadTemplate	测试线程模板	測試執行緒範本	Test thread template	テストスレッド雛形	테스트 스레드 템플릿	Шаблон тестового потока	Plantilla de hilo de prueba
+goodies	赠品	贈品	Goodies	特典	특전	Бонусы	Extras
+koins	硬币	硬幣	Coins	コイン	동전	Монеты	Monedas
+readmem	读取内存	讀取記憶體	Read memory	メモリ読取	메모리 읽기	Чтение памяти	Lectura de memoria
+pointerTo	指向	指向	Pointer to	参照先	대상 포인터	Указатель на	Puntero a
+structPlayer	玩家结构	玩家結構	Player structure	プレイヤー構造体	플레이어 구조체	Структура игрока	Estructura de jugador
+structFigure	角色结构	角色結構	Character structure	キャラクター構造体	캐릭터 구조체	Структура персонажа	Estructura de personaje
+scipt	脚本	指令碼	Script	スクリプト	스크립트	Скрипт	Script
+terran	地球人	地球人	Terran	地球人	지구인	Землянин	Terrícola
+fasterConditionFulfill	加快条件达成	加快條件達成	Faster condition fulfill	条件達成を加速	조건 달성 가속	Ускоренное выполнение условий	Cumplimiento acelerado de condiciones
+cameraCordY,cameraCoordY	镜头纵坐标	鏡頭縱座標	Camera y coordinate	カメラY座標	카메라 Y좌표	Координата Y камеры	Coordenada Y de cámara
+noBloodOnWeapons	武器不沾血	武器不沾血	No blood on weapons	武器の血痕なし	무기 혈흔 없음	Без крови на оружии	Armas sin sangre
+allocateMemoryForGame	为游戏分配内存	為遊戲配置記憶體	Allocate memory for game	ゲーム用メモリ割当	게임 메모리 할당	Выделение памяти игре	Asignación de memoria al juego
+tireNoDegradeActivate	启用轮胎无磨损	啟用輪胎無磨損	Tire no degrade activate	タイヤ摩耗なしを有効化	타이어 마모 방지 활성화	Отключение износа шин	Activar neumáticos sin desgaste
+cusZoomRatio,customZoomRatio	自定义缩放比例	自訂縮放比例	Custom zoom ratio	カスタムズーム倍率	사용자 확대 배율	Пользовательский масштаб	Zoom personalizado
+theCrewReputation	团队声望	團隊聲望	The crew reputation	クルーの評判	조직 평판	Репутация команды	Reputación del equipo
+theMercenariesScore	雇佣兵得分	傭兵得分	The mercenaries score	傭兵スコア	용병 점수	Счёт наёмников	Puntuación de mercenarios
+selectedUnitStuff	选中单位信息	選取單位資訊	Selected unit stuff	選択ユニット情報	선택 유닛 정보	Данные выбранной единицы	Datos de unidad seleccionada
+mainCheatsHook	主修改挂钩	主修改掛鉤	Main cheats hook	メインフック	기본 후크	Главный перехват	Gancho principal
+airHike	空中跳跃	空中跳躍	Air hike	空中ジャンプ	공중 도약	Воздушный прыжок	Salto aéreo
+challengeMode	挑战模式	挑戰模式	Challenge mode	チャレンジモード	도전 모드	Режим испытания	Modo de desafío
+vol	卷	卷	Volume	巻	권	Том	Volumen
+unitSpawn	单位生成	單位生成	Unit spawn	ユニット出現	유닛 생성	Появление отряда	Aparición de unidad
+nameLocIDs	名称本地化编号	名稱本地化編號	Name localization ids	名前の翻訳ID	이름 현지화 ID	Идентификаторы локализации имён	Identificadores de traducción de nombres
+allocatedPoints	已分配点数	已分配點數	Allocated points	割り当て済みポイント	할당된 포인트	Распределённые очки	Puntos asignados
+xpToTPRatio	经验与TP比值	經驗與TP比值	Experience to tp ratio	経験値とTPの比率	경험치와 TP 비율	Отношение опыта к TP	Relación de experiencia y TP
+compound,compund	化合物	化合物	Compound	化合物	화합물	Соединение	Compuesto
+instantFuryAfter1Kill	击倒一人立即狂怒	擊倒一人立即狂怒	Instant fury after1kill	1体撃破で即時激怒	1명 처치 시 즉시 분노	Ярость после одного убийства	Furia tras una baja
+getChangableValue,getChangeableValue	获取可变值	取得可變值	Get changeable value	変更可能値を取得	변경 가능한 값 얻기	Получить изменяемое значение	Obtener valor modificable
+concentration,集中力	专注力	專注力	Concentration	集中力	집중력	Концентрация	Concentración
+testString	测试字符串	測試字串	Test string	テスト文字列	테스트 문자열	Тестовая строка	Cadena de prueba
+maxCreditsWhenGetSome	获得信用点时补满	取得信用點時補滿	Max credits when get some	クレジット入手時に最大化	크레딧 획득 시 최대화	Максимум кредитов при получении	Créditos al máximo al recibirlos
+maxThrustWhenChanged	推力变化时设为最大	推力變化時設為最大	Max thrust when changed	推力変更時に最大化	추진력 변경 시 최대화	Максимальная тяга при изменении	Empuje máximo al cambiar
+chassy,chassis	底盘	底盤	Chassis	シャーシ	차대	Шасси	Chasis
+weel	车轮	車輪	Wheel	車輪	바퀴	Колесо	Rueda
+bloodyPalace	血色宫殿	血色宮殿	Bloody palace	血の宮殿	피의 궁전	Кровавый дворец	Palacio sangriento
+carryWeights	负重	負重	Carry weights	所持重量	소지 무게	Переносимый вес	Peso transportado
+moveEncumEffect	移动负重影响	移動負重影響	Movement encumbrance effect	移動への重量効果	이동 시 하중 효과	Влияние веса на движение	Efecto de carga al moverse
+dataPool	数据池	資料池	Data pool	データプール	데이터 풀	Пул данных	Conjunto de datos
+camerasOnly	仅限镜头	僅限鏡頭	Cameras only	カメラのみ	카메라만	Только камеры	Solo cámaras
+activateMe	激活此项	啟用此項	Activate me	この項目を有効化	이 항목 활성화	Активировать этот пункт	Activar esta opción
+masterQuartz	主回路	主回路	Master quartz	マスタークオーツ	마스터 쿼츠	Мастер-кварц	Cuarzo maestro
+spartanRage	斯巴达之怒	斯巴達之怒	Spartan rage	スパルタの怒り	스파르타의 분노	Спартанская ярость	Ira espartana
+defnse	防御	防禦	Defense	防御	방어	Защита	Defensa
+sonHP	儿子生命值	兒子生命值	Son health	息子のHP	아들 체력	Здоровье сына	Salud del hijo
+bugPiece	错误碎片	錯誤碎片	Bug piece	バグの欠片	버그 조각	Фрагмент ошибки	Fragmento de error
+wirebugs	翔虫	翔蟲	Wirebugs	翔蟲	밧줄벌레	Жук-нитепряд	Cordópteros
+ohk	一击必杀	一擊必殺	One hit kill	一撃必殺	한 방 처치	Убийство с удара	Muerte de un golpe
+catfight	猫斗	貓鬥	Catfight	キャットファイト	캣파이트	Потасовка	Pelea
+tornPageOfSoulPact	灵魂契约残页	靈魂契約殘頁	Torn page of soul pact	魂の契約の破れた頁	영혼 계약의 찢어진 쪽	Обрывок договора душ	Página rota del pacto de almas
+enterPeppedUpState	进入振奋状态	進入振奮狀態	Enter pepped up state	高揚状態に入る	고양 상태 진입	Войти в состояние подъёма	Entrar en estado de ánimo
+saveGame	存档	存檔	Save game	セーブデータ	저장 데이터	Сохранение	Partida guardada
+playerHealth,残HP,残りHP	玩家生命值	玩家生命值	Player health	プレイヤーHP	플레이어 체력	Здоровье игрока	Salud del jugador
+maxMP,最大MP	最大魔力	最大魔力	Max mp	最大MP	최대 마력	Максимум маны	Maná máximo
+残弾,残弾数	剩余弹药	剩餘彈藥	Remaining ammo	残弾数	남은 탄약	Остаток боеприпасов	Munición restante
+手持金	持有金钱	持有金錢	Cash on hand	所持金	보유금	Наличные	Dinero disponible
+好感度,親密度	好感度	好感度	Affinity	親密度	친밀도	Близость	Afinidad
+経験値,獲得経験値	经验值	經驗值	Experience	経験値	경험치	Опыт	Experiencia
+研究時間,研究所要時間	研究时间	研究時間	Research time	研究時間	연구 시간	Время исследования	Tiempo de investigación
+燃料残量,残燃料	剩余燃料	剩餘燃料	Remaining fuel	燃料残量	남은 연료	Остаток топлива	Combustible restante
+攻撃力,攻撃値	攻击力	攻擊力	Attack power	攻撃力	공격력	Сила атаки	Poder de ataque
+採集速度,gatheringSpeed	采集速度	採集速度	Gathering speed	採集速度	채집 속도	Скорость сбора	Velocidad de recolección
+回避率,evasionRate	闪避率	閃避率	Evasion rate	回避率	회피율	Шанс уклонения	Probabilidad de evasión
+食料消費量,rationUsage	口粮消耗	口糧消耗	Ration use	食料消費量	식량 소모량	Расход пайков	Consumo de raciones
+aobScript	字节序列脚本	位元組序列指令碼	Byte pattern script	バイト列スクリプト	바이트열 스크립트	Скрипт последовательности байтов	Script de secuencia de bytes
+daytimeMinusOneHour	白天时刻减一小时	白天時刻減一小時	Daytime minus one hour	昼の時刻を1時間戻す	낮 시간 한 시간 감소	Дневное время минус час	Retroceder una hora diurna
+pointsPerLevel	每级点数	每級點數	Points per level	レベル毎のポイント	레벨당 포인트	Очки за уровень	Puntos por nivel
+defensePerLevel	每级防御	每級防禦	Defense per level	レベル毎の防御	레벨당 방어	Защита за уровень	Defensa por nivel
+traitRerolls	特质重掷次数	特質重擲次數	Trait rerolls	特性再抽選回数	특성 재추첨 횟수	Перебросы черт	Relanzamientos de rasgos
+soulsPerKill	每次击倒获得的灵魂	每次擊倒獲得的靈魂	Souls per kill	撃破時の魂	처치당 영혼	Души за победу	Almas por baja
+maxHull,船体耐久上限	船体耐久上限	船體耐久上限	Max hull	船体耐久上限	선체 내구도 한도	Максимальная прочность корпуса	Resistencia máxima del casco
+harvestYield,収穫量	收获量	收穫量	Harvest yield	収穫量	수확량	Урожай	Cosecha
+chargeTime,溜め時間	蓄力时间	蓄力時間	Charge time	溜め時間	충전 시간	Время зарядки	Tiempo de carga
+setMissionTimerTo	任务倒计时设为	任務倒數設為	Set mission timer to	任務タイマーを設定	임무 타이머 설정	Задать таймер задания	Ajustar temporizador de misión
+numberOfUses,使用回数	使用次数	使用次數	Number of uses	使用回数	사용 횟수	Число применений	Número de usos
+minute,minutes	分钟	分鐘	Minute	分	분	Минута	Minuto
+earnedXP,獲得EXP	获得经验	獲得經驗	Earned xp	獲得経験値	획득 경험치	Полученный опыт	Experiencia ganada
+lastSaveTime,最終保存時刻	上次存档时间	上次存檔時間	Last save time	最終保存時刻	마지막 저장 시각	Последнее сохранение	Último guardado
+enhancementWithout	强化无需	強化無需	Enhancement without	強化に不要	강화 시 불필요	Улучшение без	Mejora sin
+xpGain,expGain	经验获取量	經驗取得量	Xp gain	経験値獲得量	경험치 획득량	Получение опыта	Experiencia obtenida
+jumpHeight,跳躍高度	跳跃高度	跳躍高度	Jump height	ジャンプ高度	점프 높이	Высота прыжка	Altura de salto
+keyLoggers	按键记录器	按鍵記錄器	Key loggers	キーロガー	키로거	Кейлоггеры	Registradores de teclas
+botnetPCs	僵尸网络计算机	殭屍網路電腦	Botnet computers	ボットネットPC	봇넷 PC	Компьютеры ботнета	Equipos de botnet
+signal	信号	訊號	Signal	信号	신호	Сигнал	Señal
+fovScale	视野比例	視野比例	Fov scale	視野角倍率	시야 배율	Масштаб обзора	Escala de visión
+fullDrop	全掉落	全掉落	Full drop	全ドロップ	모두 드롭	Полное выпадение	Botín completo
+twoCamerasOnly,2CamerasOnly	仅双镜头	僅雙鏡頭	Two cameras only	カメラ2台のみ	카메라 두 대만	Только две камеры	Solo dos cámaras
+inventoryCapacity,所持上限	背包容量	背包容量	Inventory capacity	所持上限	소지 한도	Вместимость инвентаря	Capacidad de inventario
+boostDuration,加速時間	加速持续时间	加速持續時間	Boost duration	ブースト持続時間	가속 지속 시간	Длительность ускорения	Duración del impulso
+damageReduction,被ダメ軽減	伤害减免	傷害減免	Damage reduction	被ダメージ軽減	받는 피해 감소	Снижение урона	Reducción de daño
+criticalRate,会心率	暴击率	暴擊率	Critical rate	会心率	치명타 확률	Шанс критического удара	Probabilidad de crítico
+buildQueue,建設待ち	建造队列	建造佇列	Build queue	建設待ち	건설 대기열	Очередь строительства	Cola de construcción
+rerollCost,再抽選費用	重掷费用	重擲費用	Reroll cost	再抽選費用	재추첨 비용	Стоимость переброса	Coste de repetición
+lumberStock,木材備蓄	木材储备	木材儲備	Lumber stock	木材備蓄	목재 비축량	Запас древесины	Reserva de madera
+armorPiercing,装甲貫通	穿甲	穿甲	Armor piercing	装甲貫通	장갑 관통	Бронепробитие	Penetración de blindaje
+fuelEfficiency,燃費	燃油效率	燃油效率	Fuel efficiency	燃費	연비	Топливная эффективность	Eficiencia de combustible
+runSpeed,走行速度	奔跑速度	奔跑速度	Run speed	走行速度	달리기 속도	Скорость бега	Velocidad de carrera
+freezeTime,時間停止	时间冻结	時間凍結	Freeze time	時間停止	시간 정지	Остановка времени	Congelar tiempo
+infiniteAmount	数量无限	數量無限	Unlimited amount	数量無制限	수량 무제한	Без ограничения количества	Cantidad ilimitada
+editValue	编辑数值	編輯數值	Edit value	値の編集	값 편집	Изменить значение	Editar valor
+enableToggle	启用	啟用	Enable	有効化	활성화	Включить	Activar
+locked	已锁定	已鎖定	Locked	ロック済み	잠김	Заблокировано	Bloqueado
+enemyUnits,敵ユニット	敌方单位	敵方單位	Enemy units	敵ユニット	적 유닛	Вражеские юниты	Unidades enemigas
+coin,硬貨	硬币	硬幣	Coin	硬貨	동전	Монета	Moneda
+items,所持品	物品	物品	Items	アイテム	아이템	Предметы	Objetos
+rewards,報酬	奖励	獎勵	Rewards	報酬	보상	Награды	Recompensas
+movementAction	移动	移動	Movement	移動	이동	Движение	Movimiento
+fov,視野角	视野角度	視野角度	Field of view	視野角	시야각	Угол обзора	Campo de visión
+experiencePoints	经验值	經驗值	Experience points	経験値	경험치	Очки опыта	Puntos de experiencia
+setShellsBalance	设置 Shells 余额	設定 Shells 餘額	Set Shells balance	Shells 残高設定	Shells 잔액 설정	Задать баланс Shells	Fijar saldo de Shells
+timeSince	距事件经过时间	距事件經過時間	Time since	経過時間	경과 시간	Прошедшее время	Tiempo transcurrido
+damageManager	伤害管理器	傷害管理器	Damage manager	ダメージ管理	피해 관리	Управление уроном	Gestor de daño
+cameraInfo	镜头信息	鏡頭資訊	Camera information	カメラ情報	카메라 정보	Сведения о камере	Información de cámara
+cameraWrites	镜头写入	鏡頭寫入	Camera writes	カメラ書き込み	카메라 쓰기	Запись данных камеры	Escritura de cámara
+itemOnDrop	掉落时获得 xx 物品	掉落時獲得 xx 物品	Get xx item on drop	ドロップ時に xx を獲得	드롭 시 xx 획득	Получить xx при выпадении	Obtener xx al caer
+alwaysLegendary	总是传说品质	總是傳說品質	Always legendary	常にレジェンダリー	항상 전설 등급	Всегда легендарное качество	Siempre legendario
+render	渲染	渲染	Rendering	描画	렌더링	Отрисовка	Renderizado
+currentValue	当前值	目前值	Current value	現在値	현재 값	Текущее значение	Valor actual
+oneHitKill,1HitKills,一撃必殺	一击必杀	一擊必殺	One-hit kill	一撃必殺	일격 필살	Убийство одним ударом	Muerte de un golpe
+injector	注入器	注入器	Injector	インジェクター	인젝터	Инжектор	Inyector
+fieldFactor	倍率	倍率	Multiplier	倍率	배율	Множитель	Multiplicador
+技力消費	技能消耗	技能消耗	Skill cost	技力消費	기술 소모	Затраты навыка	Coste de habilidad
+経過ターン	已过回合	已過回合	Turns elapsed	経過ターン	경과 턴	Прошло ходов	Turnos transcurridos
+建築資材	建筑材料	建築材料	Building materials	建築資材	건축 자재	Стройматериалы	Materiales de construcción
+積載量	载重量	載重量	Load capacity	積載量	적재량	Грузоподъёмность	Capacidad de carga
+耐久残量	剩余耐久	剩餘耐久	Remaining durability	耐久残量	남은 내구도	Остаток прочности	Durabilidad restante
+空腹度	饥饿度	飢餓度	Hunger	空腹度	허기	Голод	Hambre
+progressLevel	等级	等級	Level	レベル	레벨	Уровень	Nivel
+assemblyScript	自动汇编脚本	自動組譯腳本	Auto assembly script	自動アセンブルスクリプト	자동 어셈블리 스크립트	Скрипт автоассемблера	Script de autoensamblado
+null,nullValue	空值标记	空值標記	Null marker	ヌル値の表記	널 값 표시	Метка пустого значения	Indicador de valor nulo
+gameTimer	计时器	計時器	Timer	タイマー	타이머	Таймер	Temporizador
+stopTimer,timerStop	停止计时	停止計時	Stop timer	タイマー停止	타이머 정지	Остановить таймер	Detener temporizador
+onlineMode	在线	線上	Online	オンライン	온라인	Онлайн	En línea
+userInterface	界面	介面	Interface	画面表示	인터페이스	Интерфейс	Interfaz
+subResource	子资源	子資源	Subresource	サブリソース	하위 리소스	Подресурс	Subrecurso
+sceneNode	场景节点	場景節點	Scene node	シーンノード	장면 노드	Узел сцены	Nodo de escena
+saveSlot,saveSlots	存档槽	存檔槽	Save slot	セーブスロット	저장 슬롯	Ячейка сохранения	Ranura de guardado
+arrayElement	数组元素	陣列元素	Array element	配列要素	배열 요소	Элемент массива	Elemento de matriz
+slot	槽位	欄位	Slot	スロット	슬롯	Ячейка	Ranura
+saveData	存档数据	存檔資料	Save data	セーブデータ	저장 데이터	Данные сохранения	Datos guardados
+sectionHeader	配置节	設定區段	Config section	設定セクション	설정 섹션	Раздел настроек	Sección de configuración
+tableRow	数据行	資料列	Table row	テーブル行	테이블 행	Строка таблицы	Fila de la tabla
+storeScope	变量域	變數範圍	Variable scope	変数のスコープ	변수 범위	Область переменных	Ámbito de variables
+component	组件	元件	Component	コンポーネント	구성 요소	Компонент	Componente
+properties	属性列表	屬性清單	Properties	プロパティ	속성 목록	Свойства	Propiedades
+setting,settings	设置	設定	Settings	設定	설정	Настройки	Configuración
+playerData	玩家数据	玩家資料	Player data	プレイヤーデータ	플레이어 데이터	Данные игрока	Datos del jugador
+playerState	玩家状态	玩家狀態	Player state	プレイヤーの状態	플레이어 상태	Состояние игрока	Estado del jugador
+players	玩家	玩家	Players	プレイヤー	플레이어	Игроки	Jugadores
+weaponList	武器列表	武器清單	Weapon list	武器一覧	무기 목록	Список оружия	Lista de armas
+equipment	装备	裝備	Equipment	装備	장비	Снаряжение	Equipo
+equippedItems	已装备物品	已裝備物品	Equipped items	装備中のアイテム	장착 아이템	Экипированные предметы	Objetos equipados
+inventorySlots	背包栏位	背包欄位	Inventory slots	所持品枠	인벤토리 슬롯	Ячейки инвентаря	Ranuras de inventario
+itemStack	物品堆叠	物品堆疊	Item stack	アイテムスタック	아이템 묶음	Стопка предметов	Pila de objetos
+partyMember,partyMembers	队伍成员	隊伍成員	Party member	パーティーメンバー	파티원	Член отряда	Miembro del grupo
+chargeCount	充能次数	充能次數	Charge count	チャージ回数	충전 횟수	Число зарядов	Cantidad de cargas
+totalQuantity	总数量	總數量	Total quantity	総数	총수량	Общее количество	Cantidad total
+storageCapacity	存储容量	儲存容量	Storage capacity	保管容量	저장 용량	Вместимость хранилища	Capacidad de almacenamiento
+bankBalance	账户余额	帳戶餘額	Account balance	口座残高	계좌 잔액	Баланс счёта	Saldo de la cuenta
+craftingQueueSize	制作队列长度	製作佇列長度	Crafting queue length	製作待ち件数	제작 대기열 길이	Длина очереди изготовления	Longitud de la cola de fabricación
+totalExperience,accumulatedExperience	累计经验	累計經驗	Total experience	累計経験値	누적 경험치	Суммарный опыт	Experiencia total
+inventorySlot	背包栏位	背包欄位	Inventory slot	所持品スロット	인벤토리 슬롯	Ячейка инвентаря	Ranura de inventario
+slotIndex	栏位序号	欄位序號	Slot index	スロット番号	슬롯 번호	Индекс ячейки	Índice de ranura
+stackLimit,maxStackSize	堆叠上限	堆疊上限	Stack limit	スタック上限	중첩 한도	Предел стопки	Límite de apilamiento
+equippedCount	已装备数量	已裝備數量	Equipped count	装備数	장착 수량	Экипировано	Cantidad equipada
+displayName	显示名称	顯示名稱	Display name	表示名	표시 이름	Отображаемое имя	Nombre mostrado
+itemName	物品名称	物品名稱	Item name	アイテム名	아이템 이름	Название предмета	Nombre del objeto
+itemId	物品编号	物品編號	Item ID	アイテムID	아이템 ID	ID предмета	ID del objeto
+definitionId	定义编号	定義編號	Definition ID	定義ID	정의 ID	ID определения	ID de definición
+itemDefinition	物品定义	物品定義	Item definition	アイテム定義	아이템 정의	Описание предмета	Definición de objeto
+localizedName	本地化名称	在地化名稱	Localized name	翻訳名	현지화 이름	Локализованное имя	Nombre localizado
+ownedCount	持有数量	持有數量	Quantity owned	所持数	보유 수량	В наличии	Cantidad en posesión
+currentCount	当前数量	目前數量	Current count	現在数	현재 수량	Текущее количество	Cantidad actual
+availableCount	可用数量	可用數量	Available count	利用可能数	사용 가능 수량	Доступное количество	Cantidad disponible
+slotCapacity	栏位容量	欄位容量	Slot capacity	スロット容量	슬롯 용량	Вместимость ячейки	Capacidad de ranura
+itemType	物品类型	物品類型	Item type	アイテム種別	아이템 유형	Тип предмета	Tipo de objeto
+instanceId	实例编号	實例編號	Instance ID	インスタンスID	인스턴스 ID	ID экземпляра	ID de instancia
+ownerId	所属者编号	擁有者編號	Owner ID	所有者ID	소유자 ID	ID владельца	ID de propietario
+isEquipped	是否已装备	是否已裝備	Equipped	装備中	장착 여부	Экипировано	Equipado
+remainingUses	剩余使用次数	剩餘使用次數	Uses remaining	残り使用回数	남은 사용 횟수	Осталось применений	Usos restantes
+unitPrice	单价	單價	Unit price	単価	단가	Цена за единицу	Precio unitario
+salePrice	出售价格	售出價格	Selling price	売値	판매 가격	Цена продажи	Precio de venta
+purchasePrice	购买价格	購買價格	Purchase price	購入価格	구매 가격	Цена покупки	Precio de compra
+storedAmount	储存量	儲存量	Stored amount	貯蔵量	저장량	Запас	Cantidad almacenada
+warehouseCapacity	仓库容量	倉庫容量	Warehouse capacity	倉庫容量	창고 용량	Вместимость склада	Capacidad del almacén
+powerOutput	输出功率	輸出功率	Power output	出力	출력	Выходная мощность	Potencia de salida
+constructionTime	建造时间	建造時間	Construction time	建設時間	건설 시간	Время строительства	Tiempo de construcción
+maintenanceCost	维护费	維護費	Maintenance cost	維持費	유지비	Стоимость содержания	Coste de mantenimiento
+researchProgress	研究进度	研究進度	Research progress	研究の進捗	연구 진행도	Прогресс исследования	Progreso de investigación
+populationLimit	人口上限	人口上限	Population cap	人口上限	인구 상한	Предел населения	Límite de población
+budget	预算	預算	Budget	予算	예산	Бюджет	Presupuesto
+isUnlocked	是否已解锁	是否已解鎖	Unlocked	解除済み	잠금 해제 여부	Разблокировано	Desbloqueado
+movementMultiplier	移动倍率	移動倍率	Movement multiplier	移動倍率	이동 배율	Множитель движения	Multiplicador de movimiento
+bagSize	背包大小	背包大小	Bag size	バッグサイズ	가방 크기	Размер сумки	Tamaño de bolsa
+res	资源（Res）	資源（Res）	Resource (Res)	資源（Res）	자원(Res)	Ресурс (Res)	Recurso (Res)
+sp	精力（SP）	精力（SP）	Stamina (SP)	気力（SP）	기력(SP)	Выносливость (SP)	Energía (SP)
+top	顶部	頂部	Top	上部	상단	Верх	Parte superior
+soft	柔和	柔和	Soft	ソフト	부드러움	Мягкий	Suave
+grim	严酷（Grim）	嚴酷（Grim）	Grim	厳しい（Grim）	가혹함(Grim)	Суровый (Grim)	Severo (Grim)
+shells	壳（Shells）	殼（Shells）	Shells	殻（Shells）	껍질(Shells)	Оболочки (Shells)	Caparazones (Shells)
+registerName	寄存器名	暫存器名稱	Register name	レジスター名	레지스터 이름	Имя регистра	Nombre de registro
+bytePattern	字节片段	位元組片段	Byte pattern	バイト列	바이트 패턴	Фрагмент байтов	Patrón de bytes
+learningPoints,learningPoint	学习点	學習點	Learning points	学習ポイント	학습 포인트	Очки обучения	Puntos de aprendizaje
+unspentLearningPoints	未分配学习点	未分配學習點	Unspent learning points	未使用の学習ポイント	미사용 학습 포인트	Неиспользованные очки обучения	Puntos de aprendizaje disponibles
+currentFocus	当前专注	目前專注	Current focus	現在の集中力	현재 집중력	Текущая концентрация	Concentración actual
+maxFocus	专注上限	專注上限	Maximum focus	集中力上限	최대 집중력	Максимальная концентрация	Concentración máxima
+currentFlow	当前流	目前流	Current flow	現在のフロー	현재 흐름	Текущий поток	Flujo actual
+maxFlow	流上限	流上限	Maximum flow	フロー上限	최대 흐름	Максимальный поток	Flujo máximo
+poise	韧性	韌性	Poise	強靭度	강인도	Стойкость	Aplomo
+currentPoise	当前韧性	目前韌性	Current poise	現在の強靭度	현재 강인도	Текущая стойкость	Aplomo actual
+maxPoise	韧性上限	韌性上限	Maximum poise	強靭度上限	최대 강인도	Максимальная стойкость	Aplomo máximo
+posture	架势	架勢	Posture	体幹	자세	Стойка	Postura
+magicResist,magicResistance	魔抗	魔抗	Magic resistance	魔法耐性	마법 저항력	Сопротивление магии	Resistencia mágica
+baseMoveSpeed,baseMovementSpeed	基础移速	基礎移速	Base movement speed	基本移動速度	기본 이동 속도	Базовая скорость передвижения	Velocidad de movimiento base
+hasInfiniteStamina	无限耐力	無限耐力	Infinite stamina	スタミナ無限	무한 스태미나	Бесконечная выносливость	Aguante infinito
+hasInfiniteFlow	无限流	無限流	Infinite flow	フロー無限	무한 흐름	Бесконечный поток	Flujo infinito
+hasInfinitePoise	无限韧性	無限韌性	Infinite poise	強靭度無限	무한 강인도	Бесконечная стойкость	Aplomo infinito
+cheatInvincible	无敌	無敵	Invincibility	無敵	무적	Неуязвимость	Invencibilidad
+slotCount,inventorySlotCount	持有格数	持有格數	Inventory slot count	所持枠数	보유 슬롯 수	Количество ячеек инвентаря	Cantidad de espacios de inventario
+poiseRegen	韧性恢复	韌性恢復	Poise recovery	強靭度回復	강인도 회복	Восстановление стойкости	Recuperación de aplomo
+flowRegen	流恢复	流恢復	Flow recovery	フロー回復	흐름 회복	Восстановление потока	Recuperación de flujo
+focusRegen	专注恢复	專注恢復	Focus recovery	集中力回復	집중력 회복	Восстановление концентрации	Recuperación de concentración

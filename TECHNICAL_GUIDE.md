@@ -79,3 +79,6 @@ TTC 不只是一款修改器，更是一套**可复用的 AI 修改器框架**�
 - **随包引擎源码复建（验证程序清白）**：
   - 安装目录 / 便携解压目录下的 `engine/source/` 随包附带了核心引擎源码与复建脚本 `Build-ShippedEngine.ps1`。
   - 拥有 .NET 10 SDK 的开发者可将 `engine/source/` 复制到独立空目录，按脚本说明自行离线编译复核，验证发布二进制与公开核心源码一致。
+- **从本仓库完整编译（GPL-3.0-or-later）**：
+  - 本仓库 `main` 同步托管 TTC 跨游戏通用桌面端、Core、AI 助手与多引擎探针完整源码（不含按游戏定制的开发适配器与任何模型权重/先验库）。
+  - 安装 .NET 10 SDK 后可在仓库根目录直接运行：`dotnet build TTC.sln -c Release` 与 `dotnet run --project tests/CheatL.AssistantTests/CheatL.AssistantTests.csproj -c Release`。

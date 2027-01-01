@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup><ItemGroup><ProjectReference Include="../../src/CheatL.Assistant/CheatL.Assistant.csproj" /><ProjectReference Include="../../src/CheatL.Core/CheatL.Core.csproj" /></ItemGroup><ItemGroup>
+  <EmbeddedResource Include="../../src/CheatL.Desktop/Localization/*.json" WithCulture="false" LogicalName="HelpContract.%(Filename)%(Extension)" />
+  <EmbeddedResource Include="../../src/CheatL.Desktop/HelpGuidePanel.xaml" LogicalName="HelpContract.HelpGuidePanel.xaml" />
+</ItemGroup></Project>

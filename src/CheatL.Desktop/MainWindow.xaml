@@ -1,0 +1,758 @@
+<Window x:Class="CheatL.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:CheatL.Desktop"
+ Title="TTC" Width="1220" Height="900" MinWidth="900" MinHeight="500" Background="{DynamicResource ThemeCanvas}" Foreground="{DynamicResource ThemeText}" FontFamily="Microsoft YaHei UI" WindowStartupLocation="CenterScreen" ToolTipService.InitialShowDelay="400" ToolTipService.BetweenShowDelay="2000">
+ <Window.Resources><ResourceDictionary>
+  <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="WorkbenchStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+  <DataTemplate x:Key="FieldNameHintTemplate">
+   <Border BorderBrush="{DynamicResource ThemeLine}" BorderThickness="0,0,0,1" Padding="0,5">
+    <StackPanel><TextBlock Text="{Binding Label}" Foreground="{DynamicResource ThemeWarn}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+     <TextBlock Text="{Binding Name}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" TextWrapping="Wrap"/>
+     <TextBlock Text="{Binding Reason}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" TextWrapping="Wrap"/></StackPanel>
+   </Border>
+  </DataTemplate>
+  <Style TargetType="Button" BasedOn="{StaticResource WorkbenchButton}"/>
+  <Style TargetType="TextBox" BasedOn="{StaticResource WorkbenchTextBox}"/>
+  <Style TargetType="ComboBox" BasedOn="{StaticResource WorkbenchComboBox}"/>
+  <Style TargetType="TabItem" BasedOn="{StaticResource WorkbenchTab}"/>
+  <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="{DynamicResource ThemeRaised}"/><Setter Property="Foreground" Value="{DynamicResource ThemeMuted}"/><Setter Property="Padding" Value="10,8"/><Setter Property="BorderThickness" Value="0"/></Style>
+  <Style x:Key="EngineCardButton" TargetType="Button">
+   <Setter Property="Padding" Value="13,7"/><Setter Property="Margin" Value="0"/><Setter Property="Foreground" Value="{DynamicResource ThemeText}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Grid>
+     <Border x:Name="CardBorder" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/></Border>
+     <Border x:Name="CardFocus" Style="{StaticResource WorkbenchFocusMark}"/>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="CardBorder" Property="Opacity" Value=".9"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="CardFocus" Property="Visibility" Value="Visible"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="CardBorder" Property="Opacity" Value="0.8"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Cursor" Value="Arrow"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </ResourceDictionary></Window.Resources>
+ <ScrollViewer x:Name="MainScroll" Margin="24,18" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+ <Grid x:Name="MainLayout" MinWidth="840" MinHeight="760" Width="{Binding ViewportWidth, ElementName=MainScroll}" Height="{Binding ViewportHeight, ElementName=MainScroll}">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Border Padding="0,0,0,16"><DockPanel>
+   <StackPanel DockPanel.Dock="Right" VerticalAlignment="Top" Margin="12,0,0,0">
+    <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Top">
+     <StackPanel Margin="0,0,6,0" VerticalAlignment="Top">
+      <Button x:Name="BtnTrainerQuick" Content="{local:UiText Main.QuickPanel}" Click="Trainer_Click" Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}" BorderThickness="0" FontWeight="SemiBold"/>
+      <ProgressBar x:Name="TrainerStartupBar" Visibility="Collapsed" Height="4" Margin="4,4" Foreground="{DynamicResource ThemeAccent}" Background="{DynamicResource ThemeInput}"
+                   ToolTip="{local:UiText Trainer.CheckingName}" AutomationProperties.Name="{local:UiText Trainer.CheckingName}"/>
+     </StackPanel>
+     <StackPanel Margin="0,0,6,0" VerticalAlignment="Top">
+      <Button x:Name="LocalAiButton" Style="{StaticResource CrystalAiButton}" Tag="idle"
+              Content="{local:UiText Trainer.AiChecking}" Click="LocalAi_Click" Padding="11,7" Margin="0"
+              ToolTip="{local:UiText Main.AiButtonTip}"/>
+      <TextBlock x:Name="LocalAiVramHint" Text="{local:UiText Trainer.BytesHint}" Visibility="Collapsed"
+                 ToolTip="{local:UiText Main.AiHintTip}"/>
+     </StackPanel>
+     <Button x:Name="BtnToolsMenu" Content="{local:UiText Main.ToolsMenu}" Click="ToolsMenu_Click" VerticalAlignment="Top"
+             ToolTip="{local:UiText Main.ToolsMenuTip}">
+      <Button.ContextMenu>
+       <ContextMenu x:Name="ToolsContextMenu" Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeText}" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="1">
+        <MenuItem x:Name="BtnExperienceManager" Header="{local:UiText Experience.Title}" Click="ExperienceManagerClick"/>
+        <MenuItem x:Name="BtnGameConfig" Header="{local:UiText Main.MenuConfigFiles}" Click="GameConfig_Click"/>
+        <MenuItem x:Name="BtnMenuCheckUpdate" Header="{local:UiText Update.CheckButton}" Click="CheckUpdate_Click"/>
+        <Separator/>
+        <MenuItem x:Name="BtnPractice" Header="{local:UiText Main.MenuPractice}" Click="Practice_Click"/>
+       </ContextMenu>
+      </Button.ContextMenu>
+     </Button>
+     <local:ThemeSelector x:Name="ThemePicker" Margin="8,0,0,0" VerticalAlignment="Top"/>
+     <ComboBox x:Name="LanguagePicker" Width="98" Margin="8,0,0,0" VerticalAlignment="Top" SelectionChanged="LanguagePicker_Changed"
+               AutomationProperties.Name="{local:UiText Main.LanguageAuto}" ToolTip="{local:UiText Main.LanguageTip}"/>
+    </WrapPanel>
+    <TextBlock x:Name="AuthorCreditText" Text="{local:UiText Main.AuthorCredit}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" HorizontalAlignment="Right" Margin="0,7,0,0"/>
+    <!-- Match the visible edge of the full-width closing parenthesis above. -->
+    <TextBlock Foreground="{DynamicResource ThemeMuted}" FontSize="12" HorizontalAlignment="Right" Margin="0,3,7,0">
+     <Run x:Name="SupportPromptRun" Text="{local:UiText Main.SupportPrompt}"/><Run Text="  "/><Hyperlink x:Name="AuthorSupportLink" Click="AuthorSupport_Click" Foreground="{DynamicResource ThemeLink}" TextDecorations="Underline"><Run x:Name="SupportLinkRun" Text="{local:UiText Main.SupportLink}"/></Hyperlink>
+    </TextBlock>
+   </StackPanel>
+   <StackPanel>
+    <StackPanel Orientation="Horizontal">
+     <TextBlock x:Name="ProductTitle" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource ThemeText}"><Run x:Name="ProductTitleRunLeft" Text="{local:UiText Main.BrandLeft}"/><Run x:Name="AdaptiveTitle" Text="{local:UiText Main.BrandMid}" Foreground="{DynamicResource ThemeMuted}" FontWeight="SemiBold"/><Run x:Name="ProductTitleRunRight" Text="{local:UiText Main.BrandRight}"/></TextBlock>
+     <TextBlock x:Name="BuildLabel" Foreground="{DynamicResource ThemeMuted}" FontSize="12" Margin="14,0,0,2" VerticalAlignment="Bottom"/>
+     <Button x:Name="BtnCheckUpdate" Content="{local:UiText Update.CheckButton}" Click="CheckUpdate_Click"
+             MinHeight="24" Padding="9,2" FontSize="11" Margin="10,0,0,1" VerticalAlignment="Bottom"
+             ToolTip="{local:UiText Update.CheckButtonTip}"/>
+    </StackPanel>
+    <TextBlock x:Name="ProductSubtitleText" Text="{local:UiText Main.Subtitle}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" Margin="0,4,0,0"/>
+   </StackPanel>
+  </DockPanel></Border>
+  <Border Grid.Row="1" Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="1" CornerRadius="6" Padding="14,8" Margin="0,0,0,12"><StackPanel>
+   <Border x:Name="UpdateAvailableBanner" Visibility="Collapsed" Margin="0,0,0,8" Padding="10,7" CornerRadius="6"
+           Background="{DynamicResource ThemeSelected}" BorderBrush="{DynamicResource ThemeAccentBorder}" BorderThickness="1">
+    <DockPanel LastChildFill="True">
+     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+      <Button x:Name="UpdateBannerNowButton" Content="{local:UiText Update.UpdateNow}" Click="UpdateBannerNow_Click"
+              Padding="10,4" Margin="0,0,6,0" Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}"
+              BorderThickness="0" FontWeight="SemiBold"/>
+      <Button x:Name="UpdateBannerReleaseButton" Content="{local:UiText Update.OpenReleasePage}" Click="UpdateBannerOpenRelease_Click"
+              Padding="9,4" Margin="0,0,6,0"/>
+      <Button x:Name="UpdateBannerDismissButton" Content="{local:UiText Update.Later}" Click="UpdateBannerDismiss_Click"
+              Padding="8,4" Margin="0"/>
+     </StackPanel>
+     <TextBlock x:Name="UpdateBannerText" Text="" Foreground="{DynamicResource ThemeText}" FontSize="12"
+                FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+    </DockPanel>
+   </Border>
+   <Expander x:Name="ProcessDetails" IsExpanded="True" Expanded="CompatibilityLayout_Changed" Collapsed="CompatibilityLayout_Changed" Foreground="{DynamicResource ThemeMuted}" ToolTip="{local:UiText Main.ProcessTip}">
+    <Expander.Header><TextBlock x:Name="EngineText" Text="{local:UiText Main.SelectProcess}" Foreground="{DynamicResource ThemeMuted}" TextTrimming="CharacterEllipsis"/></Expander.Header>
+    <StackPanel Margin="0,6,0,0">
+     <DockPanel>
+      <Button x:Name="BtnConnectProcess" DockPanel.Dock="Right" Content="{local:UiText Main.ConnectProcess}" Click="Connect_Click" Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}" BorderThickness="0" FontWeight="SemiBold" Margin="8,0,0,0"/>
+      <Button x:Name="BtnRefreshProcesses" DockPanel.Dock="Right" Content="{local:UiText Main.Refresh}" Click="Refresh_Click" Margin="8,0,0,0"/>
+      <CheckBox x:Name="AllProcesses" DockPanel.Dock="Right" Content="{local:UiText Main.AllProcesses}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="12,0"/>
+      <CheckBox x:Name="UseForegroundHud" DockPanel.Dock="Right" Content="{local:UiText Main.ForegroundHud}" IsChecked="True"
+                Checked="UseForegroundHud_Changed" Unchecked="UseForegroundHud_Changed"
+                Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="6,0"
+                ToolTip="{local:UiText Main.ForegroundHudTip}"/>
+      <TextBox x:Name="ProcessFilterBox" DockPanel.Dock="Right" Width="116" Margin="8,0,0,0" Padding="6,4" MaxLength="64"
+               VerticalContentAlignment="Center" TextChanged="ProcessFilterBox_TextChanged"
+               AutomationProperties.Name="{local:UiText Ux.ProcessFilterAuto}" ToolTip="{local:UiText Ux.ProcessFilterTip}"/>
+      <ComboBox x:Name="Processes" AutomationProperties.Name="{local:UiText Main.ProcessAuto}" TextSearch.TextPath="Label"
+                Background="{DynamicResource ThemePrimaryPickerFill}" SelectionChanged="Processes_SelectionChanged"
+                DropDownOpened="Processes_DropDownOpened" MinHeight="37" FontSize="13" Padding="6">
+       <ComboBox.ItemTemplate>
+        <DataTemplate>
+         <Grid ToolTip="{Binding Label}" UseLayoutRounding="True">
+          <Grid.ColumnDefinitions>
+           <ColumnDefinition Width="24"/>
+           <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Grid Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">
+           <Image x:Name="ProcessIcon" Source="{Binding Icon}" Stretch="Uniform" SnapsToDevicePixels="True"/>
+           <Border x:Name="ProcessIconFallback" Width="14" Height="12" CornerRadius="2"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
+                   BorderBrush="{DynamicResource ThemeMuted}" BorderThickness="1">
+            <Border Height="3" VerticalAlignment="Top" BorderBrush="{DynamicResource ThemeMuted}" BorderThickness="0,0,0,1"/>
+           </Border>
+          </Grid>
+          <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" Foreground="{DynamicResource ThemeText}"/>
+         </Grid>
+         <DataTemplate.Triggers>
+          <DataTrigger Binding="{Binding Icon}" Value="{x:Null}">
+           <Setter TargetName="ProcessIcon" Property="Visibility" Value="Collapsed"/>
+           <Setter TargetName="ProcessIconFallback" Property="Visibility" Value="Visible"/>
+          </DataTrigger>
+         </DataTemplate.Triggers>
+        </DataTemplate>
+       </ComboBox.ItemTemplate>
+      </ComboBox>
+     </DockPanel>
+     <Expander x:Name="CompatibilityPanel" Expanded="CompatibilityLayout_Changed" Collapsed="CompatibilityLayout_Changed" Margin="0,8,0,0" Foreground="{DynamicResource ThemeMuted}" IsExpanded="False"><Expander.Header><TextBlock x:Name="CompatibilitySummary" Text="{local:UiText Main.StartupCompat}" FontSize="12" TextTrimming="CharacterEllipsis"/></Expander.Header><ScrollViewer MaxHeight="190" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="CompatibilityDetails" FontSize="12" Foreground="{DynamicResource ThemeSubtle}" TextWrapping="Wrap" Margin="22,6,8,4"/></ScrollViewer></Expander>
+    </StackPanel>
+   </Expander>
+   <Border x:Name="ProcessAlertBanner" Visibility="Collapsed" Margin="0,6,0,2" Padding="10,7" CornerRadius="6"
+           Background="{DynamicResource ThemeWarnSurface}" BorderBrush="{DynamicResource ThemeWarn}" BorderThickness="1">
+    <DockPanel LastChildFill="True">
+     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+      <Button x:Name="RestartAsAdminButton" Content="{local:UiText Ux.RestartAsAdmin}" Click="RestartAsAdmin_Click"
+              Padding="9,4" Margin="0,0,6,0" Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}" BorderThickness="0"/>
+      <Button Content="{local:UiText Trouble.Close}" Click="DismissProcessAlert_Click" Padding="8,4"/>
+     </StackPanel>
+     <TextBlock x:Name="ProcessAlertText" Text="{local:UiText Ux.AdminPrompt}" Foreground="{DynamicResource ThemeText}"
+                FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+    </DockPanel>
+   </Border>
+   <TextBlock x:Name="HudDiagnosticStatus" Visibility="Collapsed" Foreground="{DynamicResource ThemeMuted}" FontSize="12"
+              Margin="0,5,0,2" TextTrimming="CharacterEllipsis" AutomationProperties.Name="{local:UiText Main.HudDiagAuto}"
+              AutomationProperties.LiveSetting="Polite"/>
+   <Border BorderBrush="{DynamicResource ThemeLine}" BorderThickness="0" Margin="0,2,0,0" Padding="0"><DockPanel>
+    <Button x:Name="BtnCopyProfile" DockPanel.Dock="Right" Content="{local:UiText Main.CopyProfile}" Click="CopyProfile_Click" VerticalAlignment="Top" Padding="11,5" Margin="8,0,0,0"/>
+    <Expander x:Name="ProfileDetails" Foreground="{DynamicResource ThemeText}" Expanded="CompatibilityLayout_Changed" Collapsed="CompatibilityLayout_Changed"><Expander.Header><TextBlock x:Name="ProfileSummary" Text="{local:UiText Main.GameProfileHeader}" Foreground="{DynamicResource ThemeText}" TextTrimming="CharacterEllipsis"/></Expander.Header>
+     <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto"><Grid Margin="20,8,0,0"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="150"/><ColumnDefinition Width="1.5*"/></Grid.ColumnDefinitions>
+      <StackPanel Margin="0,0,10,0"><TextBlock Text="{local:UiText Main.ChineseName}" Foreground="{DynamicResource ThemeMuted}" FontSize="12"/><TextBox x:Name="ProfileChinese" MaxLength="160" Margin="0,4,0,0"/></StackPanel>
+      <StackPanel Grid.Column="1" Margin="0,0,10,0"><TextBlock Text="{local:UiText Main.EnglishName}" Foreground="{DynamicResource ThemeMuted}" FontSize="12"/><TextBox x:Name="ProfileEnglish" MaxLength="160" Margin="0,4,0,0"/></StackPanel>
+      <StackPanel Grid.Column="2" Margin="0,0,10,0"><TextBlock Text="{local:UiText Main.GameVersion}" Foreground="{DynamicResource ThemeMuted}" FontSize="12"/><TextBox x:Name="ProfileVersion" MaxLength="100" Margin="0,4,0,0" ToolTip="{local:UiText Main.GameVersionTip}"/></StackPanel>
+      <StackPanel Grid.Column="3"><TextBlock Text="{local:UiText Main.EngineVersion}" Foreground="{DynamicResource ThemeMuted}" FontSize="12"/><TextBox x:Name="ProfileEngine" IsReadOnly="True" Text="{local:UiText Main.PendingDetect}" Margin="0,4,0,0"/></StackPanel>
+      <StackPanel Grid.Row="1" Grid.ColumnSpan="4" Margin="0,6,0,6">
+       <TextBlock x:Name="ProfileBuild" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap" Text="{local:UiText Main.SteamBuildInit}"/>
+       <TextBlock x:Name="ProfileStaticEngine" Visibility="Collapsed" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+      </StackPanel>
+      <DockPanel Grid.Row="2" Grid.ColumnSpan="4"><TextBlock Text="{local:UiText Main.PrimaryGenre}" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="{DynamicResource ThemeMuted}"/><TextBox x:Name="ProfileGameplay" MaxLength="600"/></DockPanel>
+      <StackPanel Grid.Row="3" Grid.ColumnSpan="4" Margin="0,8,0,0"><WrapPanel><Button x:Name="MatchProfile" Content="{local:UiText Main.SteamLookup}" Click="MatchProfile_Click" Padding="10,5" IsEnabled="False" ToolTip="{local:UiText Main.SteamLookupTip}"/><Button Content="{local:UiText Main.ConfirmProfile}" Click="ConfirmProfile_Click" Padding="10,5"/></WrapPanel><TextBlock x:Name="ProfileSource" Text="{local:UiText Main.ProfileNotConnected}" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap" FontSize="12" Margin="0,5,0,0"/></StackPanel>
+     </Grid></ScrollViewer>
+    </Expander>
+   </DockPanel></Border>
+  </StackPanel></Border>
+  <Border Grid.Row="2" Grid.RowSpan="3" Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="1" CornerRadius="6" Padding="12,0,12,12" Margin="0,0,0,12">
+  <TabControl x:Name="ModeTabs" AutomationProperties.Name="{local:UiText Main.ModeTabsAuto}" Background="{DynamicResource ThemeSurface}" BorderThickness="0"
+              SelectionChanged="ScanWorkbenchLayout_Changed">
+   <TabItem Header="{local:UiText Guide.Recommended}" ToolTip="{local:UiText Main.RecommendedTip}">
+    <Border Background="{DynamicResource ThemeSurface}" Padding="4,12,4,0" Margin="0">
+     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="160"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <StackPanel>
+       <DockPanel><ComboBox x:Name="EnginePlayers" Background="{DynamicResource ThemePrimaryPickerFill}" DockPanel.Dock="Right" Width="360" MaxWidth="360" MaxDropDownHeight="360" SelectionChanged="EnginePlayers_Changed"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" ToolTip="{Binding Label}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource ThemeText}"/></DataTemplate></ComboBox.ItemTemplate></ComboBox><TextBlock x:Name="EngineHeading" Text="{local:UiText Main.PlayerAttributes}" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{local:UiText Main.FieldOwnerCheck}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="15,0,0,0"/></DockPanel>
+       <DockPanel x:Name="EngineObjectSearch" Visibility="Collapsed" Margin="0,6,0,3"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="EngineObjectBack" Content="{local:UiText Trainer.Back}" Click="EngineObjectBack_Click" IsEnabled="False"/><Button x:Name="EngineReference" Content="{local:UiText Main.InspectRef}" Click="EngineReference_Click" IsEnabled="False" ToolTip="{local:UiText Main.InspectRefTip}"/></StackPanel><TextBlock Text="{local:UiText Main.FindObject}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="0,0,10,0"/><TextBox x:Name="EngineObjectFilter" HorizontalAlignment="Stretch" MaxLength="128" ToolTip="{local:UiText Main.FindObjectTip}"/></DockPanel>
+       <Border x:Name="EngineDiscoveryPanel" Visibility="Collapsed" Background="{DynamicResource ThemeSelected}" BorderBrush="{DynamicResource ThemeAccentBorder}" BorderThickness="1" CornerRadius="6" Padding="12,9" Margin="0,8,0,5">
+        <StackPanel><DockPanel><TextBlock x:Name="EngineDiscoveryPercent" DockPanel.Dock="Right" Foreground="{DynamicResource ThemeAccent}" FontWeight="Bold" FontSize="16" Typography.NumeralAlignment="Tabular" Margin="15,0,0,0"/><TextBlock x:Name="EngineDiscoveryStage" Text="{local:UiText Main.DiscoveringAttrs}" FontWeight="SemiBold" FontSize="15" Foreground="{DynamicResource ThemeText}"/></DockPanel>
+         <ProgressBar x:Name="EngineDiscoveryBar" Minimum="0" Maximum="100" Height="9" Margin="0,7,0,6" Foreground="{DynamicResource ThemeAccent}" Background="{DynamicResource ThemeInput}" BorderThickness="0" AutomationProperties.Name="{local:UiText Main.DiscoveryProgressAuto}"/>
+         <TextBlock x:Name="EngineDiscoveryDetail" Foreground="{DynamicResource ThemeMuted}" FontSize="12" TextWrapping="Wrap"/>
+        </StackPanel>
+       </Border>
+       <!-- Detailed discovery status is shown once in the bottom StatusText bar to preserve vertical space for the attributes table. -->
+       <TextBlock x:Name="EngineStatus" Visibility="Collapsed" Text="{local:UiText Main.EngineLayoutHint}"/>
+       <Expander x:Name="EngineFieldNameHintsPanel" Header="{local:UiText Trainer.FieldHints}" Foreground="{DynamicResource ThemeWarn}" Visibility="Collapsed" Margin="0,0,0,8">
+        <StackPanel Margin="20,6,0,0">
+         <TextBlock x:Name="EngineFieldNameHintsSummary" Foreground="{DynamicResource ThemeMuted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
+         <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl x:Name="EngineFieldNameHintItems" ItemTemplate="{StaticResource FieldNameHintTemplate}"/>
+         </ScrollViewer>
+        </StackPanel>
+       </Expander>
+      </StackPanel>
+      <Grid x:Name="EngineCards" Grid.Row="1" Visibility="Collapsed"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+       <Button x:Name="EngineHealthCard" Style="{StaticResource EngineCardButton}" Background="{DynamicResource ThemeGoodSurface}" Click="EngineQuickEdit_Click" IsEnabled="False" ToolTip="{local:UiText Main.HealthCardTip}"><StackPanel><DockPanel><TextBlock x:Name="HealthLabel" Text="{local:UiText Main.HealthRunLabel}" FontSize="16"/><TextBlock x:Name="HealthActionHint" Text="{local:UiText Main.WaitingRead}" Foreground="{DynamicResource ThemeSubtle}" FontSize="11" Margin="12,0,0,0" VerticalAlignment="Center"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><TextBlock x:Name="HealthCurrent" Text="—" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource ThemeGood}"/><TextBlock x:Name="HealthMaximum" FontSize="20" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" ToolTip="{local:UiText Main.MaxHealthTip}"/></StackPanel></DockPanel><DockPanel><TextBlock x:Name="HealthType" Text="{local:UiText Main.WaitingRead}" Foreground="{DynamicResource ThemeSubtle}" FontSize="11"/><TextBlock x:Name="HealthHistory" Text="{local:UiText Main.HistoryBlank}" Foreground="{DynamicResource ThemeMuted}" FontSize="11" Typography.NumeralAlignment="Tabular" Margin="12,0,0,0" HorizontalAlignment="Right"/></DockPanel></StackPanel></Button>
+       <Button x:Name="EngineMoneyCard" Grid.Column="2" Style="{StaticResource EngineCardButton}" Background="{DynamicResource ThemeWarnSurface}" Click="EngineQuickEdit_Click" IsEnabled="False" ToolTip="{local:UiText Main.MoneyCardTip}"><StackPanel><DockPanel><TextBlock Text="{local:UiText Main.MoneyLabel}" FontSize="16"/><TextBlock x:Name="MoneyActionHint" Text="{local:UiText Main.WaitingRead}" Foreground="{DynamicResource ThemeMuted}" FontSize="11" Margin="12,0,0,0" VerticalAlignment="Center"/><TextBlock x:Name="MoneyCurrent" Text="—" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource ThemeWarn}" HorizontalAlignment="Right"/></DockPanel><DockPanel><TextBlock x:Name="MoneyType" Text="{local:UiText Main.WaitingRead}" Foreground="{DynamicResource ThemeMuted}" FontSize="11"/><TextBlock x:Name="MoneyHistory" Text="{local:UiText Main.HistoryBlank}" Foreground="{DynamicResource ThemeMuted}" FontSize="11" Typography.NumeralAlignment="Tabular" Margin="12,0,0,0" HorizontalAlignment="Right"/></DockPanel></StackPanel></Button>
+      </Grid>
+      <StackPanel Grid.Row="2" Margin="0,8,0,6">
+       <DockPanel><TextBox x:Name="EngineFilter" AutomationProperties.Name="{local:UiText Main.FilterFieldTip}" DockPanel.Dock="Right" Width="230" ToolTip="{local:UiText Main.FilterFieldTip}" TextChanged="EngineFilter_Changed"/><ComboBox x:Name="EngineGroup" AutomationProperties.Name="{local:UiText Main.FilterCategoryTip}" DockPanel.Dock="Right" Width="105" Margin="0,0,8,0" SelectedIndex="0" SelectionChanged="EngineGroup_Changed" ToolTip="{local:UiText Main.FilterCategoryTip}"><ComboBoxItem><TextBlock Text="{local:UiText Main.AllAttrs}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{local:UiText Main.PrimaryAttrs}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{local:UiText Main.SecondaryAttrs}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{local:UiText Main.OtherFields}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem></ComboBox><TextBlock DockPanel.Dock="Right" Text="{local:UiText Main.FilterAttrs}" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource ThemeMuted}"/><WrapPanel VerticalAlignment="Center"><Button Content="{local:UiText Main.Redetect}" Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}" Click="EngineStart_Click"/><Button Content="{local:UiText Main.PauseRead}" Click="EngineStop_Click"/><CheckBox x:Name="EngineContinuousScan" Content="{local:UiText Main.ContinuousScan}" ToolTip="{local:UiText Main.ContinuousScanTip}" Foreground="{DynamicResource ThemeText}" VerticalAlignment="Center" Margin="10,0,0,0" Checked="EngineContinuousScan_Changed" Unchecked="EngineContinuousScan_Changed"/></WrapPanel></DockPanel>
+       <DockPanel x:Name="WavePresetPanel" Margin="0,7,0,0" Visibility="Collapsed"><TextBlock x:Name="WavePresetState" DockPanel.Dock="Right" Text="{local:UiText Main.WaveDefaultHint}" Foreground="{DynamicResource ThemeSubtle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/><StackPanel Orientation="Horizontal"><TextBlock Text="{local:UiText Main.WaveCountdown}" Foreground="{DynamicResource ThemeAccent}" VerticalAlignment="Center" Margin="0,0,9,0"/><TextBlock x:Name="WavePresetCurrent" Text="{local:UiText Main.Unrecognized}" Foreground="{DynamicResource ThemeText}" VerticalAlignment="Center" Margin="0,0,14,0"/><TextBlock Text="{local:UiText Main.NextWaveTarget}" Foreground="{DynamicResource ThemeSubtle}" VerticalAlignment="Center"/><TextBox x:Name="WavePresetValue" Text="3" Width="55" Margin="6,0,4,0" ToolTip="{local:UiText Main.NextWaveTip}"/><TextBlock Text="{local:UiText Main.UnitSec}" Foreground="{DynamicResource ThemeSubtle}" VerticalAlignment="Center" Margin="0,0,8,0"/><Button x:Name="WavePresetArm" Content="{local:UiText Main.ArmNextWave}" Click="WavePresetArm_Click" IsEnabled="False" Margin="0,0,6,0"/><Button x:Name="WavePresetCancel" Content="{local:UiText Main.CancelArm}" Click="WavePresetCancel_Click" IsEnabled="False"/></StackPanel></DockPanel>
+      </StackPanel>
+      <TabControl x:Name="EngineViewTabs" AutomationProperties.Name="{local:UiText Main.EngineViewAuto}" Grid.Row="3" Background="{DynamicResource ThemeSurface}" BorderThickness="0">
+       <TabItem Header="{local:UiText Trainer.Attributes}" Style="{StaticResource WorkbenchSectionTab}"><DockPanel>
+       <DockPanel x:Name="EngineObservationPanel" DockPanel.Dock="Top" Margin="8,5" Visibility="Collapsed">
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+         <ComboBox x:Name="EngineObservationEvent" SelectedIndex="0" Width="105" AutomationProperties.Name="{local:UiText Main.PlayEventsAuto}">
+          <ComboBoxItem Tag="damage" Content="{local:UiText Main.EventHurt}"/><ComboBoxItem Tag="gain" Content="{local:UiText Main.EventGain}"/><ComboBoxItem Tag="spend" Content="{local:UiText Main.EventSpend}"/>
+         </ComboBox>
+         <CheckBox x:Name="EngineObservationMultiple" Content="{local:UiText Main.EventMultiObj}" Foreground="{DynamicResource ThemeText}" Margin="8,0,0,0" VerticalAlignment="Center"
+                   Visibility="Collapsed" Click="EngineObservationMultiple_Click"/>
+         <Button x:Name="EngineObservationAction" Content="{local:UiText Main.RecordBefore}" Margin="6,0" Click="EngineObservation_Click"/>
+         <Button x:Name="EngineObservationCancel" Content="{local:UiText Main.Cancel}" Margin="0,0,8,0" Click="EngineObservationCancel_Click" Visibility="Collapsed"/>
+        </StackPanel>
+        <TextBlock x:Name="EngineObservationText" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+       </DockPanel>
+       <TextBlock x:Name="EngineReadOnlyEvidence" DockPanel.Dock="Bottom" Margin="8,6,8,3" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="60" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Visibility="Collapsed"/>
+       <DataGrid x:Name="EngineFields" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="False" SelectionMode="Extended" SelectionUnit="FullRow" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource ThemeLine}" Background="{DynamicResource ThemeSurface}" RowBackground="{DynamicResource ThemeSurface}" AlternatingRowBackground="{DynamicResource ThemeRaised}" Foreground="{DynamicResource ThemeText}" BorderThickness="0" EnableRowVirtualization="True" RowHeight="26" ColumnHeaderHeight="30" SelectionChanged="EngineField_Changed">
+       <DataGrid.Resources><Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="Padding" Value="8,3"/><Setter Property="ToolTip" Value="{local:PlayerField detail}"/></Style><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="Padding" Value="8,4"/></Style></DataGrid.Resources>
+       <DataGrid.Columns><DataGridTextColumn Header="{local:UiText Main.ColGuess}" Binding="{local:PlayerField guess}" Width="1.05*"/><DataGridTextColumn Header="{local:UiText Save.FieldName}" Binding="{local:PlayerField name}" Width="2.6*"/><DataGridTextColumn Header="{local:UiText Main.ColId}" Binding="{Binding DisplayNumber}" Width="55"/><DataGridTextColumn Header="{local:UiText Save.Type}" Binding="{local:PlayerField type}" Width="85"/><DataGridTextColumn Header="{local:UiText Main.ColVal3s}" Binding="{Binding DisplayThreeSeconds}" Width="1*"/><DataGridTextColumn Header="{local:UiText Main.ColVal1s}" Binding="{Binding DisplayOneSecond}" Width="1*"/><DataGridTextColumn Header="{local:UiText Main.ColCurrentVal}" Binding="{Binding DisplayValue}" Width="148"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextAlignment" Value="Right"/><Setter Property="ToolTip" Value="{local:PlayerField valuehint}"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn></DataGrid.Columns>
+      </DataGrid></DockPanel></TabItem>
+       <TabItem Style="{StaticResource WorkbenchSectionTab}"><TabItem.Header><TextBlock x:Name="EngineLocksHeader" Text="{local:UiText Main.LockListZero}"/></TabItem.Header>
+        <DataGrid x:Name="EngineLocks" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="False" HeadersVisibility="Column" Background="{DynamicResource ThemeSurface}" RowBackground="{DynamicResource ThemeSurface}" AlternatingRowBackground="{DynamicResource ThemeRaised}" Foreground="{DynamicResource ThemeText}" BorderThickness="0" EnableRowVirtualization="True" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource ThemeLine}">
+         <DataGrid.CellStyle><Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="Padding" Value="6,1"/><Setter Property="ToolTip" Value="{Binding Message}"/></Style></DataGrid.CellStyle>
+         <DataGrid.Columns>
+          <DataGridTextColumn Header="{local:UiText Main.ColGuessAttr}" Binding="{Binding Label}" Width="1*"/>
+          <DataGridTextColumn Header="{local:UiText Save.FieldName}" Binding="{Binding Field}" Width="1.3*"/>
+          <DataGridTextColumn Header="{local:UiText Main.ColFixedVal}" Binding="{Binding ShownValue}" Width="65"/>
+          <DataGridTextColumn Header="{local:UiText Main.ColCurrShort}" Binding="{Binding ShownCurrent}" Width="65"/>
+          <DataGridTextColumn Header="{local:UiText Experience.State}" Binding="{Binding State}" Width="110"/>
+          <DataGridTextColumn Header="{local:UiText Main.ColNote}" Binding="{Binding Message}" Width="1.8*"/>
+          <DataGridTemplateColumn Header="{local:UiText Main.ColItemActions}" Width="180"><DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel Orientation="Horizontal">
+           <Button Content="{local:UiText Main.BtnEditVal}" Tag="edit" Click="EngineLockRow_Click" Padding="7,4" Margin="0,2,4,2"/>
+           <Button Content="{local:UiText Main.BtnUnlock}" Tag="disable" Click="EngineLockRow_Click" Padding="7,4" Margin="0,2,4,2"/>
+           <Button Content="{local:UiText Trainer.Remove}" Tag="remove" Click="EngineLockRow_Click" Padding="7,4" Margin="0,2,0,2"/>
+          </StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+         </DataGrid.Columns>
+        </DataGrid>
+       </TabItem>
+       <TabItem Header="{local:UiText Main.DiagExpander}" Style="{StaticResource WorkbenchSectionTab}">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Margin="4,6">
+           <WrapPanel>
+            <TextBox x:Name="DiagnosticKeyword" Width="150" MaxLength="128" Margin="0,0,6,4"
+                     TextChanged="DiagnosticFilter_Changed" AutomationProperties.Name="{local:UiText Main.DiagKeywordAuto}"
+                     ToolTip="{local:UiText Main.DiagSearchTip}"/>
+            <ComboBox x:Name="DiagnosticKind" Width="152" SelectedIndex="0" Margin="0,0,6,4"
+                      SelectionChanged="DiagnosticFilter_Changed" AutomationProperties.Name="{local:UiText Main.DiagTypeAuto}">
+             <ComboBoxItem Content="{local:UiText Main.DiagAll}"/><ComboBoxItem Content="{local:UiText Main.DiagWarnOnly}"/>
+            </ComboBox>
+            <Button x:Name="CopySupportSummaryButton" Content="{local:UiText Support.Copy}" Click="SupportSummary_Click"
+                    AutomationProperties.Name="{local:UiText Support.Copy}" ToolTip="{local:UiText Support.Help}" Margin="0,0,6,4"/>
+            <Button Content="{local:UiText Main.PreviewCopyDiag}" Click="CopyDiagnostics_Click" Margin="0,0,6,4"/>
+            <Button Content="{local:UiText Main.PreviewExportDiag}" Click="ExportDiagnostics_Click" Margin="0,0,0,4"/>
+           </WrapPanel>
+           <TextBox x:Name="SupportResult" IsReadOnly="True" Visibility="Collapsed" MaxHeight="112" TextWrapping="Wrap"
+                    VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{local:UiText Support.Help}" AutomationProperties.LiveSetting="Polite"/>
+           <TextBlock Text="{local:UiText Main.DiagLimitHint}"
+                      TextWrapping="Wrap" Foreground="{DynamicResource ThemeMuted}"/>
+           <TextBlock x:Name="EngineDiagnosticSummary" Text="{local:UiText Main.DiagEmpty}" TextWrapping="Wrap" Foreground="{DynamicResource ThemeWarn}" Margin="0,4,0,4"/>
+          </StackPanel>
+         <DataGrid x:Name="EngineDiagnosticRows" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" Background="{DynamicResource ThemeSurface}" RowBackground="{DynamicResource ThemeSurface}" AlternatingRowBackground="{DynamicResource ThemeRaised}" Foreground="{DynamicResource ThemeText}" BorderThickness="0" EnableRowVirtualization="True" RowHeight="26">
+          <DataGrid.CellStyle><Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="Padding" Value="6,1"/><Setter Property="ToolTip" Value="{Binding Details}"/></Style></DataGrid.CellStyle>
+          <DataGrid.Columns><DataGridTextColumn Header="{local:UiText Main.ColTime}" Binding="{Binding Time}" Width="100"/><DataGridTextColumn Header="{local:UiText Save.FieldName}" Binding="{Binding Field}" Width="1.2*"/><DataGridTextColumn Header="{local:UiText Save.Before}" Binding="{Binding Before}" Width="60"/><DataGridTextColumn Header="{local:UiText Trainer.Target}" Binding="{Binding Target}" Width="60"/><DataGridTextColumn Header="{local:UiText Main.ColReadBack}" Binding="{Binding Observed}" Width="60"/><DataGridTextColumn Header="{local:UiText Main.ColVerifyState}" Binding="{Binding Verification}" Width="170"/><DataGridTextColumn Header="{local:UiText Main.ColEvidenceNote}" Binding="{Binding Message}" Width="2*"/></DataGrid.Columns>
+         </DataGrid>
+        </DockPanel>
+       </TabItem>
+       <TabItem x:Name="EngineBatchResults" Header="{local:UiText Main.ColObsResult}" Visibility="Collapsed" Style="{StaticResource WorkbenchSectionTab}">
+        <Grid Margin="8,4">
+         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+         <TextBlock x:Name="EngineBatchSummary" Foreground="{DynamicResource ThemeMuted}" Margin="0,4,0,8" TextWrapping="Wrap"
+                    ToolTip="{Binding ToolTip, ElementName=EngineBatchResults}"/>
+         <DataGrid x:Name="EngineBatchChanges" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                   CanUserSortColumns="False" RowHeight="26" ColumnHeaderHeight="30" EnableRowVirtualization="True"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                   Background="{DynamicResource ThemeSurface}" RowBackground="{DynamicResource ThemeSurface}" AlternatingRowBackground="{DynamicResource ThemeRaised}" Foreground="{DynamicResource ThemeText}" GridLinesVisibility="Horizontal">
+          <DataGrid.CellStyle><Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="Padding" Value="6,3"/></Style></DataGrid.CellStyle>
+          <DataGrid.Columns>
+           <DataGridTextColumn Header="{local:UiText Main.ColObject}" Binding="{Binding Object}" Width="2*" MinWidth="145"/>
+           <DataGridTextColumn Header="{local:UiText Save.Field}" Binding="{Binding Field}" Width="2*" MinWidth="130"/>
+           <DataGridTextColumn Header="{local:UiText Save.Type}" Binding="{Binding Storage}" Width="80"/>
+           <DataGridTextColumn Header="{local:UiText Save.Before}" Binding="{Binding Before}" Width="100"/>
+           <DataGridTextColumn Header="{local:UiText Save.After}" Binding="{Binding After}" Width="100"/>
+           <DataGridTextColumn Header="{local:UiText Main.ColObserve}" Binding="{Binding Status}" Width="1.6*" MinWidth="125"/>
+          </DataGrid.Columns>
+         </DataGrid>
+        </Grid>
+       </TabItem>
+      </TabControl>
+      <StackPanel x:Name="EngineWritePanel" Grid.Row="4" Margin="0,6,0,0">
+       <StackPanel x:Name="EngineEditPanel"><StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex, ElementName=EngineViewTabs}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+       <TextBlock x:Name="EngineSelected" Text="{local:UiText Main.SelectAttrHint}" Foreground="{DynamicResource ThemeMuted}" TextTrimming="CharacterEllipsis"/>
+        <WrapPanel Margin="0,5,0,0">
+         <TextBox x:Name="EngineValue" AutomationProperties.Name="{local:UiText Main.NewValueTip}" Width="170" KeyDown="EngineValue_KeyDown" ToolTip="{local:UiText Main.NewValueTip}"/>
+         <Button x:Name="EngineTrial" Content="{local:UiText Trainer.Apply}" Click="EngineTrial_Click" IsEnabled="False" Margin="8,0,6,0"/>
+         <Button x:Name="EngineProbeWriteButton" Content="{local:UiText Probe.Button}" Click="EngineProbeWrite_Click" IsEnabled="False" Margin="0,0,6,0"
+                 ToolTip="{local:UiText Probe.EngineTip}"/>
+         <Button x:Name="EngineProbeRevertButton" Content="{local:UiText Probe.Revert}" Click="EngineProbeRevert_Click" Visibility="Collapsed" Margin="0,0,8,0"
+                 Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}" BorderThickness="0"
+                 ToolTip="{local:UiText Probe.RevertTip}"/>
+         <Button x:Name="EngineLockButton" Content="{local:UiText Main.ConfirmLock}" Click="EngineLock_Click" IsEnabled="False" Margin="0,0,12,0" ToolTip="{local:UiText Main.ConfirmLockTip}"/>
+         <Button x:Name="AddEngineToCustomTable" Content="{local:UiText Main.AddToTtcTable}" Click="AddEngineToCustomTable_Click" IsEnabled="False"
+                 ToolTip="{local:UiText Main.AddToTtcTableTip}"/>
+         <Button x:Name="SendAutoToExportButton" Content="{local:UiText Main.SendAutoExport}" Click="SendAutoToExport_Click" Margin="8,0,0,0"
+                 ToolTip="{local:UiText Main.SendAutoExportTip}"/>
+         <Button x:Name="EngineUnsatisfiedButton" Content="{local:UiText Trouble.Entry}" Click="OpenTroubleshootDrawer_Click" Visibility="Collapsed"
+                 Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}" BorderThickness="0" Padding="11,6" Margin="8,0,0,0"
+                 ToolTip="{local:UiText Trouble.EngineTip}"/>
+         <CheckBox x:Name="EnginePaused" Visibility="Collapsed" Content="{local:UiText Main.PausedInGame}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Checked="EnginePaused_Changed" Unchecked="EnginePaused_Changed"/>
+        </WrapPanel>
+       </StackPanel>
+       <TextBlock x:Name="EngineLockStateText" MaxHeight="32" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Text="{local:UiText Main.NotLocked}" Foreground="{DynamicResource ThemeAccent}" TextWrapping="Wrap" FontSize="12" Margin="0,5,0,0"/>
+       <TextBlock x:Name="EngineWriteStatus" MaxHeight="38" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Text="{local:UiText Main.FieldOpsPlaceholder}" Foreground="{DynamicResource ThemeWarn}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+      </StackPanel>
+      <Expander x:Name="EngineEvidenceDetails" Expanded="CompatibilityLayout_Changed" Collapsed="CompatibilityLayout_Changed" Grid.Row="5" Header="{local:UiText Main.DetectBasisExpander}" Foreground="{DynamicResource ThemeMuted}" Margin="0,6,0,0"><StackPanel Margin="20,5,0,0"><TextBlock x:Name="EngineEvidence" MaxHeight="36" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Text="{local:UiText Main.DetectBasisLine1}" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap"/><TextBlock x:Name="EngineLimits" MaxHeight="30" TextWrapping="Wrap" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Text="{local:UiText Main.DetectBasisLine2}" Foreground="{DynamicResource ThemeSubtle}" FontSize="12" Margin="0,4,0,0"/></StackPanel></Expander>
+     </Grid>
+    </Border>
+   </TabItem>
+   <TabItem x:Name="ManualScanTab" Header="{local:UiText Guide.Scanner}" PreviewKeyDown="ManualScanTab_PreviewKeyDown">
+    <Grid Margin="4,12,4,0">
+     <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition x:Name="ScanResultsLayoutRow" Height="*" MinHeight="232"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition x:Name="CustomTableLayoutRow" Height="1.15*" MinHeight="328"/>
+     </Grid.RowDefinitions>
+     <Border Background="{DynamicResource ThemeRaised}" BorderBrush="{DynamicResource ThemeLine}"
+             BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
+      <StackPanel>
+       <DockPanel Margin="0,0,0,6">
+        <Button x:Name="ManualSearchGuideButton" Content="{local:UiText Main.ScanTutorial}" Margin="10,0,0,0"
+                Padding="10,5" DockPanel.Dock="Right" Click="ManualSearchGuide_Click"/>
+        <TextBlock x:Name="PlayerScanSteps" Text="{local:UiText PlayerScan.Steps}" FontSize="13" FontWeight="SemiBold"
+                   TextWrapping="Wrap" Foreground="{DynamicResource ThemeText}" VerticalAlignment="Center"/>
+       </DockPanel>
+       <WrapPanel x:Name="ExactScanControls" Margin="0,0,0,5">
+        <TextBlock Text="{local:UiText Main.ValueLabel}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+        <ComboBox x:Name="ScanCompareChoice" Width="68" Margin="0,0,5,0" SelectedIndex="0" Padding="5,4"
+                  AutomationProperties.Name="{local:UiText Ce.CompareAuto}" ToolTip="{local:UiText Ce.CompareTip}">
+         <ComboBoxItem Content="{local:UiText Ce.ModeExact}" Tag="Exact"/>
+         <ComboBoxItem Content="{local:UiText Ce.ModeBetween}" Tag="Between"/>
+         <ComboBoxItem Content="{local:UiText Ce.ModeIncBy}" Tag="IncreasedBy"/>
+         <ComboBoxItem Content="{local:UiText Ce.ModeDecBy}" Tag="DecreasedBy"/>
+         <ComboBoxItem Content="{local:UiText Ce.ModeChanged}" Tag="Changed"/>
+        </ComboBox>
+        <TextBox x:Name="FilterValue" Width="96" Margin="0,0,6,0" KeyDown="FilterValue_KeyDown" AutomationProperties.Name="{local:UiText Main.ScanValueAuto}"
+                 ToolTip="{local:UiText Main.ScanValueTip}"/>
+        <TextBlock Text="{local:UiText Save.Type}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+        <ComboBox x:Name="ExactNumberType" Width="88" Margin="0,0,6,0" SelectedIndex="0" Padding="5,4"
+                  AutomationProperties.Name="{local:UiText Main.ScanTypeAuto}" ToolTip="{Binding SelectedItem.ToolTip,RelativeSource={RelativeSource Self}}"
+                  AutomationProperties.HelpText="{Binding SelectedItem.ToolTip,RelativeSource={RelativeSource Self}}">
+         <ComboBoxItem Content="{local:UiText Main.AutoType}" ToolTip="{local:UiText PlayerScan.Auto}" AutomationProperties.HelpText="{Binding ToolTip,RelativeSource={RelativeSource Self}}"/>
+         <ComboBoxItem Content="Int32" Tag="Int32" ToolTip="{local:UiText PlayerScan.Int32}" AutomationProperties.HelpText="{Binding ToolTip,RelativeSource={RelativeSource Self}}"/>
+         <ComboBoxItem Content="Int64" Tag="Int64" ToolTip="{local:UiText PlayerScan.Int64}" AutomationProperties.HelpText="{Binding ToolTip,RelativeSource={RelativeSource Self}}"/>
+         <ComboBoxItem Content="Float32" Tag="Float32" ToolTip="{local:UiText PlayerScan.Float32}" AutomationProperties.HelpText="{Binding ToolTip,RelativeSource={RelativeSource Self}}"/>
+         <ComboBoxItem Content="Float64" Tag="Float64" ToolTip="{local:UiText PlayerScan.Float64}" AutomationProperties.HelpText="{Binding ToolTip,RelativeSource={RelativeSource Self}}"/>
+         <ComboBoxItem Content="Int16" Tag="Int16" ToolTip="{local:UiText PlayerScan.Int16}" AutomationProperties.HelpText="{Binding ToolTip,RelativeSource={RelativeSource Self}}"/>
+         <ComboBoxItem Content="UInt16" Tag="UInt16" ToolTip="{local:UiText PlayerScan.UInt16}" AutomationProperties.HelpText="{Binding ToolTip,RelativeSource={RelativeSource Self}}"/>
+         <ComboBoxItem Content="Byte" Tag="Byte" ToolTip="{local:UiText PlayerScan.Byte}" AutomationProperties.HelpText="{Binding ToolTip,RelativeSource={RelativeSource Self}}"/>
+         <ComboBoxItem Content="{local:UiText Ce.TypeAob}" Tag="Aob" ToolTip="{local:UiText PlayerScan.Aob}" AutomationProperties.HelpText="{Binding ToolTip,RelativeSource={RelativeSource Self}}"/>
+         <ComboBoxItem Content="{local:UiText Ce.TypeUtf8}" Tag="Utf8" ToolTip="{local:UiText PlayerScan.Utf8}" AutomationProperties.HelpText="{Binding ToolTip,RelativeSource={RelativeSource Self}}"/>
+         <ComboBoxItem Content="{local:UiText Ce.TypeUtf16}" Tag="Utf16" ToolTip="{local:UiText PlayerScan.Utf16}" AutomationProperties.HelpText="{Binding ToolTip,RelativeSource={RelativeSource Self}}"/>
+        </ComboBox>
+        <Button x:Name="BtnNewExactScan" Content="{local:UiText Main.NewScan}" Padding="8,5" Margin="0,0,5,0" Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}"
+                Click="Exact_Click" ToolTip="{local:UiText Main.NewScanTip}"/>
+        <Button x:Name="BtnRefineExactScan" Content="{local:UiText Main.RefineScan}" Padding="8,5" Margin="0,0,5,0" Click="Filter_Click" ToolTip="{local:UiText Main.RefineScanTip}"/>
+        <Button x:Name="UndoScanButton" Content="{local:UiText Ce.UndoScan}" Padding="8,5" Margin="0,0,5,0" Click="UndoScan_Click" IsEnabled="False" ToolTip="{local:UiText Ce.UndoScanTip}"/>
+        <Button x:Name="BtnRestartScan" Content="{local:UiText Main.RestartScan}" Padding="8,5" Margin="0,0,5,0" Click="Start_Click" ToolTip="{local:UiText Main.RestartScanTip}"/>
+        <Button x:Name="BtnPauseUnlock" Content="{local:UiText Main.PauseUnlock}" Padding="8,5" Margin="0" Click="Pause_Click"/>
+       </WrapPanel>
+       <Expander x:Name="AdvancedScanExpander" Header="{local:UiText Ux.AdvancedScanHeader}" IsExpanded="False"
+                 Foreground="{DynamicResource ThemeMuted}" Margin="0,0,0,5"
+                 Expanded="AdvancedScanExpander_Toggled" Collapsed="AdvancedScanExpander_Toggled">
+        <WrapPanel x:Name="GroupedScanControls" Margin="16,5,0,2">
+         <TextBlock Text="{local:UiText Main.GroupedLabel}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+         <TextBox x:Name="GroupedValuesBox" Width="210" Margin="0,0,8,0" MaxLength="120"
+                  AutomationProperties.Name="{local:UiText Main.GroupedInputAuto}"
+                  ToolTip="{local:UiText Main.GroupedTip}"/>
+         <ComboBox x:Name="GroupedWindowChoice" Width="96" SelectedIndex="1" Margin="0,0,8,0"
+                   AutomationProperties.Name="{local:UiText Main.GroupedWinAuto}">
+          <ComboBoxItem Content="{local:UiText Main.Win128}" Tag="128"/>
+          <ComboBoxItem Content="{local:UiText Main.Win256}" Tag="256"/>
+          <ComboBoxItem Content="{local:UiText Main.Win512}" Tag="512"/>
+         </ComboBox>
+         <Button x:Name="GroupedScanButton" Content="{local:UiText Main.GroupedBtn}" Click="GroupedScan_Click"
+                 ToolTip="{local:UiText Main.GroupedBtnTip}"/>
+         <Button x:Name="BlueprintScanButton" Content="{local:UiText Main.BlueprintBtn}" Click="BlueprintScan_Click"
+                 ToolTip="{local:UiText Main.BlueprintTip}"/>
+        </WrapPanel>
+       </Expander>
+       <WrapPanel x:Name="ChangeScanControls">
+        <Button Content="{local:UiText Main.UnknownInit}" Padding="10,5" Margin="0,0,6,0" Click="UnknownInitial_Click" ToolTip="{local:UiText Ce.UnknownFullTip}"/>
+        <Button Content="{local:UiText Main.Increased}" Padding="10,5" Margin="0,0,6,0" Click="Increase_Click"/>
+        <Button Content="{local:UiText Main.Decreased}" Padding="10,5" Margin="0,0,6,0" Click="Decrease_Click"/>
+        <Button Content="{local:UiText Main.Unchanged}" Padding="10,5" Margin="0,0,6,0" Click="Unchanged_Click" ToolTip="{local:UiText Main.DeltaTip}"/>
+        <CheckBox x:Name="RoundObservedValues" Content="{local:UiText Main.CeilDisplay}" VerticalAlignment="Center" Margin="0,0,6,0"
+                  Foreground="{DynamicResource ThemeMuted}"
+                  ToolTip="{local:UiText Main.CeilDisplayTip}"/>
+        <Button Content="{local:UiText Main.NextRange}" Padding="10,5" Margin="0" Click="Next_Click"/>
+       </WrapPanel>
+       <DockPanel Margin="0,6,0,0">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+         <TextBlock x:Name="NumericDiscoveryPercent" Text="" Visibility="Collapsed"
+                    Foreground="{DynamicResource ThemeAccent}" FontWeight="Bold" FontSize="13" Margin="10,0,8,0" VerticalAlignment="Center"/>
+         <Button x:Name="StopScanButton" Content="{local:UiText Main.StopScan}" Visibility="Collapsed"
+                 Background="{DynamicResource ThemeDangerFill}" Foreground="{DynamicResource ThemeAccentOn}"
+                 BorderBrush="{DynamicResource ThemeDangerFill}" FontWeight="SemiBold"
+                 MinHeight="26" Padding="10,3" Margin="8,0,0,0" Click="StopScan_Click"
+                 ToolTip="{local:UiText Main.StopScanTip}"/>
+        </StackPanel>
+        <TextBlock x:Name="NumericActivityText" Text="{local:UiText Main.WaitObserve}" Foreground="{DynamicResource ThemeGood}"
+                   MaxHeight="34" TextWrapping="Wrap" VerticalAlignment="Center" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+       </DockPanel>
+       <ProgressBar x:Name="NumericActivityBar" Minimum="0" Maximum="100" Height="8" Margin="0,5,0,0" Visibility="Collapsed"
+                    Foreground="{DynamicResource ThemeAccent}" Background="{DynamicResource ThemeInput}" BorderThickness="0"
+                    AutomationProperties.Name="{local:UiText Main.ScanStatusAuto}"/>
+       <TextBlock x:Name="NumericUnitHint" Text="{local:UiText Main.ScaleUnitHint}"
+                  TextWrapping="Wrap" Foreground="{DynamicResource ThemeMuted}" FontSize="12" Margin="0,4,0,0"/>
+       <Expander x:Name="FieldNameHintsPanel" Header="{local:UiText Trainer.FieldHints}" Foreground="{DynamicResource ThemeWarn}"
+                 Visibility="Collapsed" Margin="0,5,0,0" Expanded="CompatibilityLayout_Changed" Collapsed="CompatibilityLayout_Changed">
+        <StackPanel Margin="20,6,0,0">
+         <TextBlock x:Name="FieldNameHintsSummary" Foreground="{DynamicResource ThemeMuted}" FontSize="12"
+                    TextWrapping="Wrap" Margin="0,0,0,6"/>
+         <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl x:Name="FieldNameHintItems" ItemTemplate="{StaticResource FieldNameHintTemplate}"/>
+         </ScrollViewer>
+        </StackPanel>
+       </Expander>
+      </StackPanel>
+     </Border>
+     <Grid Grid.Row="1">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="80"/></Grid.RowDefinitions>
+      <WrapPanel Margin="0,0,0,5">
+       <TextBlock Text="{local:UiText Main.DisplayFilter}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+       <ComboBox x:Name="CandidateNumberFilter" Width="92" SelectedIndex="0" Margin="0,0,8,0"
+                 AutomationProperties.Name="{local:UiText Main.DisplayTypeAuto}" SelectionChanged="ScanDisplayFilter_Changed">
+        <ComboBoxItem Content="{local:UiText Experience.All}"/>
+        <ComboBoxItem Content="{local:UiText Main.IntOnly}"/>
+        <ComboBoxItem Content="{local:UiText Main.FloatOnly}"/>
+       </ComboBox>
+       <CheckBox x:Name="CandidateNonnegative" Content="{local:UiText Main.NonNegativeOnly}" VerticalAlignment="Center" Margin="0,0,8,0"
+                 Foreground="{DynamicResource ThemeMuted}" Checked="ScanDisplayFilter_Changed" Unchecked="ScanDisplayFilter_Changed"/>
+       <CheckBox x:Name="CandidateHideNoise" Content="{local:UiText Main.HideNoise}" IsChecked="True" VerticalAlignment="Center" Margin="0,0,8,0"
+                 Foreground="{DynamicResource ThemeMuted}" Checked="ScanDisplayFilter_Changed" Unchecked="ScanDisplayFilter_Changed"
+                 ToolTip="{local:UiText Main.HideNoiseTip}"/>
+       <TextBox x:Name="CandidateKeyword" Width="108" MaxLength="80" Margin="0,0,8,0" TextChanged="ScanDisplayFilter_Changed"
+                AutomationProperties.Name="{local:UiText Main.CandSearchAuto}" ToolTip="{local:UiText Main.CandSearchTip}"/>
+       <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+        <TextBlock Text="{local:UiText Main.MinLabel}" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{DynamicResource ThemeMuted}"/>
+        <TextBox x:Name="CandidateMinimum" Width="68" MaxLength="48" TextChanged="ScanDisplayFilter_Changed"
+                 AutomationProperties.Name="{local:UiText Main.MinAuto}" ToolTip="{local:UiText Main.MinTip}"/>
+       </StackPanel>
+       <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+        <TextBlock Text="{local:UiText Main.MaxLabel}" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{DynamicResource ThemeMuted}"/>
+        <TextBox x:Name="CandidateMaximum" Width="68" MaxLength="48" TextChanged="ScanDisplayFilter_Changed"
+                 AutomationProperties.Name="{local:UiText Main.MaxAuto}" ToolTip="{local:UiText Main.MaxTip}"/>
+       </StackPanel>
+       <CheckBox x:Name="CandidateChangedOnly" Content="{local:UiText Main.ChangedOnly}" VerticalAlignment="Center"
+                 Foreground="{DynamicResource ThemeMuted}" Checked="ScanDisplayFilter_Changed" Unchecked="ScanDisplayFilter_Changed"
+                 ToolTip="{local:UiText Main.ChangedOnlyTip}"/>
+      </WrapPanel>
+      <WrapPanel Grid.Row="1" Margin="0,0,0,4">
+        <TextBlock Text="{local:UiText Main.ChangedCandidates}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+        <Button Content="{local:UiText Main.DraftChecklist}" Padding="9,5" Margin="0,0,4,0" Click="OpenObservationDraft_Click" ToolTip="{local:UiText Main.DraftChecklistTip}"/>
+        <Button x:Name="DisambiguateCandidatesButton" Content="{local:UiText Main.AiDisambig}" Padding="9,5" Margin="0,0,6,0" Click="DisambiguateCandidates_Click"
+                ToolTip="{local:UiText Main.AiDisambigTip}"/>
+        <Button x:Name="BisectFreezeToggleButton" Content="{local:UiText Bisect.Entry}" Padding="9,5" Margin="0" Click="BisectFreezeToggle_Click"
+                ToolTip="{local:UiText Bisect.EntryTip}"/>
+        <Button x:Name="ScanUnsatisfiedButton" Content="{local:UiText Trouble.Entry}" Padding="10,5" Margin="6,0,0,0" Click="OpenTroubleshootDrawer_Click" Visibility="Collapsed"
+                Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}" BorderThickness="0"
+                ToolTip="{local:UiText Trouble.ScanTip}"/>
+        <CheckBox x:Name="ShowOther" Content="{local:UiText Main.ShowOtherCands}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center"
+                  Margin="0,0,12,0" Checked="ShowOther_Changed" Unchecked="ShowOther_Changed"/>
+        <TextBlock Text="{local:UiText Main.CandTypeLabel}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+        <ComboBox x:Name="TypeChoice" Width="126" Margin="0,0,8,0" SelectionChanged="TypeChoice_SelectionChanged"
+                  AutomationProperties.Name="{local:UiText Main.CandTypeAuto}" ToolTip="{local:UiText Main.CandTypeTip}">
+         <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" ToolTip="{Binding Label}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource ThemeText}"/></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <Button x:Name="AddNumericSingle" Content="{local:UiText Main.AddToTtcTable}" Click="AddNumericToCustomTable_Click" Margin="0,0,6,0" Padding="10,5"/>
+        <Button x:Name="AddNumericBatch" Content="{local:UiText Main.BatchAddTtc}" IsEnabled="False"
+                Click="AddNumericBatch_Click" Margin="0,0,6,0" Padding="10,5" ToolTip="{local:UiText Main.BatchAddTtcTip}"/>
+        <Button x:Name="SendCandidatesToExportButton" Content="{local:UiText Main.SendCandsExport}"
+                Click="SendCandidatesToExport_Click" Margin="0" Padding="10,5" ToolTip="{local:UiText Main.SendCandsExportTip}"/>
+      </WrapPanel>
+      <StackPanel Grid.Row="2">
+       <Border x:Name="ScanReadyHintBanner" Visibility="Collapsed" Margin="0,2,0,4" Padding="8,5" CornerRadius="6"
+               Background="{DynamicResource ThemeGoodSurface}" BorderBrush="{DynamicResource ThemeGood}" BorderThickness="1">
+        <TextBlock x:Name="ScanReadyHintText" Text="" Foreground="{DynamicResource ThemeText}" FontSize="12" TextWrapping="Wrap"/>
+       </Border>
+       <Border x:Name="BisectFreezeBar" Visibility="Collapsed" Margin="0,2,0,6" Padding="8,6" CornerRadius="6"
+               Background="{DynamicResource ThemeRaised}" BorderBrush="{DynamicResource ThemeAccent}" BorderThickness="1">
+       <StackPanel>
+        <TextBlock x:Name="BisectStatusText" Text="{local:UiText Bisect.Entry}" Foreground="{DynamicResource ThemeAccent}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,5"/>
+        <WrapPanel>
+         <Button x:Name="BisectFreezeFirstButton" Content="{local:UiText Bisect.FreezeFirstDefault}" Click="BisectFreezeFirst_Click" Padding="8,4" Margin="0,0,6,4"/>
+         <Button x:Name="BisectFreezeSecondButton" Content="{local:UiText Bisect.FreezeSecondDefault}" Click="BisectFreezeSecond_Click" Padding="8,4" Margin="0,0,6,4"/>
+         <Button x:Name="BisectHasEffectButton" Content="{local:UiText Bisect.HasEffect}" Click="BisectHasEffect_Click" IsEnabled="False" Padding="8,4" Margin="0,0,6,4"
+                 Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}" BorderThickness="0"/>
+         <Button x:Name="BisectNoEffectButton" Content="{local:UiText Bisect.NoEffect}" Click="BisectNoEffect_Click" IsEnabled="False" Padding="8,4" Margin="0,0,6,4"/>
+         <Button x:Name="BisectUndoButton" Content="{local:UiText Bisect.Undo}" Click="BisectUndo_Click" IsEnabled="False" Padding="8,4" Margin="0,0,6,4"/>
+         <Button x:Name="BisectSelectWinnerButton" Content="{local:UiText Bisect.SelectWinner}" Click="BisectSelectWinner_Click" Visibility="Collapsed" Padding="8,4" Margin="0,0,6,4"
+                 Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}" BorderThickness="0"/>
+         <Button x:Name="BisectCloseButton" Content="{local:UiText Bisect.Close}" Click="BisectClose_Click" Padding="8,4" Margin="0,0,0,4"/>
+        </WrapPanel>
+       </StackPanel>
+      </Border>
+      </StackPanel>
+      <DataGrid Grid.Row="3" x:Name="CandidateGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                CanUserSortColumns="False" SelectionMode="Extended" SelectionUnit="FullRow" HeadersVisibility="Column"
+                GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource ThemeLine}"
+                Background="{DynamicResource ThemeSurface}" RowBackground="{DynamicResource ThemeSurface}"
+                AlternatingRowBackground="{DynamicResource ThemeRaised}" Foreground="{DynamicResource ThemeText}"
+                BorderThickness="0" EnableRowVirtualization="True" SelectionChanged="CandidateGrid_SelectionChanged"
+                PreviewMouseLeftButtonDown="CandidateGrid_PreviewMouseLeftButtonDown" MouseDoubleClick="CandidateGrid_MouseDoubleClick">
+       <DataGrid.ContextMenu>
+        <ContextMenu Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeText}" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="1">
+         <MenuItem Header="{local:UiText Ux.CtxAddTtc}" Click="AddNumericToCustomTable_Click"/>
+         <MenuItem Header="{local:UiText Ux.CtxProbeWrite}" Click="ScanProbeWrite_Click"/>
+         <Separator/>
+         <MenuItem Header="{local:UiText Ux.CtxPtrScan}" Click="OpenPointerScan_Click"/>
+         <MenuItem Header="{local:UiText Ux.CtxReverseHost}" Click="CandidateCtxReverseHost_Click"/>
+         <MenuItem Header="{local:UiText Ux.CtxCaptureWrite}" Click="CandidateCtxCaptureWrite_Click"/>
+         <MenuItem Header="{local:UiText Ux.CtxMemPreview}" Click="OpenMemoryPreview_Click"/>
+        </ContextMenu>
+       </DataGrid.ContextMenu>
+       <DataGrid.Columns>
+        <DataGridTemplateColumn Header="★" Width="40">
+         <DataGridTemplateColumn.CellTemplate><DataTemplate>
+          <Button Content="{Binding StarGlyph}" Click="CandidateStar_Click" FontSize="14" Padding="4,1" MinWidth="24" MinHeight="22"
+                  Background="Transparent" BorderThickness="0" HorizontalAlignment="Center" VerticalAlignment="Center"
+                  ToolTip="{local:UiText Main.StarTip}"
+                  AutomationProperties.Name="{local:UiFormat Table.StarName, DisplayName}">
+           <Button.Style><Style TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource ThemeMuted}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Style.Triggers>
+             <DataTrigger Binding="{Binding IsStarred}" Value="True">
+              <Setter Property="Foreground" Value="{DynamicResource ThemeAccent}"/>
+             </DataTrigger>
+            </Style.Triggers>
+           </Style></Button.Style>
+          </Button>
+         </DataTemplate></DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTextColumn Header="{local:UiText Main.ColCandAttr}" Binding="{Binding DisplayName}" Width="1.1*" MinWidth="88"/>
+        <DataGridTextColumn Header="{local:UiText Main.ColRecentDelta}" Binding="{Binding LastChange}" Width="1.5*" MinWidth="94"/>
+        <DataGridTextColumn Header="{local:UiText Main.Col3sShort}" Binding="{Binding ThreeSeconds}" Width=".8*" MinWidth="74"/>
+        <DataGridTextColumn Header="{local:UiText Main.Col1sShort}" Binding="{Binding OneSecond}" Width=".8*" MinWidth="74"/>
+        <DataGridTextColumn Header="{local:UiText Main.ColCurrShort}" Binding="{Binding Current}" Width=".8*" MinWidth="66"/>
+        <DataGridTextColumn Header="{local:UiText Main.ColTypeAddr}" Binding="{Binding Storage}" Width="1.6*" MinWidth="110"/>
+        <DataGridTextColumn Header="{local:UiText Main.ColVerifyState}" Binding="{Binding State}" Width="1.1*" MinWidth="84"/>
+       </DataGrid.Columns>
+      </DataGrid>
+      <TextBlock x:Name="EmptyText" Grid.Row="3" Text="{local:UiText Ux.EmptyOnboarding}"
+                 HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                 Margin="14,26,14,4" Foreground="{DynamicResource ThemeSubtle}" IsHitTestVisible="False"/>
+     </Grid>
+     <Expander Grid.Row="2" x:Name="CandidateEditDetails" Header="{local:UiText Main.CandDetailExpander}" Foreground="{DynamicResource ThemeMuted}"
+               Margin="0,4,0,8" Expanded="CompatibilityLayout_Changed" Collapsed="CompatibilityLayout_Changed">
+      <StackPanel Margin="20,5,0,0">
+      <WrapPanel>
+       <Button x:Name="InspectNeighbors" Content="{local:UiText Main.ViewNeighborhood}" Click="InspectNeighbors_Click" Margin="0,0,8,0"/>
+       <ComboBox x:Name="NeighborhoodWindowChoice" Width="122" SelectedIndex="0" Margin="0,0,8,0"
+                 AutomationProperties.Name="{local:UiText Main.NeighborhoodRangeAuto}" ToolTip="{local:UiText Main.NeighborhoodRangeTip}">
+        <ComboBoxItem Content="{local:UiText Main.RangeStd}" Tag="64,256"/>
+        <ComboBoxItem Content="{local:UiText Main.RangeExt}" Tag="128,1024"/>
+        <ComboBoxItem Content="{local:UiText Main.RangeWide}" Tag="256,2048"/>
+       </ComboBox>
+       <Button x:Name="ExpandStrideArray" Content="{local:UiText Main.SlgStrideExpand}" Click="ExpandStrideArray_Click" Margin="0,0,8,0"
+               ToolTip="{local:UiText Main.SlgStrideTip}"/>
+       <Button x:Name="ReverseDissectHostButton" Content="{local:UiText Ce.ReverseHostBtn}" Click="ReverseDissectHost_Click" Margin="0,0,8,0"
+               ToolTip="{local:UiText Ce.ReverseHostTip}"/>
+       <Button x:Name="OpenPointerScanButton" Content="{local:UiText Ce.PtrScanBtn}" Click="OpenPointerScan_Click" Margin="0,0,8,0"
+               ToolTip="{local:UiText Ce.PtrScanBtnTip}"/>
+       <Button x:Name="OpenMemoryPreviewButton" Content="{local:UiText Ce.MemPreviewBtn}" Click="OpenMemoryPreview_Click" Margin="0,0,8,0"
+               ToolTip="{local:UiText Ce.MemPreviewBtnTip}"/>
+       <TextBlock x:Name="NeighborhoodText" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="520"/>
+      </WrapPanel>
+      <TextBlock x:Name="NeighborhoodLeadsText" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap"
+                 Margin="0,3,0,2" Visibility="Collapsed"/>
+      <TextBlock x:Name="NeighborhoodL0HintText" Foreground="{DynamicResource ThemeAccent}" TextWrapping="Wrap"
+                 Margin="0,0,0,3" Visibility="Collapsed"/>
+      <StackPanel x:Name="NeighborhoodSlotsPanel" Visibility="Collapsed" Margin="0,2,0,6">
+       <DataGrid x:Name="NeighborhoodGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                 CanUserSortColumns="False" SelectionMode="Extended" SelectionUnit="FullRow" HeadersVisibility="Column"
+                 MaxHeight="156" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource ThemeLine}"
+                 Background="{DynamicResource ThemeSurface}" RowBackground="{DynamicResource ThemeSurface}"
+                 AlternatingRowBackground="{DynamicResource ThemeRaised}" Foreground="{DynamicResource ThemeText}"
+                 BorderThickness="1" BorderBrush="{DynamicResource ThemeLine}" SelectionChanged="NeighborhoodGrid_SelectionChanged">
+        <DataGrid.Columns>
+         <DataGridTextColumn Header="{local:UiText Main.ColRelOffset}" Binding="{Binding RelativeOffset}" Width="84"/>
+         <DataGridTextColumn Header="{local:UiText Save.Type}" Binding="{Binding Kind}" Width="74"/>
+         <DataGridTextColumn Header="{local:UiText Main.ColCurrRead}" Binding="{Binding Value}" Width="110"/>
+         <DataGridTextColumn Header="{local:UiText Main.ColStructGuess}" Binding="{Binding Hint}" Width="*"/>
+        </DataGrid.Columns>
+       </DataGrid>
+       <WrapPanel Margin="0,4,0,0">
+        <Button x:Name="AddNeighborCandidate" Content="{local:UiText Main.BatchAddObserve}" Click="AddNeighborCandidate_Click"
+                IsEnabled="False" Margin="0,0,8,0" Padding="8,4"/>
+        <Button x:Name="AddNeighborToTtc" Content="{local:UiText Main.BatchAddNeighTtc}" Click="AddNeighborToTtc_Click"
+                IsEnabled="False" Padding="8,4" ToolTip="{local:UiText Main.BatchAddNeighTtcTip}"/>
+       </WrapPanel>
+      </StackPanel>
+      <TextBlock x:Name="DetailText" Text="{local:UiText Main.MultiTypeHint}"
+                  MaxHeight="34" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap"
+                  ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,0,0,5"/>
+       <WrapPanel>
+        <TextBox x:Name="NameValue" Width="116" MaxLength="120" ToolTip="{local:UiText Trainer.FieldName}" Margin="0,0,8,0"/>
+        <Button Content="{local:UiText Main.ConfirmValue}" Click="Confirm_Click"/>
+        <TextBox x:Name="WriteValue" AutomationProperties.Name="{local:UiText Main.WriteNumTip}" Width="86" KeyDown="WriteValue_KeyDown" ToolTip="{local:UiText Main.WriteNumTip}" Margin="0,0,8,0"/>
+        <Button Content="{local:UiText Trainer.Apply}" Click="Write_Click"/>
+        <Button x:Name="ScanProbeWriteButton" Content="{local:UiText Probe.Button}" Click="ScanProbeWrite_Click" Margin="4,0,4,0"
+                ToolTip="{local:UiText Probe.ScanTip}"/>
+        <Button x:Name="ScanProbeRevertButton" Content="{local:UiText Probe.Revert}" Click="ScanProbeRevert_Click" Visibility="Collapsed" Margin="0,0,6,0"
+                Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}" BorderThickness="0"
+                ToolTip="{local:UiText Probe.RevertTip}"/>
+        <Button Content="{local:UiText Trainer.EffectOk}" Click="Verify_Click"/>
+        <ComboBox x:Name="ScalarLockModeChoice" Width="92" Margin="4,0,6,0" SelectedIndex="0"
+                  AutomationProperties.Name="{local:UiText Ce.LockModeAuto}" ToolTip="{local:UiText Ce.LockModeTip}">
+         <ComboBoxItem Content="{local:UiText Ce.LockFixed}" Tag="Fixed"/>
+         <ComboBoxItem Content="{local:UiText Ce.LockAllowInc}" Tag="AllowIncrease"/>
+         <ComboBoxItem Content="{local:UiText Ce.LockAllowDec}" Tag="AllowDecrease"/>
+        </ComboBox>
+        <Button Content="{local:UiText Main.LockUnlock}" Click="Lock_Click"/>
+        <Button Content="{local:UiText Main.Exclude}" Click="Reject_Click"/>
+       </WrapPanel>
+       <WrapPanel Margin="0,4,0,0">
+        <Button Content="{local:UiText Main.SaveScheme}" Click="Save_Click"/>
+        <Button Content="{local:UiText Main.ImportScheme}" Click="Load_Click"/>
+       </WrapPanel>
+       <Border x:Name="CodePatchPanel" Margin="0,6,0,0" Padding="8,6" CornerRadius="4"
+               Background="{DynamicResource ThemeRaised}" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="1">
+        <StackPanel>
+         <WrapPanel>
+          <TextBlock Text="{local:UiText Main.Dr0SectionTitle}" FontWeight="SemiBold" FontSize="12"
+                     Foreground="{DynamicResource ThemeAccent}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <Button x:Name="CodePatchObserveButton" Content="{local:UiText Main.CaptureWriter}" Click="CodePatchObserve_Click"
+                  Margin="0,0,6,0" Padding="8,3"
+                  ToolTip="{local:UiText Main.CaptureWriterTip}"/>
+          <Button x:Name="CodePatchAccessButton" Content="{local:UiText Ce.CaptureAccess}" Click="CodePatchAccess_Click"
+                  Margin="0,0,6,0" Padding="8,3"
+                  ToolTip="{local:UiText Ce.CaptureAccessTip}"/>
+          <Button x:Name="CodePatchNopButton" Content="{local:UiText Main.NopPatch}" Click="CodePatchNop_Click"
+                  IsEnabled="False" Margin="0,0,6,0" Padding="8,3"
+                  ToolTip="{local:UiText Main.NopPatchTip}"/>
+          <Button x:Name="CodePatchNonDecButton" Content="{local:UiText Main.NonDecDetour}" Click="CodePatchNonDec_Click"
+                  IsEnabled="False" Margin="0,0,6,0" Padding="8,3"
+                  ToolTip="{local:UiText Main.NonDecDetourTip}"/>
+          <TextBox x:Name="CodePatchFixedInput" Width="74" Margin="0,0,4,0" VerticalContentAlignment="Center"
+                   AutomationProperties.Name="{local:UiText Main.FixedTargetAuto}"
+                   ToolTip="{local:UiText Main.FixedTargetTip}"/>
+          <Button x:Name="CodePatchFixedButton" Content="{local:UiText Main.FixedDetour}" Click="CodePatchFixed_Click"
+                  IsEnabled="False" Margin="0,0,6,0" Padding="8,3"
+                  ToolTip="{local:UiText Main.FixedDetourTip}"/>
+          <Button x:Name="CodePatchRestoreButton" Content="{local:UiText Main.RestoreAllPatches}" Click="CodePatchRestore_Click"
+                  IsEnabled="False" Padding="8,3"
+                  ToolTip="{local:UiText Main.RestoreAllPatchesTip}"/>
+         </WrapPanel>
+         <TextBlock x:Name="CodePatchSummaryText" Text="{local:UiText Main.Dr0InitHint}"
+                    Foreground="{DynamicResource ThemeMuted}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+         <ItemsControl x:Name="CodePatchActiveList" Visibility="Collapsed" Margin="0,5,0,0">
+          <ItemsControl.ItemTemplate><DataTemplate>
+           <DockPanel Margin="0,2,0,0">
+            <Button DockPanel.Dock="Right" Content="{local:UiText Main.RestoreThisPatch}" Tag="{Binding InstructionAddress}" Click="CodePatchRestoreOne_Click"
+                    Padding="6,1" MinHeight="0" Height="22" FontSize="11" Margin="8,0,0,0"/>
+            <TextBlock Text="{Binding DisplayLine}" FontSize="11" Foreground="{DynamicResource ThemeGood}"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+           </DockPanel>
+          </DataTemplate></ItemsControl.ItemTemplate>
+         </ItemsControl>
+        </StackPanel>
+       </Border>
+      </StackPanel>
+     </Expander>
+     <DockPanel Grid.Row="3">
+      <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+       <TextBlock Text="{local:UiText Main.CurrDisplayLabel}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="2,0,6,0"/>
+       <ComboBox x:Name="TtcNumberDisplay" Width="115" Margin="0,0,12,0" SelectedIndex="0"
+                 AutomationProperties.Name="{local:UiText Main.RadixAuto}" ToolTip="{local:UiText Main.RadixTip}">
+        <ComboBoxItem Content="{local:UiText Main.DecView}"/>
+        <ComboBoxItem Content="{local:UiText Main.HexView}"/>
+        <ComboBoxItem Content="{local:UiText Main.SignedView}"/>
+        <ComboBoxItem Content="{local:UiText Main.UnsignedView}"/>
+       </ComboBox>
+       <TextBox x:Name="TtcBatchTarget" Width="106" MaxLength="128" Margin="0,0,6,0" AutomationProperties.Name="{local:UiText Main.BatchValAuto}"
+                ToolTip="{local:UiText Main.BatchValTip}"/>
+       <Button Content="{local:UiText Main.BatchApply}" Tag="Apply" Click="TtcBatch_Click" Margin="0,0,6,0"
+               ToolTip="{local:UiText Main.BatchApplyTip}"/>
+       <Button Content="{local:UiText Main.BatchLock}" Tag="Lock" Click="TtcBatch_Click" Margin="0,0,6,0"
+               ToolTip="{local:UiText Main.BatchLockTip}"/>
+       <Button Content="{local:UiText Main.BatchUnlock}" Tag="Unlock" Click="TtcBatch_Click" Margin="0,0,6,0"/>
+       <Button Content="{local:UiText Main.SyncBoundReads}" Click="TtcSyncReadings_Click" Padding="8,4"
+               ToolTip="{local:UiText Main.SyncBoundReadsTip}"/>
+      </WrapPanel>
+      <Border x:Name="AutoTableBanner" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,6" Padding="10,6" CornerRadius="6"
+              Background="{DynamicResource ThemeSelected}" BorderBrush="{DynamicResource ThemeAccentBorder}" BorderThickness="1">
+       <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+         <Button Content="{local:UiText Ux.AutoTableLoad}" Click="AutoTableLoad_Click" Padding="9,3" Margin="0,0,6,0"
+                 Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}" BorderThickness="0"/>
+         <Button Content="{local:UiText Ux.AutoTableDismiss}" Click="AutoTableDismiss_Click" Padding="8,3"/>
+        </StackPanel>
+        <TextBlock x:Name="AutoTableBannerText" Text="" Foreground="{DynamicResource ThemeText}" FontSize="12"
+                   TextWrapping="Wrap" VerticalAlignment="Center"/>
+       </DockPanel>
+      </Border>
+      <ContentControl x:Name="CustomTableHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+     </DockPanel>
+    </Grid>
+   </TabItem>
+   <TabItem x:Name="SaveModeTab" Header="{local:UiText Guide.Save}">
+    <local:SaveEditorPanel x:Name="SaveEditor" Margin="4,12,4,0"/>
+   </TabItem>
+   <TabItem x:Name="AssistantModeTab" Header="{local:UiText Guide.Assistant}">
+    <DockPanel Margin="4,12,4,0">
+     <Border DockPanel.Dock="Top" Background="{DynamicResource ThemeRaised}" BorderBrush="{DynamicResource ThemeLine}"
+             BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
+      <DockPanel>
+       <Button x:Name="OpenCompleteViewButton" Content="{local:UiText Main.OpenFullAttrView}" Click="CompleteView_Click" DockPanel.Dock="Right" Margin="10,0,0,0"/>
+       <TextBlock Text="{local:UiText Trainer.Full}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      </DockPanel>
+     </Border>
+     <TabControl x:Name="AssistantTabs" Background="{DynamicResource ThemeSurface}" BorderThickness="0"
+                 AutomationProperties.Name="{local:UiText Main.AiSubTabsAuto}">
+      <TabItem Header="{local:UiText Main.TabFullView}" Style="{StaticResource WorkbenchSectionTab}"><local:AssistantPanel x:Name="AiPanel"/></TabItem>
+      <TabItem Header="{local:UiText Main.TabScreenTr}" Style="{StaticResource WorkbenchSectionTab}" ToolTip="{local:UiText Main.TabScreenTrTip}"><local:ScreenTranslationPanel x:Name="TranslationPanel"/></TabItem>
+     </TabControl>
+    </DockPanel>
+   </TabItem>
+   <TabItem x:Name="UsageGuideTab" Header="{local:UiText Main.TabUsageGuide}"
+            Background="{DynamicResource ThemeGuideTabFill}" Foreground="{DynamicResource ThemeText}">
+    <Grid x:Name="UsageGuidePlaceholder" Margin="4,12,4,0">
+     <local:HelpGuidePanel x:Name="HelpGuide" TutorialRequested="ManualSearchGuide_Click"
+                           CompareTiersRequested="CompareTiers_Click"/>
+    </Grid>
+   </TabItem>
+   <TabItem x:Name="ProgressStatusTab" Header="{local:UiText Main.TabProgressStatus}">
+    <local:ProgressAndTestedGamesPanel x:Name="ProgressPanel" Margin="4,12,4,0"/>
+   </TabItem>
+  </TabControl></Border>
+  <Border Grid.Row="5" Background="Transparent" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="0,1,0,0" Padding="0,8,0,0"><StackPanel><TextBlock x:Name="StatusText" MaxHeight="36" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Text="{local:UiText Main.Ready}" Foreground="{DynamicResource ThemeGood}" TextWrapping="Wrap"/><TextBlock x:Name="ResourceText" MaxHeight="24" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Text="{local:UiText Main.StatusFooterHint}" Foreground="{DynamicResource ThemeMuted}" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel></Border>
+ </Grid>
+ </ScrollViewer>
+</Window>

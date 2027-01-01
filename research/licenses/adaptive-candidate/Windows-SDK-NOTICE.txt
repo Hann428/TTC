@@ -1,0 +1,26 @@
+Windows SDK for .NET projection and runtime
+
+Package: Microsoft.Windows.SDK.NET.Ref 10.0.19041.57
+Files used by Cheat L to call Windows Runtime APIs:
+  lib/net8.0/Microsoft.Windows.SDK.NET.dll
+  lib/net8.0/WinRT.Runtime.dll
+
+Microsoft lists both files in the Microsoft.Windows.SDK.NET.Ref section of
+its Windows SDK redistributable list. This permission applies to the unmodified
+files as part of an application that uses WinRT APIs, subject to the SDK terms.
+Microsoft Windows SDK Software License Terms, section 2(a):
+https://learn.microsoft.com/en-us/legal/windows-sdk/license#2-additional-licensing-requirements-andor-use-rights
+Microsoft Windows SDK REDIST.TXT, Microsoft.Windows.SDK.NET.Ref section:
+https://learn.microsoft.com/en-us/legal/windows-sdk/redist#microsoftwindowssdknetref
+Package publisher and license link:
+https://www.nuget.org/packages/Microsoft.Windows.SDK.NET.Ref/10.0.19041.57
+https://aka.ms/WinSDKLicenseURL
+
+The accompanying original Windows SDK terms govern these files. The terms
+include requirements for distributor and end-user agreement, the application
+copyright notice, and the other conditions in section 2(a). This notice
+identifies the Microsoft components and their terms for the recipient.
+
+WinRT.Runtime.dll carries the C#/WinRT version 2.2.0.48161 in this package.
+See Windows-OCR-NOTICE.txt for the CsWinRT MIT attribution and the Windows OCR
+dependency explanation.

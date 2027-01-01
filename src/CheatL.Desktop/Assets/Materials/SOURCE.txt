@@ -1,0 +1,10 @@
+Cheat L brushed graphite UI material
+Created: 2026-10-12
+Source: built-in imagegen, generated for Han's requested metal/gloss material direction.
+File: brushed-graphite.png
+SHA256: FD784FBAAEE8C9A4B3177A9DDE4D265CBC3CF9C8F2AD847A200D68DFEDFC6495
+Use: static header texture at low opacity; WPF DecodePixelWidth=640.
+No third-party texture was copied. This generated asset is not represented as CC0.
+Original is preserved outside the repository; this copy is an intentional UI source asset, not a game asset or build output.
+Prompt:
+Create a production UI material texture, a seamless flat orthographic macro scan of fine horizontally brushed dark graphite titanium metal, neutral gray with NO blue green teal purple or gold tint. Uniform very fine subtle parallel machining lines, delicate realistic micrograin, extremely low contrast, even diffuse light, no objects, no border, no vignette, no strong highlights, no text or logos, no scratches or damage. Wide landscape texture, visually quiet, intended to overlay at low opacity on a compact native Windows utility title bar. Not a mockup, not a device, just one uniform metal material sheet. Opaque background.

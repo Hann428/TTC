@@ -1,0 +1,231 @@
+<UserControl x:Class="CheatL.Desktop.ProgressAndTestedGamesPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:CheatL.Desktop"
+             Foreground="{DynamicResource ThemeText}">
+ <UserControl.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="WorkbenchStyles.xaml"/>
+   </ResourceDictionary.MergedDictionaries>
+   <Style x:Key="StatusCard" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource ThemeRaised}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource ThemeLine}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Padding" Value="14,12"/>
+   </Style>
+   <Style TargetType="Button" BasedOn="{StaticResource WorkbenchButton}"/>
+   <Style TargetType="TextBox" BasedOn="{StaticResource WorkbenchTextBox}"/>
+   <Style TargetType="ComboBox" BasedOn="{StaticResource WorkbenchComboBox}"/>
+   <Style TargetType="DataGridColumnHeader">
+    <Setter Property="Background" Value="{DynamicResource ThemeRaised}"/>
+    <Setter Property="Foreground" Value="{DynamicResource ThemeMuted}"/>
+    <Setter Property="Padding" Value="8,6"/>
+    <Setter Property="BorderThickness" Value="0"/>
+   </Style>
+  </ResourceDictionary>
+ </UserControl.Resources>
+ <ScrollViewer x:Name="ProgressScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+               AutomationProperties.Name="{local:UiText Progress.AccessibleName}">
+  <StackPanel Margin="0,0,6,8">
+   <Border Style="{StaticResource StatusCard}" Margin="0,0,0,12">
+    <StackPanel>
+     <DockPanel Margin="0,0,0,8">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+       <Border Width="18" Height="7" CornerRadius="2" Background="{DynamicResource ThemeGood}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+       <TextBlock Text="{local:UiText Progress.LegendMeasured}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,14,0"/>
+       <Rectangle Width="18" Height="7" RadiusX="2" RadiusY="2" Stroke="{DynamicResource ThemeControlLine}" StrokeThickness="1.2" StrokeDashArray="2.5,1.8" Fill="Transparent" VerticalAlignment="Center" Margin="0,0,5,0"/>
+       <TextBlock Text="{local:UiText Progress.LegendHeadroom}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" VerticalAlignment="Center"/>
+      </StackPanel>
+      <StackPanel>
+       <TextBlock x:Name="CapabilityHeading" Text="{local:UiText Progress.CapabilityTitle}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource ThemeAccent}" TextWrapping="Wrap"/>
+       <TextBlock Text="{local:UiText Progress.CapabilitySubtitle}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+      </StackPanel>
+     </DockPanel>
+
+     <Grid Margin="6,2,6,6">
+      <Grid.ColumnDefinitions>
+       <ColumnDefinition Width="1.25*"/>
+       <ColumnDefinition Width="2.15*"/>
+       <ColumnDefinition Width="1.45*"/>
+      </Grid.ColumnDefinitions>
+      <TextBlock Text="{local:UiText Progress.ColScope}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" FontWeight="SemiBold"/>
+      <TextBlock Grid.Column="1" Text="{local:UiText Progress.ColMeasured}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" FontWeight="SemiBold" Margin="10,0,0,0"/>
+      <TextBlock Grid.Column="2" Text="{local:UiText Progress.ColHeadroom}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" FontWeight="SemiBold" Margin="12,0,0,0"/>
+     </Grid>
+
+     <ItemsControl x:Name="CapabilityList">
+      <ItemsControl.ItemTemplate>
+       <DataTemplate>
+        <Border Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="0,1,0,0" Padding="8,9">
+         <Grid>
+          <Grid.ColumnDefinitions>
+           <ColumnDefinition Width="1.25*"/>
+           <ColumnDefinition Width="2.15*"/>
+           <ColumnDefinition Width="1.45*"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+           <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource ThemeText}" TextWrapping="Wrap"/>
+           <TextBlock Text="{Binding SampleScope}" Foreground="{DynamicResource ThemeMuted}" FontSize="11" Margin="0,2,0,0" TextWrapping="Wrap"/>
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+           <TextBlock Text="{Binding HeadlineResult}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ThemeText}" TextWrapping="Wrap" Visibility="{Binding BarsVisibility}"/>
+           <Grid Margin="0,5,0,0" Visibility="{Binding BarsVisibility}">
+            <Grid.ColumnDefinitions>
+             <ColumnDefinition Width="*"/>
+             <ColumnDefinition Width="12"/>
+             <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+             <TextBlock Text="{Binding Bar1Caption}" Foreground="{DynamicResource ThemeMuted}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+             <Grid Height="9" Margin="0,2,0,0">
+              <Rectangle Stroke="{DynamicResource ThemeControlLine}" StrokeThickness="1" StrokeDashArray="3,2" RadiusX="3" RadiusY="3" Fill="Transparent"/>
+              <ProgressBar Minimum="0" Maximum="100" Value="{Binding Bar1Percent}" Background="Transparent" BorderThickness="0"
+                           Foreground="{DynamicResource ThemeGood}" IsHitTestVisible="False"/>
+             </Grid>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+             <TextBlock Text="{Binding Bar2Caption}" Foreground="{DynamicResource ThemeMuted}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+             <Grid Height="9" Margin="0,2,0,0">
+              <Rectangle Stroke="{DynamicResource ThemeControlLine}" StrokeThickness="1" StrokeDashArray="3,2" RadiusX="3" RadiusY="3" Fill="Transparent"/>
+              <ProgressBar Minimum="0" Maximum="100" Value="{Binding Bar2Percent}" Background="Transparent" BorderThickness="0"
+                           Foreground="{DynamicResource ThemeAccent}" IsHitTestVisible="False"/>
+             </Grid>
+            </StackPanel>
+           </Grid>
+           <Border BorderBrush="{DynamicResource ThemeAccent}" BorderThickness="3,0,0,0" Padding="8,2,0,2" Visibility="{Binding TextOnlyVisibility}">
+            <TextBlock Text="{Binding HeadlineResult}" FontSize="12" Foreground="{DynamicResource ThemeText}" TextWrapping="Wrap"/>
+           </Border>
+          </StackPanel>
+
+          <TextBlock Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" Text="{Binding Headroom}"
+                     Foreground="{DynamicResource ThemeWarn}" FontSize="12" TextWrapping="Wrap"/>
+         </Grid>
+        </Border>
+       </DataTemplate>
+      </ItemsControl.ItemTemplate>
+     </ItemsControl>
+
+     <TextBlock Text="{local:UiText Progress.HonestyFootnote}" Foreground="{DynamicResource ThemeMuted}" FontSize="11"
+                Margin="4,8,4,0" TextWrapping="Wrap"/>
+    </StackPanel>
+   </Border>
+
+   <Border Style="{StaticResource StatusCard}" Margin="0,0,0,12">
+    <StackPanel>
+     <DockPanel Margin="0,0,0,8">
+      <TextBlock x:Name="GameMatchSummary" DockPanel.Dock="Right" Text="" Foreground="{DynamicResource ThemeAccent}"
+                 FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" Margin="12,0,0,0"/>
+      <StackPanel>
+       <TextBlock x:Name="TestedGamesHeading" Text="{local:UiText Progress.TestedGamesTitle}" FontSize="17" FontWeight="SemiBold"
+                  Foreground="{DynamicResource ThemeAccent}" TextWrapping="Wrap"/>
+       <TextBlock Text="{local:UiText Progress.TestedGamesSubtitle}" Foreground="{DynamicResource ThemeMuted}" FontSize="12"
+                  Margin="0,2,0,0" TextWrapping="Wrap"/>
+      </StackPanel>
+     </DockPanel>
+
+     <Border x:Name="PassRateSummaryCard" Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeLine}"
+             BorderThickness="1" CornerRadius="6" Padding="12,9" Margin="0,0,0,10">
+      <StackPanel>
+       <TextBlock x:Name="RealPassRateHeadline" Text="" FontSize="13" FontWeight="SemiBold"
+                  Foreground="{DynamicResource ThemeText}" TextWrapping="Wrap"/>
+       <Grid Height="10" Margin="0,6,0,5">
+        <Rectangle Stroke="{DynamicResource ThemeControlLine}" StrokeThickness="1" StrokeDashArray="3,2" RadiusX="3" RadiusY="3" Fill="Transparent"/>
+        <ProgressBar x:Name="RealPassRateBar" Minimum="0" Maximum="100" Value="0" Background="Transparent" BorderThickness="0"
+                     Foreground="{DynamicResource ThemeGood}" IsHitTestVisible="False"
+                     AutomationProperties.Name="{local:UiText Progress.PassRateBarAuto}"/>
+       </Grid>
+       <TextBlock x:Name="RealPassRateDetail" Text="" Foreground="{DynamicResource ThemeMuted}" FontSize="11" TextWrapping="Wrap"/>
+      </StackPanel>
+     </Border>
+
+     <DockPanel Margin="0,0,0,8">
+      <Button x:Name="ClearGameFilterButton" DockPanel.Dock="Right" Content="{local:UiText Progress.ClearFilter}"
+              Click="ClearGameFilter_Click" Padding="10,5" Margin="8,0,0,0"/>
+      <ComboBox x:Name="StatusFilterBox" DockPanel.Dock="Right" Width="154" Margin="8,0,0,0" SelectionChanged="GameFilter_Changed"
+                AutomationProperties.Name="{local:UiText Progress.StatusFilterAuto}"/>
+      <ComboBox x:Name="EngineFilterBox" DockPanel.Dock="Right" Width="162" Margin="8,0,0,0" SelectionChanged="GameFilter_Changed"
+                AutomationProperties.Name="{local:UiText Progress.EngineFilterAuto}"/>
+      <TextBlock Text="{local:UiText Progress.SearchLabel}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+      <TextBox x:Name="GameSearchBox" MaxLength="120" TextChanged="GameSearch_TextChanged"
+               AutomationProperties.Name="{local:UiText Progress.SearchAuto}"
+               ToolTip="{local:UiText Progress.SearchTip}"/>
+     </DockPanel>
+
+     <DataGrid x:Name="TestedGamesGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+               CanUserSortColumns="True" SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column"
+               GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource ThemeLine}"
+               Background="{DynamicResource ThemeSurface}" RowBackground="{DynamicResource ThemeSurface}"
+               AlternatingRowBackground="{DynamicResource ThemeRaised}" Foreground="{DynamicResource ThemeText}"
+               BorderThickness="1" BorderBrush="{DynamicResource ThemeLine}" MinHeight="260" MaxHeight="440"
+               EnableRowVirtualization="True" RowHeight="34" ColumnHeaderHeight="30">
+      <DataGrid.Resources>
+       <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+        <Setter Property="Padding" Value="8,4"/>
+        <Setter Property="ToolTip" Value="{Binding FullTooltip}"/>
+       </Style>
+      </DataGrid.Resources>
+      <DataGrid.Columns>
+       <DataGridTextColumn Header="{local:UiText Progress.ColGameName}" Binding="{Binding DisplayName}" Width="1.45*"/>
+       <DataGridTextColumn Header="{local:UiText Progress.ColEngine}" Binding="{Binding Engine}" Width="1.0*"/>
+       <DataGridTextColumn Header="{local:UiText Progress.ColGenre}" Binding="{Binding Genre}" Width="0.68*"/>
+       <DataGridTextColumn Header="{local:UiText Progress.ColStatus}" Binding="{Binding Status}" Width="0.86*"/>
+       <DataGridTextColumn Header="{local:UiText Progress.ColBuild}" Binding="{Binding Build}" Width="0.68*"/>
+       <DataGridTextColumn Header="{local:UiText Progress.ColDetails}" Binding="{Binding Details}" Width="2.15*"/>
+       <DataGridTemplateColumn Header="{local:UiText Progress.ColDownload}" Width="108">
+        <DataGridTemplateColumn.CellTemplate>
+         <DataTemplate>
+          <Button Content="{local:UiText Progress.RowOpenDownload}" Visibility="{Binding DownloadVisibility}"
+                  Tag="{Binding ReleaseUrl}" Click="OpenTrustedLink_Click" Padding="7,2" MinHeight="22" Margin="0" FontSize="11"/>
+         </DataTemplate>
+        </DataGridTemplateColumn.CellTemplate>
+       </DataGridTemplateColumn>
+      </DataGrid.Columns>
+     </DataGrid>
+
+     <TextBlock x:Name="TestedGamesEmptyHint" Visibility="Collapsed" Text="{local:UiText Progress.NoGameMatch}"
+                Foreground="{DynamicResource ThemeWarn}" FontSize="12" Margin="4,8,4,0" TextWrapping="Wrap"/>
+     <TextBlock Text="{local:UiText Progress.TestedGamesBoundaryNote}" Foreground="{DynamicResource ThemeMuted}" FontSize="11"
+                Margin="4,8,4,0" TextWrapping="Wrap"/>
+    </StackPanel>
+   </Border>
+
+   <Border x:Name="StandaloneTrainersCard" Style="{StaticResource StatusCard}">
+    <StackPanel>
+     <TextBlock Text="{local:UiText Progress.StandaloneSectionTitle}" FontSize="16" FontWeight="SemiBold"
+                Foreground="{DynamicResource ThemeAccent}" TextWrapping="Wrap"/>
+     <TextBlock Text="{local:UiText Progress.StandaloneSectionSubtitle}" Foreground="{DynamicResource ThemeMuted}"
+                FontSize="12" Margin="0,2,0,10" TextWrapping="Wrap"/>
+     <ItemsControl x:Name="StandaloneTrainersList">
+      <ItemsControl.ItemTemplate>
+       <DataTemplate>
+        <Border Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeLine}"
+                BorderThickness="1" CornerRadius="6" Padding="12,9" Margin="0,0,0,8">
+         <DockPanel LastChildFill="True">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+           <Button Content="{local:UiText Progress.BtnDownloadExe}" Tag="{Binding DirectDownloadUrl}"
+                   Click="OpenTrustedLink_Click" Padding="10,5" Margin="0,0,6,0"
+                   Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}"
+                   BorderThickness="0" FontWeight="SemiBold"/>
+           <Button Content="{local:UiText Progress.BtnReleasePage}" Tag="{Binding ReleaseUrl}"
+                   Click="OpenTrustedLink_Click" Padding="10,5" Margin="0"/>
+          </StackPanel>
+          <StackPanel>
+           <TextBlock FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource ThemeText}" TextWrapping="Wrap">
+            <Run Text="{Binding DisplayName, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding Build, Mode=OneWay}" Foreground="{DynamicResource ThemeAccent}"/>
+           </TextBlock>
+           <TextBlock Text="{Binding Details}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" Margin="0,3,0,4" TextWrapping="Wrap"/>
+           <TextBlock Text="{Binding DirectDownloadUrl}" Foreground="{DynamicResource ThemeLink}" FontSize="11" TextWrapping="Wrap"/>
+          </StackPanel>
+         </DockPanel>
+        </Border>
+       </DataTemplate>
+      </ItemsControl.ItemTemplate>
+     </ItemsControl>
+    </StackPanel>
+   </Border>
+  </StackPanel>
+ </ScrollViewer>
+</UserControl>

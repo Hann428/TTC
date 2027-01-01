@@ -1,0 +1,12 @@
+OpenAI .NET SDK 2.14.0
+
+NuGet package OpenAI 2.14.0, package license expression: MIT.
+Copyright (c) 2026 OpenAI (https://openai.com)
+
+The preceding copyright notice is the package publisher's nuspec entry.
+The corresponding upstream MIT license text, including its original 2024
+copyright notice, is provided in OpenAI-2.14.0-LICENSE.txt.
+
+Package: https://www.nuget.org/packages/OpenAI/2.14.0
+Upstream source revision: 2e77b08828145f658ec04e49aec87abb1543c553
+https://github.com/openai/openai-dotnet/blob/2e77b08828145f658ec04e49aec87abb1543c553/LICENSE

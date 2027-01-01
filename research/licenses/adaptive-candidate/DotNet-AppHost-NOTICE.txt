@@ -1,0 +1,14 @@
+.NET apphost (Windows x64, version 10.0.12)
+
+CheatL.exe and engine/CheatL.GodotProbe.exe are .NET SDK generated app hosts
+for their corresponding managed assemblies. The executable template is
+Microsoft.NETCore.App.Host.win-x64 10.0.12, runtimes/win-x64/native/apphost.exe,
+from the installed .NET 10.0.401 SDK. The framework runtime is installed
+separately by the user.
+
+The apphost package is published under MIT. See DotNet-AppHost-LICENSE.txt
+and DotNet-AppHost-THIRD-PARTY-NOTICES.txt for the .NET Runtime 10.0.12
+license and third-party notices.
+
+https://www.nuget.org/packages/Microsoft.NETCore.App.Host.win-x64/10.0.12
+https://github.com/dotnet/runtime/tree/v10.0.12

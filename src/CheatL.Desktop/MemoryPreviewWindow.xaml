@@ -1,0 +1,89 @@
+<Window x:Class="CheatL.Desktop.MemoryPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:CheatL.Desktop"
+        Title="{local:UiText MemView.Title}" Width="740" Height="490" MinWidth="560" MinHeight="380"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource ThemeCanvas}" Foreground="{DynamicResource ThemeText}" FontFamily="Microsoft YaHei UI">
+ <Grid Margin="14">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition Height="*"/>
+   <RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+
+  <Border Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeLine}"
+          BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
+   <DockPanel LastChildFill="True">
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+     <Button x:Name="GoRefreshButton" Content="{local:UiText MemView.GoRefresh}" Click="GoRefresh_Click" Padding="10,4" Margin="8,0,6,0"
+             Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}" BorderThickness="0"/>
+     <Button x:Name="CopyTabButton" Content="{local:UiText MemView.Copy}" Click="CopyTab_Click" Padding="10,4"/>
+    </StackPanel>
+    <TextBlock DockPanel.Dock="Left" Text="{local:UiText MemView.AddrLabel}" Foreground="{DynamicResource ThemeMuted}"
+               VerticalAlignment="Center" Margin="0,0,8,0"/>
+    <TextBox x:Name="AddressBox" Padding="6,4" MaxLength="120" KeyDown="AddressBox_KeyDown"
+             AutomationProperties.Name="{local:UiText MemView.AddrLabel}"/>
+   </DockPanel>
+  </Border>
+
+  <TextBlock x:Name="SummaryText" Grid.Row="1" Text="" Foreground="{DynamicResource ThemeMuted}" FontSize="12"
+             TextWrapping="Wrap" Margin="2,0,2,8"/>
+
+  <TabControl x:Name="ViewTabs" Grid.Row="2" Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeLine}">
+   <TabItem Header="{local:UiText MemView.TabHex}">
+    <DataGrid x:Name="HexGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+              SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column"
+              FontFamily="Consolas" FontSize="12"
+              GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource ThemeLine}"
+              Background="{DynamicResource ThemeSurface}" RowBackground="{DynamicResource ThemeSurface}"
+              AlternatingRowBackground="{DynamicResource ThemeRaised}" Foreground="{DynamicResource ThemeText}" BorderThickness="0">
+     <DataGrid.RowStyle>
+      <Style TargetType="DataGridRow">
+       <Style.Triggers>
+        <DataTrigger Binding="{Binding IsTargetRow}" Value="True">
+         <Setter Property="FontWeight" Value="Bold"/>
+         <Setter Property="Foreground" Value="{DynamicResource ThemeAccent}"/>
+        </DataTrigger>
+       </Style.Triggers>
+      </Style>
+     </DataGrid.RowStyle>
+     <DataGrid.Columns>
+      <DataGridTextColumn Header="{local:UiText MemView.ColAddr}" Binding="{Binding AddressHex}" Width="140"/>
+      <DataGridTextColumn Header="{local:UiText MemView.ColHex}" Binding="{Binding HexBytes}" Width="2*" MinWidth="340"/>
+      <DataGridTextColumn Header="{local:UiText MemView.ColAscii}" Binding="{Binding Ascii}" Width="145"/>
+     </DataGrid.Columns>
+    </DataGrid>
+   </TabItem>
+   <TabItem Header="{local:UiText MemView.TabDisasm}">
+    <DataGrid x:Name="DisasmGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+              SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column"
+              FontFamily="Consolas" FontSize="12"
+              GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource ThemeLine}"
+              Background="{DynamicResource ThemeSurface}" RowBackground="{DynamicResource ThemeSurface}"
+              AlternatingRowBackground="{DynamicResource ThemeRaised}" Foreground="{DynamicResource ThemeText}" BorderThickness="0">
+     <DataGrid.RowStyle>
+      <Style TargetType="DataGridRow">
+       <Style.Triggers>
+        <DataTrigger Binding="{Binding IsTargetInstruction}" Value="True">
+         <Setter Property="FontWeight" Value="Bold"/>
+         <Setter Property="Foreground" Value="{DynamicResource ThemeAccent}"/>
+        </DataTrigger>
+       </Style.Triggers>
+      </Style>
+     </DataGrid.RowStyle>
+     <DataGrid.Columns>
+      <DataGridTextColumn Header="{local:UiText MemView.ColLoc}" Binding="{Binding AddressLabel}" Width="1.2*" MinWidth="170"/>
+      <DataGridTextColumn Header="{local:UiText MemView.ColBytes}" Binding="{Binding BytesHex}" Width="140"/>
+      <DataGridTextColumn Header="{local:UiText MemView.ColInsn}" Binding="{Binding Instruction}" Width="1.8*" MinWidth="240"/>
+     </DataGrid.Columns>
+    </DataGrid>
+   </TabItem>
+  </TabControl>
+
+  <DockPanel Grid.Row="3" Margin="0,10,0,0" LastChildFill="False">
+   <Button DockPanel.Dock="Right" Content="{local:UiText Trouble.Close}" IsCancel="True" Click="Close_Click" Padding="12,5"/>
+  </DockPanel>
+ </Grid>
+</Window>

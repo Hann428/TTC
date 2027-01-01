@@ -1,0 +1,17 @@
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+*.suo
+*.cache
+TestResults/
+artifacts/
+publish/
+*.gguf
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.dmp
+*.log

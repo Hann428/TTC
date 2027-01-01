@@ -1,0 +1,70 @@
+<UserControl x:Class="CheatL.Desktop.GamePresetEditor"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:CheatL.Desktop"
+ Foreground="{DynamicResource ThemeText}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*" MinHeight="92"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="100"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Grid.Row="0" Orientation="Horizontal">
+            <Button Content="{local:UiText Preset.ImportJson}" Click="Import_Click"/>
+            <Button x:Name="ProfileButton" Content="{local:UiText Preset.LoadSchema}" Click="Profile_Click" IsEnabled="False"/>
+            <TextBlock Text="{local:UiText Preset.QuickDerive}" Margin="12,0,6,0" VerticalAlignment="Center"/>
+            <ComboBox x:Name="QuickAction" Width="248" IsEnabled="False" SelectionChanged="QuickAction_Changed"
+                      ToolTip="{local:UiText Preset.QuickDeriveTip}"
+                      AutomationProperties.Name="{local:UiText Preset.QuickDeriveAuto}"/>
+        </StackPanel>
+        <StackPanel Grid.Row="1" Margin="0,8,0,8">
+            <TextBlock x:Name="SourceLabel" Text="{local:UiText Preset.EmptyHint}" TextWrapping="Wrap"/>
+            <TextBlock x:Name="ProfileLabel" TextWrapping="Wrap" Foreground="{DynamicResource ThemeMuted}"/>
+            <DockPanel Margin="0,6,0,0">
+                <TextBlock Text="{local:UiText Preset.SearchLabel}" MinWidth="92" VerticalAlignment="Center"/>
+                <TextBox x:Name="PresetSearch" IsEnabled="False" TextChanged="Search_Changed" AutomationProperties.Name="{local:UiText Preset.SearchAuto}"/>
+            </DockPanel>
+        </StackPanel>
+        <DataGrid x:Name="PresetFields" AutomationProperties.Name="{local:UiText Preset.ColSetting}" Grid.Row="2" IsReadOnly="True" AutoGenerateColumns="False"
+                  CanUserAddRows="False" SelectionMode="Single" SelectionChanged="Field_Changed"
+                  Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeText}">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="{local:UiText Preset.ColSetting}" Binding="{Binding Label}" Width="1.2*"/>
+                <DataGridTextColumn Header="{local:UiText Save.Original}" Binding="{Binding Current}" Width="*"/>
+                <DataGridTextColumn Header="{local:UiText Save.Path}" Binding="{Binding Pointer}" Width="2*"/>
+            </DataGrid.Columns>
+        </DataGrid>
+        <StackPanel Grid.Row="3" Margin="0,8">
+            <DockPanel x:Name="TargetRow" IsEnabled="False">
+                <TextBlock Text="{local:UiText GameCfg.TargetValue}" MinWidth="92" VerticalAlignment="Center"/>
+                <ComboBox x:Name="SwitchTarget" Visibility="Collapsed" SelectionChanged="Input_Changed"
+                          AutomationProperties.Name="{local:UiText Preset.BoolTargetAuto}">
+                    <ComboBoxItem Content="{local:UiText Trouble.Close}" Tag="false"/>
+                    <ComboBoxItem Content="{local:UiText Trainer.Enable}" Tag="true"/>
+                </ComboBox>
+                <TextBox x:Name="PresetTarget" TextChanged="Input_Changed" AutomationProperties.Name="{local:UiText Preset.ValTargetAuto}"/>
+            </DockPanel>
+            <TextBlock x:Name="FieldNote" TextWrapping="Wrap" Margin="0,3,0,0" Foreground="{DynamicResource ThemeMuted}"/>
+            <DockPanel x:Name="PresetTitleRow" Margin="0,6,0,0" Visibility="Collapsed">
+                <TextBlock Text="{local:UiText Preset.CopyTitle}" MinWidth="92" VerticalAlignment="Center"/>
+                <TextBox x:Name="PresetTitle" TextChanged="Input_Changed" MaxLength="180"
+                         ToolTip="{local:UiText Preset.CopyTitleTip}"
+                         AutomationProperties.Name="{local:UiText Preset.CopyTitle}"/>
+            </DockPanel>
+        </StackPanel>
+        <TextBox x:Name="PresetDiff" AutomationProperties.Name="{local:UiText GameCfg.PreviewDiff}" Grid.Row="4" IsReadOnly="True" TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Auto" Text="{local:UiText Preset.PreviewHint}"/>
+        <StackPanel Grid.Row="5" Orientation="Horizontal" Margin="0,8,0,0">
+            <Button x:Name="PresetPreviewButton" Content="{local:UiText GameCfg.PreviewDiff}" Click="Preview_Click" IsEnabled="False"/>
+            <Button x:Name="ExportButton" Content="{local:UiText Preset.ExportCopy}" Click="Export_Click" IsEnabled="False"/>
+        </StackPanel>
+        <StackPanel Grid.Row="6" Margin="0,6,0,0">
+            <TextBlock x:Name="PresetStatus" TextWrapping="Wrap" Foreground="{DynamicResource ThemeWarn}"/>
+            <TextBlock x:Name="ActivationHint" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource ThemeMuted}"/>
+        </StackPanel>
+    </Grid>
+</UserControl>

@@ -1,0 +1,112 @@
+player	玩家	玩家	Player	プレイヤー	플레이어	Игрок	Jugador
+points	点数	點數	Points	ポイント	포인트	Очки	Puntos
+score	分数	分數	Score	スコア	점수	Счёт	Puntuación
+energy	能量	能量	Energy	エネルギー	에너지	Энергия	Energía
+thirst	口渴度	口渴度	Thirst	渇き	갈증	Жажда	Sed
+satiety	饱食度	飽食度	Satiety	満腹度	포만감	Сытость	Saciedad
+food	食物	食物	Food	食料	식량	Еда	Comida
+water	水	水	Water	水	물	Вода	Agua
+stress	压力	壓力	Stress	ストレス	스트레스	Стресс	Estrés
+rage	怒气	怒氣	Rage	怒り	분노	Ярость	Ira
+power	力量	力量	Power	パワー	힘	Сила	Poder
+focus	专注	專注	Focus	集中力	집중력	Концентрация	Concentración
+boost	加速	加速	Boost	ブースト	부스트	Ускорение	Aceleración
+speed	速度	速度	Speed	速度	속도	Скорость	Velocidad
+weight	重量	重量	Weight	重量	무게	Вес	Peso
+jumps,jump	跳跃	跳躍	Jump	ジャンプ	점프	Прыжок	Salto
+dashes,dash	冲刺	衝刺	Dash	ダッシュ	돌진	Рывок	Impulso
+cooldown,skillCooldown,cooldownTime	冷却时间	冷卻時間	Cooldown	クールタイム	재사용 대기시간	Перезарядка	Tiempo de reutilización
+reload	装填	裝填	Reload	リロード	재장전	Перезарядка оружия	Recarga
+oneHitKill,oneHitKills	一击必杀	一擊必殺	One-hit kill	一撃必殺	일격 필살	Убийство с одного удара	Muerte de un golpe
+weapon,weapons	武器	武器	Weapon	武器	무기	Оружие	Arma
+gun	枪械	槍械	Gun	銃	총기	Огнестрельное оружие	Arma de fuego
+buffs,buff	增益	增益	Buff	強化効果	강화 효과	Усиление	Mejora
+projectiles	投射物	投射物	Projectiles	飛び道具	투사체	Снаряды	Proyectiles
+spread	散布	散佈	Spread	拡散	탄 퍼짐	Разброс	Dispersión
+traps	陷阱	陷阱	Traps	罠	함정	Ловушки	Trampas
+flares	照明弹	照明彈	Flares	照明弾	조명탄	Сигнальные ракеты	Bengalas
+revives	复活次数	復活次數	Revives	復活回数	부활 횟수	Возрождения	Reanimaciones
+fragments	碎片	碎片	Fragments	欠片	파편	Фрагменты	Fragmentos
+crystals	水晶	水晶	Crystals	クリスタル	수정	Кристаллы	Cristales
+ethanol	乙醇	乙醇	Ethanol	エタノール	에탄올	Этанол	Etanol
+resin	树脂	樹脂	Resin	樹脂	수지	Смола	Resina
+painkiller	止痛药	止痛藥	Painkiller	鎮痛剤	진통제	Обезболивающее	Analgésico
+flashlight	手电筒	手電筒	Flashlight	懐中電灯	손전등	Фонарь	Linterna
+vehicle	载具	載具	Vehicle	乗り物	차량	Транспорт	Vehículo
+drone	无人机	無人機	Drone	ドローン	드론	Дрон	Dron
+thrust	推力	推力	Thrust	推力	추력	Тяга	Empuje
+efficiency	效率	效率	Efficiency	効率	효율	Эффективность	Eficiencia
+production	生产	生產	Production	生産	생산	Производство	Producción
+build,construction	建造	建造	Construction	建設	건설	Строительство	Construcción
+city	城市	城市	City	都市	도시	Город	Ciudad
+region	区域	區域	Region	地域	지역	Регион	Región
+citizen,citizens	市民	市民	Citizens	市民	시민	Горожане	Ciudadanos
+happiness	幸福度	幸福度	Happiness	幸福度	행복도	Счастье	Felicidad
+units,unit	单位	單位	Units	ユニット	유닛	Юниты	Unidades
+army,troop,troops	部队	部隊	Troops	部隊	병력	Войска	Tropas
+battle	战斗	戰鬥	Battle	戦闘	전투	Бой	Batalla
+fogOfWar	战争迷雾	戰爭迷霧	Fog of war	戦場の霧	전장의 안개	Туман войны	Niebla de guerra
+funds	资金	資金	Funds	資金	자금	Средства	Fondos
+currencies	货币种类	貨幣種類	Currencies	通貨の種類	화폐 종류	Валюты	Divisas
+rewards	奖励	獎勵	Rewards	報酬	보상	Награды	Recompensas
+knowledge	知识	知識	Knowledge	知識	지식	Знания	Conocimiento
+knowledgePoints,knowledgePts	知识点	知識點	Knowledge points	知識ポイント	지식 포인트	Очки знаний	Puntos de conocimiento
+jobAffinity	职业契合度	職業契合度	Job affinity	職業適性	직업 적성	Сродство с профессией	Afinidad profesional
+jobExp	职业经验	職業經驗	Job experience	職業経験値	직업 경험치	Опыт профессии	Experiencia profesional
+workshopReputation	工坊声望	工坊聲望	Workshop reputation	工房の評判	공방 평판	Репутация мастерской	Reputación del taller
+daytime	白昼时间	白晝時間	Daytime	昼の時間	낮 시간	Дневное время	Horario diurno
+skillPts	技能点	技能點	Skill points	スキルポイント	스킬 포인트	Очки навыков	Puntos de habilidad
+character	角色	角色	Character	キャラクター	캐릭터	Персонаж	Personaje
+companion	同伴	同伴	Companion	仲間	동료	Спутник	Compañero
+gold	金币	金幣	Gold	ゴールド	골드	Золото	Oro
+cash	现金	現金	Cash	現金	현금	Наличные	Efectivo
+credits	信用点	信用點	Credits	クレジット	크레딧	Кредиты	Créditos
+godModeEnabled	无敌模式开关	無敵模式開關	God mode toggle	無敵モード切替	무적 모드 전환	Переключатель неуязвимости	Interruptor de invulnerabilidad
+damageResistance	伤害抗性	傷害抗性	Damage resistance	ダメージ耐性	피해 저항	Сопротивление урону	Resistencia al daño
+craftingCost,craftCost	制作消耗	製作消耗	Crafting cost	製作コスト	제작 비용	Стоимость изготовления	Coste de fabricación
+rarity	稀有度	稀有度	Rarity	レア度	희귀도	Редкость	Rareza
+waypoint	路径点	路徑點	Waypoint	経由地	경유지	Путевая точка	Punto de ruta
+@infinite,unlimited	无限	無限	Unlimited	無限	무제한	Без ограничений	Sin límite
+@max,maximum	最大	最大	Maximum	最大	최대	Максимум	Máximo
+@min,minimum	最小	最小	Minimum	最小	최소	Минимум	Mínimo
+@edit	修改	修改	Edit	変更	수정	Изменить	Editar
+@set	设置	設定	Set	設定	설정	Задать	Ajustar
+@instant	即时	即時	Instant	即時	즉시	Мгновенно	Instantáneo
+@freeze	冻结	凍結	Freeze	固定	고정	Зафиксировать	Congelar
+@no	无	無	No	なし	없음	Без	Sin
+@enable	启用	啟用	Enable	有効化	활성화	Включить	Activar
+@multiplier,mul,mtp	倍率	倍率	Multiplier	倍率	배율	Множитель	Multiplicador
+lawsPoints,lawPoints	法律点	法律點	Law points	法律ポイント	법률 점수	Очки законов	Puntos de leyes
+techPoints,technologyPoints	科技点	科技點	Technology points	技術ポイント	기술 점수	Очки технологий	Puntos de tecnología
+researchPoints	科研点	科研點	Research points	研究ポイント	연구 점수	Очки исследований	Puntos de investigación
+astrology	占星术	占星術	Astrology	占星術	점성술	Астрология	Astrología
+astrologyPoints	占星点	占星點	Astrology points	占星ポイント	점성 점수	Очки астрологии	Puntos de astrología
+astrologyLevel	占星等级	占星等級	Astrology level	占星レベル	점성술 레벨	Уровень астрологии	Nivel de astrología
+influencePoints	影响力点数	影響力點數	Influence points	影響力ポイント	영향력 점수	Очки влияния	Puntos de influencia
+prestigePoints	威望点数	威望點數	Prestige points	威信ポイント	위신 점수	Очки престижа	Puntos de prestigio
+culturePoints	文化点	文化點	Culture points	文化ポイント	문화 점수	Очки культуры	Puntos de cultura
+faithPoints	信仰点	信仰點	Faith points	信仰ポイント	신앙 점수	Очки веры	Puntos de fe
+graal,grail	圣杯	聖杯	Holy grail	聖杯	성배	Святой Грааль	Santo Grial
+manaCrystal,manaCrystals	魔力水晶	魔力水晶	Mana crystals	魔力の結晶	마나 수정	Кристаллы маны	Cristales de maná
+amber	琥珀	琥珀	Amber	琥珀	호박석	Янтарь	Ámbar
+sulfur,sulphur	硫磺	硫磺	Sulfur	硫黄	유황	Сера	Azufre
+mithril	秘银	秘銀	Mithril	ミスリル	미스릴	Мифрил	Mithril
+statBonusLabel	额外加成	額外加成	Bonus	追加効果	추가 효과	Бонус	Bonificación
+morale	士气	士氣	Morale	士気	사기	Боевой дух	Moral
+luck	幸运	幸運	Luck	運	행운	Удача	Suerte
+spellPower,magicPower	法术强度	法術強度	Spell power	魔力	주문력	Сила заклинаний	Poder mágico
+critChance,criticalChance	暴击率	暴擊率	Critical chance	会心率	치명타 확률	Шанс критического удара	Probabilidad de crítico
+crit,critical	暴击	暴擊	Critical hit	会心の一撃	치명타	Критический удар	Golpe crítico
+attackRange	攻击距离	攻擊距離	Attack range	射程	공격 사거리	Дальность атаки	Alcance de ataque
+moveRange,movementRange	移动范围	移動範圍	Movement range	移動範囲	이동 범위	Дальность хода	Alcance de movimiento
+buildCost,constructionCost	建造费用	建造費用	Build cost	建設費	건설 비용	Стоимость строительства	Coste de construcción
+unitCost	单位费用	單位費用	Unit cost	ユニット費用	유닛 비용	Цена единицы	Coste por unidad
+productionTime	生产时间	生產時間	Production time	生産時間	생산 시간	Время производства	Tiempo de producción
+troopCount	兵力	兵力	Troop count	兵数	병력	Численность войск	Número de tropas
+astrologyProgress	占星进度	占星進度	Astrology progress	占星の進捗	점성술 진행도	Прогресс астрологии	Progreso de astrología
+astrologyExperience,astrologyXp	占星经验	占星經驗	Astrology experience	占星経験値	점성술 경험치	Опыт астрологии	Experiencia de astrología
+astrologySkill	占星技能	占星技能	Astrology skill	占星スキル	점성술 기술	Навык астрологии	Habilidad de astrología
+componentVitals	生命状态	生命狀態	Vitals	生命状態	생명 상태	Здоровье	Vitalidad
+componentFunds	钱包	錢包	Wallet	財布	지갑	Кошелёк	Monedero
+componentAbility	能力	能力	Abilities	能力	능력	Способности	Habilidades
+maxMana,maximumMana	法力上限	法力上限	Maximum mana	最大マナ	최대 마나	Максимум маны	Maná máximo

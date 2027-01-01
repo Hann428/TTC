@@ -1,0 +1,5 @@
+# Preserve upstream research bytes so their recorded SHA256 checksums survive cloning.
+/research/trainer-study-20260915/* -text -whitespace
+/research/godot3-source-20260916/* -text -whitespace
+# The release profile pins these exact Lua bytes on every Windows checkout.
+/modules/PhantomBladeZeroDefense47/main.lua text eol=lf

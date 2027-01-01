@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><RestorePackagesWithLockFile>true</RestorePackagesWithLockFile></PropertyGroup>
+ <ItemGroup><PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" /><PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.13" /></ItemGroup>
+ <ItemGroup><PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.20" /><PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.2" /></ItemGroup>
+ <ItemGroup><EmbeddedResource Include="..\..\research\knowledge\r04-cue-index.json" LogicalName="CheatL.Assistant.r04-cue-index.json" /></ItemGroup>
+ <ItemGroup><InternalsVisibleTo Include="CheatL.AssistantTests" /></ItemGroup>
+</Project>

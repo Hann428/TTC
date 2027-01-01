@@ -1,0 +1,29 @@
+<Window x:Class="CheatL.Desktop.GameConfigWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:CheatL.Desktop"
+ Title="{local:UiText GameCfg.Title}" Width="920" Height="720" MinWidth="650" MinHeight="520" Background="{DynamicResource ThemeCanvas}" Foreground="{DynamicResource ThemeText}" FontFamily="Microsoft YaHei UI" WindowStartupLocation="CenterOwner">
+ <Window.Resources>
+  <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Padding" Value="12,7"/><Setter Property="Margin" Value="0,0,8,0"/></Style>
+  <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Setter Property="Padding" Value="7,5"/></Style>
+ </Window.Resources>
+ <TabControl x:Name="ConfigTabs" AutomationProperties.Name="{local:UiText GameCfg.Title}" Margin="12" Background="{DynamicResource ThemeCanvas}" Foreground="{DynamicResource ThemeText}">
+ <TabItem x:Name="InstalledConfigTab" Header="{local:UiText GameCfg.TabInstall}">
+ <Grid Margin="12"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="140"/><RowDefinition Height="*" MinHeight="100"/><RowDefinition Height="Auto"/><RowDefinition Height="130"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <StackPanel><TextBlock Text="{local:UiText GameCfg.Heading}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource ThemeAccent}"/><TextBlock x:Name="DirectoryLabel" TextWrapping="Wrap" Margin="0,8,0,4"/><TextBlock Text="{local:UiText GameCfg.Subtitle}" TextWrapping="Wrap" Foreground="{DynamicResource ThemeMuted}"/></StackPanel>
+  <DockPanel Grid.Row="1" Margin="0,12,0,8"><Button x:Name="ScanButton" Content="{local:UiText GameCfg.Rescan}" Click="Scan_Click" DockPanel.Dock="Left"/><ProgressBar x:Name="Activity" Height="6" Margin="8,0,0,0" VerticalAlignment="Center" IsIndeterminate="False"/></DockPanel>
+  <DataGrid x:Name="Files" AutomationProperties.Name="{local:UiText GameCfg.ColFile}" Grid.Row="2" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single" SelectionChanged="File_Changed" Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeText}"><DataGrid.Columns><DataGridTextColumn Header="{local:UiText GameCfg.ColFile}" Binding="{Binding Path}" Width="2*"/><DataGridTextColumn Header="{local:UiText GameCfg.ColFormat}" Binding="{Binding Format}" Width="70"/><DataGridTextColumn Header="{local:UiText GameCfg.ColReadState}" Binding="{Binding Status}" Width="2*"/></DataGrid.Columns></DataGrid>
+  <DataGrid x:Name="Fields" AutomationProperties.Name="{local:UiText GameCfg.ColKeyPath}" Grid.Row="3" Margin="0,10,0,8" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single" SelectionChanged="Field_Changed" Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeText}"><DataGrid.Columns><DataGridTextColumn Header="{local:UiText GameCfg.ColKeyPath}" Binding="{Binding Pointer}" Width="2*"/><DataGridTextColumn Header="{local:UiText Save.Type}" Binding="{Binding Kind}" Width="85"/><DataGridTextColumn Header="{local:UiText GameCfg.ColCurrentVal}" Binding="{Binding RawValue}" Width="2*"/></DataGrid.Columns></DataGrid>
+  <Grid Grid.Row="4" Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <TextBlock Text="{local:UiText GameCfg.TargetValue}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+   <TextBox Grid.Column="1" x:Name="Target" AutomationProperties.Name="{local:UiText GameCfg.TargetValue}" TextChanged="Target_Changed" ToolTip="{local:UiText GameCfg.TargetValueTip}"/>
+   <Button x:Name="PreviewButton" Grid.Column="2" Margin="8,0,0,0" Content="{local:UiText GameCfg.PreviewDiff}" Click="Preview_Click" IsEnabled="False"/>
+  </Grid>
+  <TextBox x:Name="Diff" AutomationProperties.Name="{local:UiText GameCfg.PreviewDiff}" Grid.Row="5" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Text="{local:UiText GameCfg.PreviewInit}"/>
+  <StackPanel Grid.Row="6" Margin="0,10,0,8"><CheckBox x:Name="Confirm" Foreground="{DynamicResource ThemeText}" Content="{local:UiText GameCfg.ConfirmCheck}" Checked="Confirm_Changed" Unchecked="Confirm_Changed"/><WrapPanel Margin="0,8,0,0"><Button x:Name="ApplyButton" Content="{local:UiText GameCfg.ConfirmWrite}" IsEnabled="False" Click="Apply_Click"/><Button x:Name="RestoreButton" Content="{local:UiText GameCfg.RestoreBackup}" IsEnabled="False" Click="Restore_Click"/></WrapPanel></StackPanel>
+  <TextBlock x:Name="Status" Grid.Row="7" TextWrapping="Wrap" Foreground="{DynamicResource ThemeWarn}" Text="{local:UiText GameCfg.StatusInit}"/>
+ </Grid>
+ </TabItem>
+ <TabItem x:Name="PresetTab" Header="{local:UiText GameCfg.TabPreset}">
+  <local:GamePresetEditor x:Name="PresetEditor" Margin="12"/>
+ </TabItem>
+ </TabControl>
+</Window>

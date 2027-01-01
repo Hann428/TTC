@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CheatLDevelopmentAdapters)' != 'true'"><Compile Remove="Development\**\*.cs" /></ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\research\knowledge\game-feature-taxonomy.json" LogicalName="CheatL.FeatureVocabulary.json" />
+    <EmbeddedResource Include="Resources\GameplayVocabulary.tsv" LogicalName="CheatL.GameplayVocabulary.tsv" />
+    <EmbeddedResource Include="Resources\GameplayFieldRoots.tsv" LogicalName="CheatL.GameplayFieldRoots.tsv" />
+    <EmbeddedResource Include="Resources\GameplayRoots.tsv" LogicalName="CheatL.GameplayRoots.tsv" />
+    <EmbeddedResource Include="Resources\CheatL.MiniTrainerStub.exe" LogicalName="CheatL.MiniTrainerStub.exe" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="AssetsTools.NET" Version="3.0.6" />
+    <PackageReference Include="ICSharpCode.Decompiler" Version="11.2.0.10050" />
+    <PackageReference Include="Iced" Version="1.21.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.20" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.2" />
+    <PackageReference Include="ZstdSharp.Port" Version="0.8.6" />
+  </ItemGroup>
+</Project>
