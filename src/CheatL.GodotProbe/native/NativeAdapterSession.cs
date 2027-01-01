@@ -138,13 +138,13 @@ internal sealed class NativeAdapterSession : IProbeAdapter, IProbeScalarAddressR
             return Snapshot(request, budget, ticks, "一次只能执行一种修改操作。", [], complete: false, lockReply: lockReply);
 
         bool initializedCache = false;
+        cachedCode ??= NativeCodeStructAnalyzer.AnalyzeProcess(source);
         if (cached is null)
         {
-            cached = NativePeRttiDiscovery.Discover(source, budget);
+            cached = NativePeRttiDiscovery.Discover(source, budget, cachedCode);
             initializedCache = true;
         }
         var currentRtti = cached;
-        cachedCode ??= NativeCodeStructAnalyzer.AnalyzeProcess(source);
         if (cachedEcs is null && cachedCode is not null)
         {
             cachedEcs = NativeEcsBlueprintBinder.Discover(source, currentRtti, cachedCode);
@@ -245,7 +245,7 @@ internal sealed class NativeAdapterSession : IProbeAdapter, IProbeScalarAddressR
             {
                 lastAutoRebindTick = Environment.TickCount64;
                 if (rttiStale || incremental)
-                    cached = NativePeRttiDiscovery.Discover(source, budget);
+                    cached = NativePeRttiDiscovery.Discover(source, budget, cachedCode);
                 if (cachedCode is not null)
                     cachedEcs = NativeEcsBlueprintBinder.Discover(source, cached, cachedCode);
                 if ((boundStale || incremental) && cachedCode is not null)
@@ -577,7 +577,9 @@ internal sealed class NativeAdapterSession : IProbeAdapter, IProbeScalarAddressR
                     if (!TryReadCurrent(source, res.ValueAddress, res.Kind, out string current)) continue;
                     string fieldName = $"wallet.{res.ResourceName}";
                     if (bindings.ContainsKey((coreId, fieldName))) continue;
-                    string displayLabel = $"资源 · {res.ResourceName}";
+                    string displayLabel = res.ResourceName.Equals("torchlight", StringComparison.OrdinalIgnoreCase)
+                        ? "火把亮度"
+                        : $"资源 · {res.ResourceName}";
                     bindings[(coreId, fieldName)] = new NativeFieldBinding(
                         coreId, fieldName, res.ValueAddress, res.Kind, null, null,
                         discovery.PointerWidthBytes, displayLabel, res.ResourceName,
@@ -649,7 +651,20 @@ internal sealed class NativeAdapterSession : IProbeAdapter, IProbeScalarAddressR
 
             if (!hasEcsCore)
             {
+                // When active named party members (with live non-zero header fields like transform/HUD) exist,
+                // keep Slot 0 focused on active party members (up to 4) rather than unspawned town/recruit pool slots!
+                static bool IsActiveNamedInstance(NativeRttiInstance inst) =>
+                    !string.IsNullOrEmpty(inst.InstanceDisplayName)
+                    && inst.Fields.Count(f => double.TryParse(f.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double dv) && Math.Abs(dv) > 0.01 && Math.Abs(dv) < 1_000_000) >= 3;
+                bool anyActiveNamed = semanticCandidates.Any(IsActiveNamedInstance);
+                var activeSlot0NamedSet = new HashSet<ulong>(
+                    semanticCandidates
+                        .Where(i => !string.IsNullOrEmpty(i.InstanceDisplayName) && (!anyActiveNamed || IsActiveNamedInstance(i)))
+                        .Take(4)
+                        .Select(i => i.InstanceAddress));
+
                 var orderedSem = semanticCandidates
+                    .Where(inst => string.IsNullOrEmpty(inst.InstanceDisplayName) || activeSlot0NamedSet.Contains(inst.InstanceAddress))
                     .SelectMany(inst => inst.SemanticFields!.Select(sf => (Inst: inst, Field: sf)))
                     .OrderByDescending(x => !string.IsNullOrEmpty(x.Inst.InstanceDisplayName))
                     .ThenBy(x => x.Inst.InstanceDisplayName ?? "", StringComparer.OrdinalIgnoreCase)
@@ -1399,7 +1414,11 @@ internal sealed class NativeAdapterSession : IProbeAdapter, IProbeScalarAddressR
         "speed_rating" or "speed" => "速度",
         "attack_rating" or "accuracy" => "命中",
         "crit_chance" or "crit_rate" => "暴击率",
-        "stress" => "压力",
+        "stress" or "m_stress" => "压力",
+        "resolvexp" or "resolve_xp" => "决心经验",
+        "weapon_rank" or "weapon_level" => "武器等级",
+        "armour_rank" or "armor_rank" or "armor_level" => "护甲等级",
+        "torchlight" => "火把亮度",
         "stamina" => "耐力",
         "maxstamina" => "耐力上限",
         "mana" => "法力",

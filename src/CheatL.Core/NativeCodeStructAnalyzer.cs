@@ -79,7 +79,7 @@ public static class NativeCodeStructAnalyzer
     const int MaxCodeBytes = 96 * 1024 * 1024;
     const int MaxDataBytes = 48 * 1024 * 1024;
     const int ChunkBytes = 65536;
-    const int MaxStructOffset = 0x4000;
+    const int MaxStructOffset = 0x8000;
     const int MaxClusterCodeGap = 0x2000;
     const uint ScnMemExecute = 0x20000000;
     const uint ScnMemRead = 0x40000000;
@@ -109,7 +109,7 @@ public static class NativeCodeStructAnalyzer
         "cost", "sell", "price", "buy", "str", "dex", "con", "int", "vit", "agi", "luk", "luck", "mind", "wis",
         "atk", "attack", "def", "defense", "dmg", "damage", "armor", "armour", "shield", "guard", "resist",
         "mov", "move", "speed", "spd", "power", "magic", "mana", "health", "life", "stamina", "energy", "hunger",
-        "thirst", "morale", "troop", "ammo", "bullet", "clip", "reload", "cooldown", "range", "radius",
+        "thirst", "morale", "stress", "torch", "torchlight", "resolve", "troop", "ammo", "bullet", "clip", "reload", "cooldown", "range", "radius",
         "hit", "miss", "crit", "critical", "evade", "dodge", "steal", "drop", "ratio", "rate", "chance",
         "level", "rank", "tier", "score", "point", "skill", "talent", "perk", "equip", "weapon", "item",
         "slot", "bag", "weight", "carry", "capacity", "max", "min", "cur", "current", "base", "add", "bonus",
@@ -553,13 +553,13 @@ public static class NativeCodeStructAnalyzer
 
     static string CategorizeToken(string lower, string[] parts)
     {
-        if (HasAny(lower, parts, "hp", "health", "life", "mp", "mana", "sp", "stamina", "energy", "shield", "heal", "regen"))
+        if (HasAny(lower, parts, "hp", "health", "life", "mp", "mana", "sp", "stamina", "energy", "shield", "heal", "regen", "stress", "torch", "torchlight", "morale"))
             return "survival";
-        if (HasAny(lower, parts, "atk", "attack", "def", "defense", "dmg", "damage", "str", "con", "dex", "int", "mind", "vit", "agi", "luk", "power", "magic", "armor", "crit", "hit", "miss", "resist", "weapon"))
+        if (HasAny(lower, parts, "atk", "attack", "def", "defense", "dmg", "damage", "str", "con", "dex", "int", "mind", "vit", "agi", "luk", "power", "magic", "armor", "armour", "crit", "hit", "miss", "resist", "weapon"))
             return "combat";
         if (HasAny(lower, parts, "gold", "money", "coin", "cash", "credit", "cost", "sell", "price", "buy", "steal"))
             return "economy";
-        if (HasAny(lower, parts, "exp", "xp", "lv", "lvl", "level", "rank", "tier", "score", "skill", "job"))
+        if (HasAny(lower, parts, "exp", "xp", "lv", "lvl", "level", "rank", "tier", "score", "skill", "job", "resolve"))
             return "growth";
         if (HasAny(lower, parts, "mov", "move", "speed", "spd", "ap", "action", "turn", "round", "range", "cooldown"))
             return "movement";
@@ -973,9 +973,90 @@ public static class NativeCodeStructAnalyzer
                     {
                         rawHits.Add(new RawFieldHit(xrefVa, callTarget, baseReg, disp, kind, token));
                     }
+                    continue;
+                }
+
+                // Fallback: C++ x64 out-param / by-reference serializer idiom (`lea r8/r9/rdx/rcx, [baseReg + disp]; lea rdx, [rip+"field"]; call serializer->Serialize(...)`)
+                if (TryDecodeLeaOutParamX64(bytes, i, callEnd, out string leaBase, out int leaDisp))
+                {
+                    var inferredKind = InferOutParamScalarKind(token.Text);
+                    rawHits.Add(new RawFieldHit(xrefVa, callTarget, leaBase, leaDisp, inferredKind, token));
                 }
             }
         }
+    }
+
+    static NumberKind InferOutParamScalarKind(string fieldName)
+    {
+        string low = fieldName.ToLowerInvariant();
+        if (low.StartsWith("is_", StringComparison.Ordinal) || low.StartsWith("has_", StringComparison.Ordinal)
+            || low.StartsWith("did_", StringComparison.Ordinal) || low.StartsWith("was_", StringComparison.Ordinal)
+            || low.StartsWith("b_", StringComparison.Ordinal))
+            return NumberKind.Byte;
+        if (low.Contains("hp", StringComparison.Ordinal) || low.Contains("health", StringComparison.Ordinal)
+            || low.Contains("stress", StringComparison.Ordinal) || low.Contains("torch", StringComparison.Ordinal)
+            || low.Contains("stamina", StringComparison.Ordinal) || low.Contains("mana", StringComparison.Ordinal)
+            || low.Contains("energy", StringComparison.Ordinal) || low.Contains("shield", StringComparison.Ordinal)
+            || low.Contains("ratio", StringComparison.Ordinal) || low.Contains("percent", StringComparison.Ordinal)
+            || low.Contains("chance", StringComparison.Ordinal) || low.Contains("rate", StringComparison.Ordinal)
+            || low.Contains("speed", StringComparison.Ordinal) || low.Contains("damage", StringComparison.Ordinal))
+            return NumberKind.Float32;
+        return NumberKind.Int32;
+    }
+
+    static bool TryDecodeLeaOutParamX64(byte[] bytes, int xrefPos, int callEnd, out string baseReg, out int disp)
+    {
+        baseReg = "";
+        disp = 0;
+
+        static bool TryReadLeaAt(byte[] buf, int p, int limit, out string bReg, out int d)
+        {
+            bReg = "";
+            d = 0;
+            if (p < 0 || p + 3 > limit) return false;
+            byte rex = buf[p];
+            if (rex is not (0x48 or 0x49 or 0x4C or 0x4D)) return false;
+            if (buf[p + 1] != 0x8D) return false;
+            byte modrm = buf[p + 2];
+            int mod = (modrm >> 6) & 3;
+            int reg = ((modrm >> 3) & 7) | ((rex & 0x04) != 0 ? 8 : 0);
+            int rm = (modrm & 7) | ((rex & 0x01) != 0 ? 8 : 0);
+            // Must target a Win64 argument register (rcx=1, rdx=2, r8=8, r9=9) and use non-SIB/non-RIP base register
+            if (reg is not (1 or 2 or 8 or 9)) return false;
+            if (mod is not (1 or 2)) return false;
+            if ((modrm & 7) == 4) return false;
+            string rn = RegName64(rm);
+            if (rn is "" or "rsp" or "rbp") return false;
+
+            if (mod == 1)
+            {
+                if (p + 4 > limit) return false;
+                d = (sbyte)buf[p + 3];
+            }
+            else
+            {
+                if (p + 7 > limit) return false;
+                d = BinaryPrimitives.ReadInt32LittleEndian(buf.AsSpan(p + 3, 4));
+            }
+            if (d is < 4 or > MaxStructOffset) return false;
+            bReg = rn;
+            return true;
+        }
+
+        // Prefer the closest LEA right BEFORE the string xref (typical MSVC: `lea r8, [rsi+off]; lea rdx, [rip+"key"]; mov rcx, rdi; call`)
+        int backLimit = Math.Max(0, xrefPos - 24);
+        for (int p = xrefPos - 4; p >= backLimit; p--)
+        {
+            if (TryReadLeaAt(bytes, p, xrefPos, out baseReg, out disp))
+                return true;
+        }
+        // Secondary: check between string xref and call (`lea rdx, [rip+"key"]; lea r8, [rsi+off]; call`)
+        for (int p = xrefPos + 7; p < callEnd - 3; p++)
+        {
+            if (TryReadLeaAt(bytes, p, callEnd, out baseReg, out disp))
+                return true;
+        }
+        return false;
     }
 
     static bool TryDecodePostCallStoreX64(
@@ -999,6 +1080,7 @@ public static class NativeCodeStructAnalyzer
         {
             byte b = bytes[p];
             if (b is 0xE8 or 0xC3 or 0xC2 or 0xCC) return false;
+            if (b == 0xFF && (((bytes[p + 1] >> 3) & 7) is 2 or 4)) return false; // indirect call / jmp
 
             // Skip pipelined `lea r64, [rip+disp32]` (48/4C 8D modrm disp32)
             if (b is 0x48 or 0x4C && p + 7 <= limit && bytes[p + 1] == 0x8D && (bytes[p + 2] & 0xC7) == 0x05)

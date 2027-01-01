@@ -323,7 +323,7 @@ internal static class NativePeRttiDiscovery
         }
     }
 
-    internal static NativePeDiscoveryResult Discover(IMemorySource source, BoundedReader budget)
+    internal static NativePeDiscoveryResult Discover(IMemorySource source, BoundedReader budget, NativeCodeStructAnalysis? codeAnalysis = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(budget);
@@ -406,12 +406,14 @@ internal static class NativePeRttiDiscovery
             }
 
             // Phase 3: Generic C++ inventory container vector expansion (Ammo, Crafting Parts, Lockpicks, Consumables, Key Items,
-            // plus value-type std::vector<InlineNamedSlot> inventories).
-            // Runs before truncating `instances` to MaxInstancesTotal so all live inventory containers are expanded.
+            // plus value-type std::vector<InlineNamedSlot> inventories), code-serializer blueprint enrichment onto live
+            // RTTI characters (resolving authoritative Current HP / Stress / XP / Ranks over HUD copies), and static-rooted
+            // wallet / singleton discovery.
             if (pointerWidth == 8 && source.IsAlive)
             {
+                EnrichCharacterInstancesFromCodeBlueprintsAndConsensus(source, instances, codeAnalysis);
+                namedResources = CollectStaticRootedResourceVectors(source, layouts, codeAnalysis, byVftable, seenInstances, countPerClass, instances);
                 inventoryItems = CollectInventoryContainerItems(source, layouts, instances);
-                namedResources = CollectStaticRootedResourceVectors(source, layouts);
             }
 
             if (instances.Count > MaxInstancesTotal)
@@ -429,7 +431,7 @@ internal static class NativePeRttiDiscovery
         }
         else if (pointerWidth == 8 && layouts.Count > 0 && source.IsAlive)
         {
-            namedResources = CollectStaticRootedResourceVectors(source, layouts);
+            namedResources = CollectStaticRootedResourceVectors(source, layouts, codeAnalysis);
         }
 
         return new NativePeDiscoveryResult(
@@ -3083,9 +3085,32 @@ internal static class NativePeRttiDiscovery
 
     static int GetPerClassInstanceCap(string className)
     {
-        if (IsInventoryContainerClass(className)) return 24;
+        if (IsInventoryContainerClass(className)) return 32;
         if (IsMultiInstanceGameplayClass(className)) return 8;
         return MaxInstancesPerClass;
+    }
+
+    static bool HasLiveInlineInventorySlot(IMemorySource source, byte[]? rawObjBytes, int ptrSize)
+    {
+        if (ptrSize != 8 || rawObjBytes is not { Length: >= 0x20 }) return false;
+        int lim = Math.Min(rawObjBytes.Length - 24, 0x60);
+        var slot0 = new byte[0x40];
+        for (int off = 8; off <= lim; off += 8)
+        {
+            ulong beg = BinaryPrimitives.ReadUInt64LittleEndian(rawObjBytes.AsSpan(off, 8));
+            ulong end = BinaryPrimitives.ReadUInt64LittleEndian(rawObjBytes.AsSpan(off + 8, 8));
+            ulong cap = BinaryPrimitives.ReadUInt64LittleEndian(rawObjBytes.AsSpan(off + 16, 8));
+            if (beg < 0x10000 || beg >= 0x00008000_00000000UL || (beg & 7) != 0) continue;
+            if (end <= beg || cap < end) continue;
+            ulong span = end - beg;
+            if (span is < 0x40 or > 0x12000) continue;
+            if (!source.Read(beg, slot0, slot0.Length)) continue;
+            int amt = BinaryPrimitives.ReadInt32LittleEndian(slot0.AsSpan(0, 4));
+            string? tp = TryReadInlineAsciiIdent(slot0, 4, 36);
+            if (amt is >= 1 and <= 999_999 && tp != null && tp.Length >= 3 && !IsNoisyInlineInventoryType(tp))
+                return true;
+        }
+        return false;
     }
 
     static bool HasPopulatedVectorHeader(byte[]? rawObjBytes, int ptrSize)
@@ -3141,6 +3166,7 @@ internal static class NativePeRttiDiscovery
 
         bool isInvContainer = IsInventoryContainerClass(cls.ClassName);
         bool hasPopulatedInvVec = isInvContainer && HasPopulatedVectorHeader(rawObjBytes, cls.PointerWidthBytes);
+        bool hasLiveInlineInv = hasPopulatedInvVec && HasLiveInlineInventorySlot(source, rawObjBytes, cls.PointerWidthBytes);
         if (fields.Length == 0 && !hasPopulatedInvVec) return;
 
         string? displayName = null;
@@ -3174,7 +3200,7 @@ internal static class NativePeRttiDiscovery
         if (isInvContainer && !hasPopulatedInvVec && fields.All(f => RankNeighborhoodScalar(f) >= 3))
             return;
 
-        var candidate = new NativeRttiInstance(cls, instanceAddress, origin, fields, semanticFields, isRootOwned, displayName);
+        var candidate = new NativeRttiInstance(cls, instanceAddress, origin, fields, semanticFields, isRootOwned || hasLiveInlineInv, displayName);
 
         if (atClassCap)
         {
@@ -3214,6 +3240,8 @@ internal static class NativePeRttiDiscovery
         bool hasName = !string.IsNullOrEmpty(inst.InstanceDisplayName);
         int score = (inst.IsRootOwned && (hasSemantics || nonZeroClean > 0 || hasName)) ? 100 : 0;
         if (hasName) score += 70;
+        // Strongly prioritize active spawned characters (with live header transform/HUD scalars) over unspawned pool/recruit slots!
+        if (hasName && nonZeroClean >= 3) score += 60;
         if (hasSemantics)
         {
             score += 40 + Math.Min(45, inst.SemanticFields!.Count * 15);
@@ -3549,7 +3577,7 @@ internal static class NativePeRttiDiscovery
             .Where(i => IsInventoryContainerClass(i.ClassInfo.ClassName))
             .OrderByDescending(i => i.IsRootOwned)
             .ThenByDescending(i => i.ClassInfo.RelevanceScore)
-            .Take(24)
+            .Take(32)
             .ToArray();
         if (containers.Length == 0) return [];
 
@@ -3926,31 +3954,31 @@ internal static class NativePeRttiDiscovery
         foreach (int off in offsets)
         {
             if (off + 4 > rawObjBytes.Length) continue;
-            int maxEnd = Math.Min(rawObjBytes.Length, off + 32);
+            int maxEnd = Math.Min(rawObjBytes.Length, off + 36);
             int nul = Array.IndexOf(rawObjBytes, (byte)0, off, maxEnd - off);
-            if (nul < off + 2 || nul > off + 26) continue;
+            if (nul < off + 2 || nul > off + 32) continue;
             int len = nul - off;
-            byte first = rawObjBytes[off];
-            if (!((first >= (byte)'A' && first <= (byte)'Z') || (first >= (byte)'a' && first <= (byte)'z')))
+
+            string s;
+            try
+            {
+                s = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(rawObjBytes, off, len).Trim();
+            }
+            catch (DecoderFallbackException)
+            {
                 continue;
+            }
+            if (s.Length is < 2 or > 24 || RejectedCharacterNames.Contains(s)) continue;
+            if (!char.IsLetter(s[0])) continue;
             bool ok = true;
             int letters = 0;
-            for (int i = off; i < nul; i++)
+            foreach (char ch in s)
             {
-                byte b = rawObjBytes[i];
-                if ((b >= (byte)'A' && b <= (byte)'Z') || (b >= (byte)'a' && b <= (byte)'z'))
-                    letters++;
-                else if (b is (byte)' ' or (byte)'-' or (byte)'\'')
-                    continue;
-                else
-                {
-                    ok = false;
-                    break;
-                }
+                if (char.IsLetter(ch)) letters++;
+                else if (ch is ' ' or '-' or '\'' or '·') continue;
+                else { ok = false; break; }
             }
             if (!ok || letters < 2) continue;
-            string s = Encoding.ASCII.GetString(rawObjBytes, off, len).Trim();
-            if (s.Length is < 2 or > 26 || RejectedCharacterNames.Contains(s)) continue;
             return s;
         }
         return null;
@@ -4015,14 +4043,19 @@ internal static class NativePeRttiDiscovery
         byte[]? rawObjBytes,
         bool hasDisplayName)
     {
-        int readLen = hasDisplayName ? 0x1200 : 0xA00;
+        int readLen = hasDisplayName ? 0x1600 : 0x1200;
         var buf = new byte[readLen];
         if (!source.Read(instanceAddress, buf, buf.Length))
         {
-            readLen = 0x800;
+            readLen = 0x1200;
             buf = new byte[readLen];
             if (!source.Read(instanceAddress, buf, buf.Length))
-                return [];
+            {
+                readLen = 0x800;
+                buf = new byte[readLen];
+                if (!source.Read(instanceAddress, buf, buf.Length))
+                    return [];
+            }
         }
 
         // Locate all 4-byte-aligned inline gameplay stat names in the object body
@@ -4167,40 +4200,271 @@ internal static class NativePeRttiDiscovery
             results.Add(new NativeRttiSemanticField(canonical, offsetLabel, valueAddr, valueKind, valueNum, 11));
         }
 
-        // Cross-corroborate Current HP (`Health`) in object header [+0x08..+0xC0] against discovered MaxHealth (zero hardcoded offsets!)
+        // Cross-corroborate Current HP (`Health`) against discovered MaxHealth (zero hardcoded offsets!).
+        // CRITICAL: Prefer standalone post-stat-table Float32 fields (e.g. CombatState::m_CurrentHp after tableEnd)
+        // over spatial/HUD header twin pairs (`[off] == maxHp && [off+4] == maxHp` next to screen X/Y coordinates).
+        int tableEndOff = bestStartOff + seenStatNames.Count * bestStride;
         if (discoveredMaxHp is double maxHp && !results.Any(r => r.CanonicalKey.Equals("Health", StringComparison.OrdinalIgnoreCase)))
         {
-            NativeNeighborSlot? exactHp = null;
-            NativeNeighborSlot? injuredHp = null;
-            foreach (var f in headerFields)
+            static bool IsHudTwinPair(byte[] data, int off, double targetMax)
             {
-                if (f.Kind != NumberKind.Float32 || f.OffsetBytes is < 8 or > 0xC0) continue;
-                if (!double.TryParse(f.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double fv) || !double.IsFinite(fv))
-                    continue;
-                if (Math.Abs(fv - maxHp) <= 0.01)
+                if (off + 8 > data.Length) return false;
+                float a = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(off, 4));
+                float b = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(off + 4, 4));
+                return float.IsFinite(a) && float.IsFinite(b)
+                    && Math.Abs(a - targetMax) <= 0.01 && Math.Abs(b - targetMax) <= 0.01;
+            }
+
+            // Priority 1: Standalone Float32 AFTER the inline stat table (where authoritative combat state lives in C++ actors)
+            int bestPostOff = -1;
+            double bestPostVal = 0;
+            int bestPostScore = -1;
+            for (int off = Math.Max(tableEndOff, 0x200); off + 4 <= buf.Length; off += 4)
+            {
+                // Skip 8-byte pointer halves (high dword of a readable heap pointer like 0x000001FB...)
+                int qOff = off & ~7;
+                if (qOff + 8 <= buf.Length)
                 {
-                    exactHp = f;
-                    break;
+                    ulong qw = BinaryPrimitives.ReadUInt64LittleEndian(buf.AsSpan(qOff, 8));
+                    if (qw >= 0x00000001_00000000UL && qw < 0x00008000_00000000UL) continue;
                 }
-                if (injuredHp == null && fv >= 2.0 && fv < maxHp && Math.Abs(fv - Math.Round(fv)) <= 0.05)
+                float fv = BinaryPrimitives.ReadSingleLittleEndian(buf.AsSpan(off, 4));
+                if (!float.IsFinite(fv) || fv < 1.0f || fv > maxHp + 0.01) continue;
+                if (Math.Abs(fv - Math.Round(fv)) > 0.05) continue;
+                if (IsHudTwinPair(buf, off, maxHp)) continue;
+                // Prefer exact match to maxHp OR realistic combat HP (>= 2.0 and not a tiny constant 1/2/3/4/5 if maxHp >= 15)
+                bool isExact = Math.Abs(fv - maxHp) <= 0.01;
+                if (!isExact && maxHp >= 15.0 && fv <= 5.0f) continue;
+                int score = isExact ? 200 : 120;
+                if (score > bestPostScore)
                 {
-                    injuredHp = f;
+                    bestPostScore = score;
+                    bestPostOff = off;
+                    bestPostVal = fv;
                 }
             }
-            var chosenHp = exactHp ?? injuredHp;
-            if (chosenHp != null && double.TryParse(chosenHp.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double hpVal))
+
+            if (bestPostOff >= 0)
             {
                 results.Insert(0, new NativeRttiSemanticField(
                     "Health",
-                    chosenHp.RelativeOffset,
-                    chosenHp.Address,
-                    chosenHp.Kind,
-                    hpVal,
-                    exactHp != null ? 12 : 11));
+                    $"+0x{bestPostOff:X}",
+                    instanceAddress + (ulong)bestPostOff,
+                    NumberKind.Float32,
+                    bestPostVal,
+                    bestPostScore >= 200 ? 11 : 10));
+            }
+            else
+            {
+                // Priority 2: Header fallback ONLY when NOT a HUD twin pair (`[off]==maxHp && [off+4]==maxHp`)
+                NativeNeighborSlot? exactHp = null;
+                NativeNeighborSlot? injuredHp = null;
+                foreach (var f in headerFields)
+                {
+                    if (f.Kind != NumberKind.Float32 || f.OffsetBytes is < 8 or > 0xC0) continue;
+                    if (!double.TryParse(f.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double fv) || !double.IsFinite(fv))
+                        continue;
+                    if (IsHudTwinPair(buf, f.OffsetBytes, maxHp)) continue;
+                    if (Math.Abs(fv - maxHp) <= 0.01)
+                    {
+                        exactHp = f;
+                        break;
+                    }
+                    if (injuredHp == null && fv >= 2.0 && fv < maxHp && Math.Abs(fv - Math.Round(fv)) <= 0.05)
+                    {
+                        injuredHp = f;
+                    }
+                }
+                var chosenHp = exactHp ?? injuredHp;
+                if (chosenHp != null && double.TryParse(chosenHp.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double hpVal))
+                {
+                    results.Insert(0, new NativeRttiSemanticField(
+                        "Health",
+                        chosenHp.RelativeOffset,
+                        chosenHp.Address,
+                        chosenHp.Kind,
+                        hpVal,
+                        10));
+                }
             }
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// 100% cross-game generic enrichment: matches official x64/x86 serializer blueprint offsets recovered from
+    /// live code (`current_hp`, `m_Stress`, `resolveXp`, `weapon_rank`, `armour_rank`, `stamina`, `mana`, etc.)
+    /// directly onto live RTTI character instances via strict multi-instance live value corroboration, overriding
+    /// any heuristic/HUD copy offset with the exact authoritative combat storage offset!
+    /// </summary>
+    static void EnrichCharacterInstancesFromCodeBlueprintsAndConsensus(
+        IMemorySource source,
+        List<NativeRttiInstance> instances,
+        NativeCodeStructAnalysis? codeAnalysis)
+    {
+        if (codeAnalysis is not { Blueprints.Count: > 0 } || instances.Count == 0) return;
+
+        // Collect all candidate gameplay serializer fields from code blueprints (deduped by canonical name + offset)
+        var candidateHpOffsets = new List<(string Name, int Offset, NumberKind Kind)>();
+        var candidateExtraFields = new List<(string CanonicalKey, string RawName, int Offset, NumberKind Kind, double MinVal, double MaxVal, int Rank)>();
+        var seenExtra = new HashSet<(string, int)>();
+
+        foreach (var bp in codeAnalysis.Blueprints)
+        {
+            foreach (var f in bp.Fields)
+            {
+                if (f.IsLikelyInternalNoise || f.OffsetBytes is < 8 or > 0x2000) continue;
+                string low = f.FieldName.ToLowerInvariant();
+                if (low is "current_hp" or "cur_hp" or "currenthp" or "current_health" or "cur_health" or "hp" or "health")
+                {
+                    if (!candidateHpOffsets.Any(x => x.Offset == f.OffsetBytes))
+                        candidateHpOffsets.Add((f.FieldName, f.OffsetBytes, f.Kind));
+                }
+                else if (low is "m_stress" or "stress" or "current_stress")
+                {
+                    if (seenExtra.Add(("stress", f.OffsetBytes)))
+                        candidateExtraFields.Add(("stress", f.FieldName, f.OffsetBytes, NumberKind.Float32, 0.0, 400.0, 11));
+                }
+                else if (low is "resolvexp" or "resolve_xp" or "exp" or "xp" or "experience")
+                {
+                    if (seenExtra.Add(("resolveXp", f.OffsetBytes)))
+                        candidateExtraFields.Add(("resolveXp", f.FieldName, f.OffsetBytes, NumberKind.Int32, 0.0, 10_000_000.0, 9));
+                }
+                else if (low is "weapon_rank" or "weapon_level" or "weaponlevel")
+                {
+                    if (seenExtra.Add(("weapon_rank", f.OffsetBytes)))
+                        candidateExtraFields.Add(("weapon_rank", f.FieldName, f.OffsetBytes, NumberKind.Int32, 0.0, 99.0, 9));
+                }
+                else if (low is "armour_rank" or "armor_rank" or "armor_level" or "armour_level")
+                {
+                    if (seenExtra.Add(("armour_rank", f.OffsetBytes)))
+                        candidateExtraFields.Add(("armour_rank", f.FieldName, f.OffsetBytes, NumberKind.Int32, 0.0, 99.0, 9));
+                }
+            }
+        }
+        if (candidateHpOffsets.Count == 0 && candidateExtraFields.Count == 0) return;
+
+        // Group character instances by VftableAddress so we corroborate offsets across ALL instances of the same class
+        var charIndicesByVft = new Dictionary<ulong, List<int>>();
+        for (int i = 0; i < instances.Count; i++)
+        {
+            var inst = instances[i];
+            if (inst.ClassInfo.PointerWidthBytes != 8 || !IsMultiInstanceGameplayClass(inst.ClassInfo.ClassName)) continue;
+            if (!charIndicesByVft.TryGetValue(inst.ClassInfo.VftableAddress, out var list))
+                charIndicesByVft[inst.ClassInfo.VftableAddress] = list = [];
+            list.Add(i);
+        }
+
+        var tmp4 = new byte[4];
+        foreach (var (_, idxList) in charIndicesByVft)
+        {
+            // Require at least 1 instance with MaxHealth discovered from its inline stat table
+            var withMaxHp = idxList
+                .Select(i => (Idx: i, Inst: instances[i], MaxHp: instances[i].SemanticFields?.FirstOrDefault(s => s.CanonicalKey == "MaxHealth")?.NumericValue ?? 0.0))
+                .Where(x => x.MaxHp >= 5.0)
+                .ToArray();
+            if (withMaxHp.Length == 0) continue;
+
+            // Find the code-recovered current_hp offset that matches (0 < val <= maxHp) across EVERY instance with MaxHealth!
+            int verifiedHpOff = -1;
+            NumberKind verifiedHpKind = NumberKind.Float32;
+            int bestHpHits = 0;
+            foreach (var cand in candidateHpOffsets)
+            {
+                int hits = 0, misses = 0;
+                NumberKind detectedKind = cand.Kind;
+                foreach (var item in withMaxHp)
+                {
+                    if (!source.Read(item.Inst.InstanceAddress + (ulong)cand.Offset, tmp4, 4)) { misses++; continue; }
+                    int i32 = BinaryPrimitives.ReadInt32LittleEndian(tmp4);
+                    float f32 = BinaryPrimitives.ReadSingleLittleEndian(tmp4);
+                    bool asFloat = (i32 & 0x7FFFFFFF) is >= 0x38000000 and <= 0x4E000000 && float.IsFinite(f32);
+                    double val = asFloat ? f32 : i32;
+                    if (asFloat) detectedKind = NumberKind.Float32;
+                    else if (i32 > 0 && i32 <= item.MaxHp + 0.05) detectedKind = NumberKind.Int32;
+                    else { misses++; continue; }
+
+                    if (val >= 0.0 && val <= item.MaxHp + 0.05 && (val > 0.0 || withMaxHp.Length > 1))
+                        hits++;
+                    else
+                        misses++;
+                }
+                if (hits > 0 && misses == 0 && hits > bestHpHits)
+                {
+                    bestHpHits = hits;
+                    verifiedHpOff = cand.Offset;
+                    verifiedHpKind = detectedKind;
+                }
+            }
+
+            if (verifiedHpOff < 0) continue;
+
+            // Also corroborate sibling serializer fields (m_Stress, resolveXp, weapon_rank, armour_rank) in the same object footprint!
+            var verifiedExtras = new List<(string CanonicalKey, int Offset, NumberKind Kind, int Rank)>();
+            foreach (var ex in candidateExtraFields)
+            {
+                // Must sit reasonably near the verified combat state region (within +-0x600 of verifiedHpOff)
+                if (Math.Abs(ex.Offset - verifiedHpOff) > 0x600) continue;
+                int okCount = 0;
+                foreach (var item in withMaxHp)
+                {
+                    if (!source.Read(item.Inst.InstanceAddress + (ulong)ex.Offset, tmp4, 4)) break;
+                    int i32 = BinaryPrimitives.ReadInt32LittleEndian(tmp4);
+                    float f32 = BinaryPrimitives.ReadSingleLittleEndian(tmp4);
+                    if (ex.Kind == NumberKind.Float32)
+                    {
+                        bool okFloat = (i32 == 0) || ((i32 & 0x7FFFFFFF) is >= 0x38000000 and <= 0x4E000000 && float.IsFinite(f32) && f32 >= ex.MinVal && f32 <= ex.MaxVal);
+                        if (okFloat) okCount++;
+                    }
+                    else
+                    {
+                        if (i32 >= ex.MinVal && i32 <= ex.MaxVal) okCount++;
+                    }
+                }
+                if (okCount == withMaxHp.Length)
+                    verifiedExtras.Add((ex.CanonicalKey, ex.Offset, ex.Kind, ex.Rank));
+            }
+
+            // Apply authoritative Health + sibling serializer fields onto every verified instance of this class
+            foreach (var item in withMaxHp)
+            {
+                var inst = instances[item.Idx];
+                if (!source.Read(inst.InstanceAddress + (ulong)verifiedHpOff, tmp4, 4)) continue;
+                double hpVal = verifiedHpKind == NumberKind.Float32
+                    ? BinaryPrimitives.ReadSingleLittleEndian(tmp4)
+                    : BinaryPrimitives.ReadInt32LittleEndian(tmp4);
+
+                var updated = new List<NativeRttiSemanticField>
+                {
+                    new("Health", $"+0x{verifiedHpOff:X}", inst.InstanceAddress + (ulong)verifiedHpOff, verifiedHpKind, hpVal, 12)
+                };
+                if (inst.SemanticFields != null)
+                {
+                    foreach (var sf in inst.SemanticFields)
+                    {
+                        if (sf.CanonicalKey.Equals("Health", StringComparison.OrdinalIgnoreCase)) continue;
+                        updated.Add(sf);
+                    }
+                }
+                foreach (var ex in verifiedExtras)
+                {
+                    if (updated.Any(u => u.CanonicalKey.Equals(ex.CanonicalKey, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (!source.Read(inst.InstanceAddress + (ulong)ex.Offset, tmp4, 4)) continue;
+                    double ev = ex.Kind == NumberKind.Float32
+                        ? BinaryPrimitives.ReadSingleLittleEndian(tmp4)
+                        : BinaryPrimitives.ReadInt32LittleEndian(tmp4);
+                    updated.Add(new NativeRttiSemanticField(
+                        ex.CanonicalKey,
+                        $"+0x{ex.Offset:X}",
+                        inst.InstanceAddress + (ulong)ex.Offset,
+                        ex.Kind,
+                        ev,
+                        ex.Rank));
+                }
+                instances[item.Idx] = inst with { SemanticFields = updated };
+            }
+        }
     }
 
     static bool IsNoisyInlineInventoryType(string typeName)
@@ -4310,7 +4574,12 @@ internal static class NativePeRttiDiscovery
     /// </summary>
     static IReadOnlyList<NativeNamedResourceScalar> CollectStaticRootedResourceVectors(
         IMemorySource source,
-        IReadOnlyList<PeLayout> layouts)
+        IReadOnlyList<PeLayout> layouts,
+        NativeCodeStructAnalysis? codeAnalysis = null,
+        Dictionary<ulong, NativeRttiClassInfo>? byVftable = null,
+        HashSet<ulong>? seenInstances = null,
+        Dictionary<ulong, int>? countPerClass = null,
+        List<NativeRttiInstance>? rttiInstancesOut = null)
     {
         var collected = new List<NativeNamedResourceScalar>();
         var seenRoots = new HashSet<ulong>();
@@ -4322,6 +4591,27 @@ internal static class NativePeRttiDiscovery
         const long maxMillis = 500;
         long budget = 0;
         var sw = Stopwatch.StartNew();
+
+        // Collect high-value singleton survival/environment serializer pairs (e.g. torchlight + ambush_start_torchlight)
+        // from code blueprints so live .data-rooted singletons (like Raid) surface automatically with a .data pointer guard!
+        var singletonFloatProbes = new List<(string Name, int Offset, int SiblingOffset)>();
+        if (codeAnalysis is { Blueprints.Count: > 0 })
+        {
+            foreach (var bp in codeAnalysis.Blueprints)
+            {
+                var torchField = bp.Fields.FirstOrDefault(f =>
+                    f.FieldName.Equals("torchlight", StringComparison.OrdinalIgnoreCase) && f.OffsetBytes is >= 0x10 and <= 0x7F00);
+                if (torchField != null)
+                {
+                    var sib = bp.Fields.FirstOrDefault(f => f.OffsetBytes != torchField.OffsetBytes && Math.Abs(f.OffsetBytes - torchField.OffsetBytes) <= 0x10);
+                    if (sib != null && !singletonFloatProbes.Any(p => p.Offset == torchField.OffsetBytes))
+                        singletonFloatProbes.Add((torchField.FieldName, torchField.OffsetBytes, sib.OffsetBytes));
+                }
+            }
+        }
+        bool foundSingletonProbe = false;
+        var probeBuf4 = new byte[4];
+        var sibBuf4 = new byte[4];
 
         bool IsInsideAnyModule(ulong addr)
         {
@@ -4378,6 +4668,53 @@ internal static class NativePeRttiDiscovery
 
                         if (TryExtractNamedResourceVectorEntries(vecBuf, beg, $"{layout.Module.Name}+0x{sec.VirtualAddress + (uint)off:X}", seenValueAddrs, collected))
                             break;
+                    }
+
+                    // Scan embedded value-member Inventory RTTI sub-objects inside .data-rooted singletons (e.g. Raid::m_Inventory)
+                    if (byVftable != null && seenInstances != null && countPerClass != null && rttiInstancesOut != null)
+                    {
+                        for (int eo = 8; eo <= gotLen - 32; eo += 8)
+                        {
+                            ulong maybeVft = BinaryPrimitives.ReadUInt64LittleEndian(rootBuf.AsSpan(eo, 8));
+                            if (byVftable.TryGetValue(maybeVft, out var embCls) && IsInventoryContainerClass(embCls.ClassName))
+                            {
+                                TryCollectInstance(source, embCls, rootPtr + (ulong)eo,
+                                    $"*{layout.Module.Name}+0x{sec.VirtualAddress + (uint)off:X}+0x{eo:X}",
+                                    seenInstances, countPerClass, rttiInstancesOut, isRootOwned: true);
+                            }
+                        }
+                    }
+
+                    // Check code-recovered singleton float fields (e.g. Raid+0x5F14 torchlight) guarded by the .data root pointer itself!
+                    if (!foundSingletonProbe && singletonFloatProbes.Count > 0)
+                    {
+                        foreach (var sp in singletonFloatProbes)
+                        {
+                            ulong valAddr = rootPtr + (ulong)sp.Offset;
+                            ulong sibAddr = rootPtr + (ulong)sp.SiblingOffset;
+                            if (!source.Read(valAddr, probeBuf4, 4) || !source.Read(sibAddr, sibBuf4, 4)) continue;
+                            float fv = BinaryPrimitives.ReadSingleLittleEndian(probeBuf4);
+                            float sv = BinaryPrimitives.ReadSingleLittleEndian(sibBuf4);
+                            int fi = BinaryPrimitives.ReadInt32LittleEndian(probeBuf4);
+                            int si = BinaryPrimitives.ReadInt32LittleEndian(sibBuf4);
+                            bool fvOk = (fi & 0x7FFFFFFF) is >= 0x3F800000 and <= 0x42C80000 && float.IsFinite(fv) && fv is >= 1.0f and <= 100.0f;
+                            bool svOk = (si == 0) || ((si & 0x7FFFFFFF) is >= 0x3F800000 and <= 0x42C80000 && float.IsFinite(sv) && sv is >= 0.0f and <= 100.0f);
+                            if (fvOk && svOk && seenValueAddrs.Add(valAddr))
+                            {
+                                ulong dataPtrAddr = secBase + (ulong)off;
+                                collected.Add(new NativeNamedResourceScalar(
+                                    $"{layout.Module.Name}+0x{sec.VirtualAddress + (uint)off:X}",
+                                    sp.Name,
+                                    valAddr,
+                                    dataPtrAddr,
+                                    BitConverter.GetBytes(rootPtr),
+                                    NumberKind.Float32,
+                                    fv,
+                                    96));
+                                foundSingletonProbe = true;
+                                break;
+                            }
+                        }
                     }
                 }
             }
