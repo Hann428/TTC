@@ -11,8 +11,8 @@ public sealed record ConversationTurn(string User, string Assistant, IReadOnlyLi
 
 public static class AssistantContextBudget
 {
-    public const int DefaultWindow = 32768;
-    internal const int OutputReserve = 2048;
+    public const int DefaultWindow = 131_072;
+    internal const int OutputReserve = 8_192;
     const int Envelope = 128;
     const string Omitted = "[较早的参考内容已省略]";
     static readonly UTF8Encoding Utf8 = new(false,true);
@@ -27,9 +27,9 @@ public static class AssistantContextBudget
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(system);
         ArgumentException.ThrowIfNullOrWhiteSpace(intent);
-        if (history == null || history.Count > 128 || contextTokens is <= OutputReserve or > 1_048_576)
+        if (history == null || history.Count > 128 || contextTokens is <= 2048 or > 1_048_576)
             throw Invalid();
-        if (system.Length > 26000 || intent.Length > 26000) throw Invalid();
+        if (system.Length > 64_000 || intent.Length > 64_000) throw Invalid();
         var ids = new HashSet<string>(StringComparer.Ordinal);
         long total = 0;
         foreach (var turn in history)
@@ -47,8 +47,9 @@ public static class AssistantContextBudget
         }
 
         string latest = "\n[本次用户请求]\n" + intent;
-        int available = contextTokens - OutputReserve - Estimate(system,latest);
-        int chars = 26000 - new AiDraft(system,latest).Preview.Length;
+        int reserve = Math.Min(OutputReserve, Math.Max(2048, contextTokens / 4));
+        int available = contextTokens - reserve - Estimate(system,latest);
+        int chars = AssistantClient.PreviewLimit - new AiDraft(system,latest).Preview.Length;
         if (available < 0 || chars < 0) throw Invalid();
         var kept = new List<string>();
         // Keep the latest turn first. Trim long results to bounded JSON summaries

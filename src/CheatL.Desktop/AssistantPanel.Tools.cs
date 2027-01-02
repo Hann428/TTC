@@ -386,9 +386,11 @@ public partial class AssistantPanel
     void UpdateAutoConfirmBanner()
     {
         if (AutoConfirmWarningBanner != null)
-            AutoConfirmWarningBanner.Visibility = SelectedToolConfirmMode == AiToolConfirmModes.Auto
-                ? Visibility.Visible
-                : Visibility.Collapsed;
+        {
+            bool auto = SelectedToolConfirmMode == AiToolConfirmModes.Auto;
+            AutoConfirmWarningBanner.Visibility = auto ? Visibility.Visible : Visibility.Collapsed;
+            if (auto && AdvancedToolsExpander != null) AdvancedToolsExpander.IsExpanded = true;
+        }
     }
 
     async Task<MutationPayloadOutcome> ExecuteProposalCoreAsync(
@@ -539,6 +541,7 @@ public partial class AssistantPanel
         {
             if (activePendingProposal is { } prop)
             {
+                if (AdvancedToolsExpander != null) AdvancedToolsExpander.IsExpanded = true;
                 MutationConfirmCard.Visibility = Visibility.Visible;
                 ProposalTargetText.Text = PanelLanguage.Message("Tools.Target", prop.TargetSummary);
                 ProposalChangeText.Text = PanelLanguage.Message("Tools.Request", prop.ToolName, prop.PlannedChangeSummary);

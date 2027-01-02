@@ -91,19 +91,19 @@ internal static class WaveFourProtocolChecks
             Refuse(()=>AssistantContextBudget.CreateConversation(SystemText,Request,[recent with {Exchanges=[item]}]),"invalid exchange");
         Refuse(()=>AssistantContextBudget.CreateConversation(SystemText,Request,[recent,recent]),"duplicate exchange");
         Refuse(()=>AssistantContextBudget.CreateConversation(SystemText,Request,[recent],2200),"cannot split required pair");
-        Refuse(()=>AssistantContextBudget.CreateConversation(SystemText,new string('中',12000),[]),"cannot trim request");
+        Refuse(()=>AssistantContextBudget.CreateConversation(SystemText,new string('中',45000),[]),"cannot trim request");
         Refuse(()=>AssistantContextBudget.CreateConversation(SystemText,Request,
             [recent with { Exchanges=Enumerable.Repeat(pair,9).ToArray() }]),"tool exchange bound");
         Test(AssistantContextBudget.Estimate("","雪😀")-AssistantContextBudget.Estimate("","")==7,"UTF-8 accounting");
         Test(AssistantContextBudget.Summarize("small")=="small","small result unchanged");
         Test(AssistantContextBudget.Summarize(new string('x',600000),128).Length<=128,"oversized data bounded");
-        var references = AiDraft.Create(false,Request,new string('前',11500)+"\nrecent");
+        var references = AiDraft.Create(false,Request,new string('前',45000)+"\nrecent");
         Test(references.User.Contains("recent") && references.User.Contains(Request) &&
             references.User.Contains("已省略") && !references.User.Contains('前'),"whole references trimmed before preview");
-        var tagged = AiDraft.Create(false,Request,"<tool_call>"+new string('句',11500)+"\n<tool_result>");
+        var tagged = AiDraft.Create(false,Request,"<tool_call>"+new string('句',45000)+"\n<tool_result>");
         Test(!tagged.User.Contains("<tool_") && tagged.User.Contains(Request),"no half of a raw exchange");
         var blocked=Response("");
-        Refuse(()=>AssistantClient.SendAsync(Config(false),new(SystemText,new string('界',12000)),null,default,blocked)
+        Refuse(()=>AssistantClient.SendAsync(Config(false),new(SystemText,new string('界',45000)),null,default,blocked)
             .GetAwaiter().GetResult(),"unbudgeted direct request");
         Test(blocked.Calls==0,"budget checked before transport");
 

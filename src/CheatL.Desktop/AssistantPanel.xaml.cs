@@ -54,6 +54,7 @@ public partial class AssistantPanel:UserControl
     }
     void OnPanelLanguage(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        RefreshSmartOrderingForCurrentLocale();
         InvalidateReply();
         RefreshPreview();
     }
@@ -144,7 +145,7 @@ public partial class AssistantPanel:UserControl
         2 => AiToolConfirmModes.Auto,
         _ => AiToolConfirmModes.Ask
     };
-    AiConnection Connection()=>new(Endpoint.Text,Model.Text,Key.Password,Streaming.IsChecked==true,WebSearch.IsChecked==true,Thinking.SelectedIndex switch{1=>"disabled",2=>"enabled",_=>"default"},Thinking.SelectedIndex==2?Effort.SelectedIndex switch{0=>"low",2=>"max",_=>"high"}:"default",ParameterProtocol.SelectedIndex switch{1=>"deepseek",2=>"generic",_=>"auto"},SelectedToolConfirmMode);
+    AiConnection Connection()=>new(Endpoint.Text,Model.Text,Key.Password,Streaming.IsChecked==true,WebSearch.IsChecked==true,Thinking.SelectedIndex switch{1=>"disabled",2=>"enabled",_=>"default"},Thinking.SelectedIndex==2?Effort.SelectedIndex switch{0=>"low",2=>"max",_=>"high"}:"default",ParameterProtocol.SelectedIndex switch{1=>"deepseek",2=>"generic",3=>"openai_effort",_=>"auto"},SelectedToolConfirmMode);
     bool Translation=>TaskChoice.SelectedIndex==3;
     bool Guide=>TaskChoice.SelectedIndex==4;
     bool TtcTable=>TaskChoice.SelectedIndex==5;
@@ -467,7 +468,7 @@ public partial class AssistantPanel:UserControl
         if(referenceToken.Length>0 && referenceToken!=targetToken){AiStatus.Text="参考属于旧目标，请重新带入。";return;}
         ClearPendingToolState();
         replyIncomplete = true;
-        var cancel=new CancellationTokenSource();cancellation=cancel;SetBusy(true);Answer.Text="";SearchSources.ItemsSource=null;TargetNotice.Text="本次请求采用当前预览";AiStatus.Text="正在请求你选择的服务，可取消（最长60秒）…";
+        var cancel=new CancellationTokenSource();cancellation=cancel;SetBusy(true);Answer.Text="";SearchSources.ItemsSource=null;TargetNotice.Text="本次请求采用当前预览";AiStatus.Text="正在请求你选择的服务，可取消（最长180秒）…";
         string profileName=ProfileName.Text;ShowReceipt(profileName,connection,"");
         try
         {

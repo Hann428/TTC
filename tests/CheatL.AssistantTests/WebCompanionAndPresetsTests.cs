@@ -24,9 +24,9 @@ static class WebCompanionAndPresetsTests
         }
         check(allPresetsValid, "v380: every provider preset passes AiConnection.Validate(requireCredential: false)");
 
-        // 2. /models catalog truncation metadata at >1024 entries.
+        // 2. /models catalog truncation metadata at >4096 entries and smart flagship-first sorting.
         var many = new StringBuilder("{\"data\":[");
-        for (int i = 0; i < 1100; i++)
+        for (int i = 0; i < 4150; i++)
         {
             if (i > 0) many.Append(',');
             many.Append("{\"id\":\"vendor/m-").Append(i).Append("\"}");
@@ -41,9 +41,63 @@ static class WebCompanionAndPresetsTests
             default,
             truncMock);
         check(truncCatalog.Models.Count == ModelSelection.MaxCatalogModels
-            && truncCatalog.TotalDeclared == 1100
+            && truncCatalog.TotalDeclared == 4150
             && truncCatalog.Truncated,
-            "v380: /models caps at 1024 items and reports TotalDeclared=1100 + Truncated=true");
+            "v381: /models allows up to 4096 items and reports TotalDeclared=4150 + Truncated=true");
+
+        var unsorted = new[]
+        {
+            new AiModel("text-embedding-3-large", "", [], ""),
+            new AiModel("01-ai/yi-34b", "", [], ""),
+            new AiModel("openai/gpt-5", "", [], ""),
+            new AiModel("whisper-1", "", [], ""),
+            new AiModel("deepseek/deepseek-reasoner", "", [], ""),
+            new AiModel("my-current-model", "", [], "")
+        };
+        var sorted = ModelSelection.SortSmart(unsorted, "my-current-model");
+        check(sorted[0].Id == "my-current-model"
+            && sorted[1].Id == "deepseek/deepseek-reasoner"
+            && sorted[2].Id == "openai/gpt-5"
+            && sorted[^1].Id is "text-embedding-3-large" or "whisper-1"
+            && sorted[^2].Id is "text-embedding-3-large" or "whisper-1",
+            "v381: ModelSelection.SortSmart pins current model, promotes flagship chat/reasoning, demotes embeddings/whisper");
+
+        // 2b. Locale-aware + recent-first smart sorting for provider presets and web AI sites.
+        var zhProviders = AiProviderPresets.ForLocale("zh-CN");
+        var enProviders = AiProviderPresets.ForLocale("en-US");
+        var recentProviders = AiProviderPresets.ForLocale("zh-CN", "openrouter");
+        var zhSites = WebAiCompanion.SitesForLocale("zh-CN");
+        var enSites = WebAiCompanion.SitesForLocale("en-US");
+        var recentSites = WebAiCompanion.SitesForLocale("zh-CN", "claude");
+        check(zhProviders[0].Id == "deepseek" && enProviders[0].Id == "openai" && recentProviders[0].Id == "openrouter"
+            && zhSites[0].Id == "deepseek" && zhSites[^1].IsCustom
+            && enSites[0].Id == "chatgpt" && recentSites[0].Id == "claude",
+            "v381: smart locale-aware + recent-first sorting orders providers and web AI sites cleanly");
+
+        // 2c. LAN RFC1918 private HTTP endpoints allowed without API key; public HTTP & link-local still blocked; openai_effort allowed.
+        check(new AiConnection("http://192.168.1.50:11434/v1", "qwen2.5:7b", "").Validate().Host == "192.168.1.50"
+            && new AiConnection("http://10.0.0.8:1234/v1", "local-model", "").Validate().Host == "10.0.0.8"
+            && new AiConnection("http://172.16.5.9:8000/v1", "vllm-model", "").Validate().Host == "172.16.5.9",
+            "v381: private LAN HTTP endpoints (192.168/10/172.16-31) work without API key");
+
+        bool metadataBlocked = false;
+        try { _ = new AiConnection("http://169.254.169.254/v1", "m", "").Validate(); }
+        catch (ArgumentException) { metadataBlocked = true; }
+        check(metadataBlocked, "v381: link-local metadata HTTP remains blocked");
+
+        var effortConn = new AiConnection("https://api.openai.com/v1", "o4-mini", "synthetic-key", thinking: "enabled", effort: "high", parameterProtocol: "openai_effort");
+        var effortMock = new Mock(async req =>
+        {
+            string body = await req.Content!.ReadAsStringAsync();
+            check(body.Contains("\"reasoning_effort\":\"high\"", StringComparison.Ordinal) && !body.Contains("\"thinking\"", StringComparison.Ordinal),
+                "v381: openai_effort sends standard reasoning_effort without DeepSeek-only thinking object");
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"id":"ok","object":"chat.completion","created":0,"model":"o4-mini","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}""", Encoding.UTF8, "application/json")
+            };
+        });
+        var effortRes = await AssistantClient.SendAsync(effortConn, AiDraft.Create(false, "hi", ""), null, default, effortMock);
+        check(effortRes.Text == "ok", "v381: standard reasoning_effort protocol succeeds on non-DeepSeek endpoint");
 
         // 3. WebAiCompanion site resolution & HTTPS security boundaries.
         check(WebAiCompanion.ResolveSiteUri("chatgpt").Host == "chatgpt.com"
@@ -88,12 +142,12 @@ static class WebCompanionAndPresetsTests
             && !smallPkg.PromptText.Contains("Bob", StringComparison.Ordinal),
             "v380: BuildPrompt embeds TTC-TASK ID and redacts context");
 
-        var hugeDraft = new AiDraft("系统规则", new string('A', 12_000) + new string('B', 6_000));
+        var hugeDraft = new AiDraft("系统规则", new string('A', 26_000) + new string('B', 10_000));
         var hugePkg = WebAiCompanion.BuildPrompt(hugeDraft, structuredJson: false, taskIdOverride: "C0DE");
         check(hugePkg.ContextTrimmed
             && hugePkg.PromptText.Length <= WebAiCompanion.MaxWebPromptChars + 320
-            && hugePkg.FullRedactedExportText.Length > 18_000,
-            "v380: oversized context is trimmed for web paste while FullRedactedExportText stays intact for file upload");
+            && hugePkg.FullRedactedExportText.Length > 36_000,
+            "v381: oversized >32K context is trimmed for web paste while FullRedactedExportText stays intact for file upload");
 
         // 6. Tolerant reply parser: Priority 1 task-tagged fence > Priority 2 last JSON fence > Priority 3 prose balanced braces > Priority 4 smart quotes.
         string multiFence = """

@@ -26,20 +26,40 @@ public sealed record WebAiImportResult(
 
 public static partial class WebAiCompanion
 {
-    public const int MaxWebPromptChars = 14_000;
-    public const int MaxClipboardReplyChars = 256_000;
+    public const int MaxWebPromptChars = 32_000;
+    public const int MaxClipboardReplyChars = 1_048_576;
 
     public static IReadOnlyList<WebAiSite> Sites { get; } =
     [
+        new("deepseek", "DeepSeek", "https://chat.deepseek.com/"),
+        new("doubao", "豆包", "https://www.doubao.com/chat/"),
+        new("kimi", "Kimi", "https://kimi.moonshot.cn/"),
         new("chatgpt", "ChatGPT", "https://chatgpt.com/"),
         new("claude", "Claude", "https://claude.ai/new"),
         new("gemini", "Gemini", "https://gemini.google.com/app"),
         new("grok", "Grok", "https://grok.com/"),
-        new("deepseek", "DeepSeek", "https://chat.deepseek.com/"),
-        new("kimi", "Kimi", "https://kimi.moonshot.cn/"),
-        new("doubao", "豆包", "https://www.doubao.com/chat/"),
         new("custom", "自定义网页 (HTTPS)", "", IsCustom: true)
     ];
+
+    static readonly string[] ChineseSiteOrder = ["deepseek", "doubao", "kimi", "chatgpt", "claude", "gemini", "grok", "custom"];
+    static readonly string[] GlobalSiteOrder = ["chatgpt", "claude", "gemini", "grok", "deepseek", "kimi", "doubao", "custom"];
+
+    public static IReadOnlyList<WebAiSite> SitesForLocale(string? localeCode, string? recentSiteId = null)
+    {
+        string norm = AssistantLanguage.NormalizeCode(localeCode);
+        bool zh = norm is "zh-CN" or "zh-TW";
+        string[] order = zh ? ChineseSiteOrder : GlobalSiteOrder;
+        string recent = (recentSiteId ?? "").Trim();
+        return Sites
+            .OrderBy(s =>
+            {
+                if (s.IsCustom) return 1000;
+                if (recent.Length > 0 && s.Id.Equals(recent, StringComparison.OrdinalIgnoreCase)) return -1;
+                int idx = Array.IndexOf(order, s.Id);
+                return idx >= 0 ? idx : 999;
+            })
+            .ToArray();
+    }
 
     public static WebAiSite FindSite(string? id)
     {
@@ -219,7 +239,7 @@ public static partial class WebAiCompanion
             }
         }
 
-        string display = cleaned.Length > 32_000 ? cleaned[..32_000] : cleaned;
+        string display = cleaned.Length > 96_000 ? cleaned[..96_000] : cleaned;
         return new(
             Success: true,
             DisplayText: display,

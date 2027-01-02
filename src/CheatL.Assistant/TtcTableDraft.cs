@@ -3,8 +3,8 @@ namespace CheatL.Assistant;
 /// <summary>Builds bounded system/user prompts containing the built-in TTC table schema spec for any OpenAI-compatible AI API.</summary>
 public static class TtcTableSpecification
 {
-    public const int MaxUserRequestLength = 12000;
-    public const int MaxContextLength = 12000;
+    public const int MaxUserRequestLength = AiDraft.MaxInputChars;
+    public const int MaxContextLength = AiDraft.MaxInputChars;
 
     public const string SystemInstructions =
         "你是 Cheat L（添添自适应修改器）的 TTC 修改表生成助手。你必须严格依据下方《cheatl.ttc_table/1 规范》输出**单个合法 JSON 对象**（可用 ```json 代码块包裹），不要编造未见过的内存地址或未核实偏移。\n"

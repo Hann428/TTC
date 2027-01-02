@@ -106,33 +106,40 @@ public sealed class AiSettingsStore(string path)
     }
     public void Forget(){if(File.Exists(path))File.Delete(path);}
 
-    sealed record WebCompanionDisk(int Version, string SiteId, string CustomUrl);
+    sealed record WebCompanionDisk(int Version, string SiteId, string CustomUrl, string RecentProviderId = "");
 
     string WebCompanionPath => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "web-companion.json");
 
     public (string SiteId, string CustomUrl) LoadWebCompanionPreference()
     {
+        var full = LoadAssistantQuickPreferences();
+        return (full.SiteId, full.CustomUrl);
+    }
+
+    public (string SiteId, string CustomUrl, string RecentProviderId) LoadAssistantQuickPreferences()
+    {
         try
         {
             string full = WebCompanionPath;
             if (!File.Exists(full) || (File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
-                return ("chatgpt", "");
-            if (new FileInfo(full).Length > 8192) return ("chatgpt", "");
+                return ("", "", "");
+            if (new FileInfo(full).Length > 8192) return ("", "", "");
             string text = UserDataPaths.StrictText(File.ReadAllBytes(full));
             var disk = JsonSerializer.Deserialize<WebCompanionDisk>(text);
-            if (disk == null || disk.Version != 1) return ("chatgpt", "");
-            string siteId = WebAiCompanion.FindSite(disk.SiteId).Id;
+            if (disk == null || disk.Version != 1) return ("", "", "");
+            string siteId = string.IsNullOrWhiteSpace(disk.SiteId) ? "" : WebAiCompanion.FindSite(disk.SiteId).Id;
             string customUrl = (disk.CustomUrl ?? "").Trim();
             if (customUrl.Length > 500 || customUrl.Any(char.IsControl)) customUrl = "";
-            return (siteId, customUrl);
+            string recentProvider = AiProviderPresets.FindById(disk.RecentProviderId)?.Id ?? "";
+            return (siteId, customUrl, recentProvider);
         }
         catch
         {
-            return ("chatgpt", "");
+            return ("", "", "");
         }
     }
 
-    public void SaveWebCompanionPreference(string siteId, string? customUrl)
+    public void SaveWebCompanionPreference(string siteId, string? customUrl, string? recentProviderId = null)
     {
         try
         {
@@ -140,13 +147,17 @@ public sealed class AiSettingsStore(string path)
             string directory = Path.GetDirectoryName(full)!;
             Directory.CreateDirectory(directory);
             if (File.Exists(full) && (File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0) return;
-            string safeSite = WebAiCompanion.FindSite(siteId).Id;
-            string safeCustom = (customUrl ?? "").Trim();
+            var existing = LoadAssistantQuickPreferences();
+            string safeSite = string.IsNullOrWhiteSpace(siteId) ? existing.SiteId : WebAiCompanion.FindSite(siteId).Id;
+            string safeCustom = customUrl == null ? existing.CustomUrl : customUrl.Trim();
             if (safeCustom.Length > 500 || safeCustom.Any(char.IsControl)) safeCustom = "";
+            string safeProvider = recentProviderId == null
+                ? existing.RecentProviderId
+                : (AiProviderPresets.FindById(recentProviderId)?.Id ?? "");
             string temp = full + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temp, JsonSerializer.Serialize(new WebCompanionDisk(1, safeSite, safeCustom)));
+                File.WriteAllText(temp, JsonSerializer.Serialize(new WebCompanionDisk(1, safeSite, safeCustom, safeProvider)));
                 File.Move(temp, full, true);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }

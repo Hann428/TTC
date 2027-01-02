@@ -13,6 +13,8 @@ public partial class AssistantPanel
     string activeWebTaskId = "";
     string? webExtractedJson;
     WebAiPromptPackage? lastWebPromptPackage;
+    string recentProviderPresetId = "";
+    string recentWebSiteId = "";
 
     internal Func<string, bool> SetClipboardText { get; set; } = text =>
     {
@@ -37,22 +39,50 @@ public partial class AssistantPanel
 
     void InitializeProviderPresetsAndWebCompanion()
     {
-        ProviderPresetCombo.ItemsSource = AiProviderPresets.All;
-        ProviderPresetCombo.SelectedIndex = 0;
-        WebAiSiteCombo.ItemsSource = WebAiCompanion.Sites;
-        WebAiSiteCombo.SelectedIndex = 0;
+        RefreshSmartOrderingForCurrentLocale();
         UpdateWebAiCustomUrlVisibility();
+    }
+
+    void RefreshSmartOrderingForCurrentLocale()
+    {
+        if (ProviderPresetCombo == null || WebAiSiteCombo == null) return;
+        string locale = PanelLanguage.Current.Code;
+        string? keepProviderId = (ProviderPresetCombo.SelectedItem as AiProviderPreset)?.Id;
+        string? keepSiteId = (WebAiSiteCombo.SelectedItem as WebAiSite)?.Id;
+
+        var providers = AiProviderPresets.ForLocale(locale, recentProviderPresetId);
+        var sites = WebAiCompanion.SitesForLocale(locale, recentWebSiteId);
+
+        bool prevLoading = loading;
+        loading = true;
+        try
+        {
+            ProviderPresetCombo.ItemsSource = providers;
+            ProviderPresetCombo.SelectedItem = (keepProviderId != null ? providers.FirstOrDefault(p => p.Id == keepProviderId) : null) ?? providers[0];
+
+            WebAiSiteCombo.ItemsSource = sites;
+            WebAiSiteCombo.SelectedItem = (keepSiteId != null ? sites.FirstOrDefault(s => s.Id == keepSiteId) : null) ?? sites[0];
+        }
+        finally
+        {
+            loading = prevLoading;
+        }
     }
 
     void LoadWebCompanionPreference()
     {
         if (store == null) return;
-        var (siteId, customUrl) = store.LoadWebCompanionPreference();
+        var (siteId, customUrl, recentProvider) = store.LoadAssistantQuickPreferences();
+        recentWebSiteId = siteId;
+        recentProviderPresetId = recentProvider;
         loading = true;
         try
         {
-            var match = WebAiCompanion.FindSite(siteId);
-            WebAiSiteCombo.SelectedItem = match;
+            RefreshSmartOrderingForCurrentLocale();
+            if (siteId.Length > 0 && WebAiSiteCombo.ItemsSource is IEnumerable<WebAiSite> sites)
+                WebAiSiteCombo.SelectedItem = sites.FirstOrDefault(s => s.Id == siteId) ?? sites.First();
+            if (recentProvider.Length > 0 && ProviderPresetCombo.ItemsSource is IEnumerable<AiProviderPreset> providers)
+                ProviderPresetCombo.SelectedItem = providers.FirstOrDefault(p => p.Id == recentProvider) ?? providers.First();
             WebAiCustomUrl.Text = customUrl;
             UpdateWebAiCustomUrlVisibility();
         }
@@ -69,7 +99,10 @@ public partial class AssistantPanel
         lastWebPromptPackage = null;
         if (ExportWebPromptButton != null) ExportWebPromptButton.Visibility = Visibility.Collapsed;
         if (WebCompanionNotice != null)
+        {
+            WebCompanionNotice.Visibility = Visibility.Collapsed;
             PanelLanguage.Bind(WebCompanionNotice, TextBlock.TextProperty, "Assistant.WebCompanionHint");
+        }
     }
 
     void UpdateWebAiCustomUrlVisibility()
@@ -84,7 +117,10 @@ public partial class AssistantPanel
         if (!ready || loading) return;
         UpdateWebAiCustomUrlVisibility();
         if (WebAiSiteCombo.SelectedItem is WebAiSite site)
+        {
+            recentWebSiteId = site.Id;
             store?.SaveWebCompanionPreference(site.Id, WebAiCustomUrl.Text);
+        }
     }
 
     void ApplyProviderPreset_Click(object sender, RoutedEventArgs e)
@@ -95,10 +131,13 @@ public partial class AssistantPanel
         // Detach from any active saved profile before populating so saved profiles on disk stay untouched.
         activeProfileId = null;
         RefreshProfiles(null);
+        recentProviderPresetId = preset.Id;
+        store?.SaveWebCompanionPreference(recentWebSiteId, null, preset.Id);
+        RefreshSmartOrderingForCurrentLocale();
         ApplyConnection(AiProviderPresets.CreateConnection(preset), preset.DisplayName);
         AiStatus.Text = preset.RequiresKey
             ? $"已填入 {preset.DisplayName} 预设（{preset.Endpoint} · {preset.DefaultModel}）；已保存配置未改动。请粘贴你的 API Key，核对后点「保存当前配置」。"
-            : $"已填入 {preset.DisplayName} 预设（{preset.Endpoint} · {preset.DefaultModel}，免 API Key）；已保存配置未改动。可点「获取模型」拉取本机模型。";
+            : $"已填入 {preset.DisplayName} 预设（{preset.Endpoint} · {preset.DefaultModel}，本机/局域网免 API Key）；已保存配置未改动。可点「获取模型」拉取模型。";
     }
 
     void CopyAndOpenWebAi_Click(object sender, RoutedEventArgs e) => RunWebCompanionCopy(openBrowser: true);
@@ -170,6 +209,7 @@ public partial class AssistantPanel
             ? "；上下文较长已按网页上限裁剪，可点「导出完整上下文」作为附件上传"
             : "";
 
+        WebCompanionNotice.Visibility = Visibility.Visible;
         WebCompanionNotice.Text =
             $"当前任务编号 TTC-TASK: {package.TaskId} · {redactNote}{trimNote}。消费级网页对话可能被服务商用于改进模型，发送前可自行核对。";
 

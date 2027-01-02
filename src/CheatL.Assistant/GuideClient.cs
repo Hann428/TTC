@@ -19,12 +19,12 @@ public static class GuideClient
     {
         var endpoint=connection.Validate();
         if(!connection.WebSearch)throw new AiFailure("AI-SEARCH-UNCONFIGURED","未选择联网协议；普通兼容对话不代表支持搜索。可使用下方浏览器搜索。");
-        if(draft.Preview.Length>26000)throw new ArgumentException("发送内容超出上限。");
-        using var cancel=CancellationTokenSource.CreateLinkedTokenSource(token);cancel.CancelAfter(TimeSpan.FromSeconds(60));
-        using var http=new HttpClient(new ResponseLimitHandler(handler??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseProxy=!AiConnection.IsStrictLoopback(endpoint)})){Timeout=Timeout.InfiniteTimeSpan};
+        if(draft.Preview.Length>AssistantClient.PreviewLimit)throw new ArgumentException("发送内容超出上限。");
+        using var cancel=CancellationTokenSource.CreateLinkedTokenSource(token);cancel.CancelAfter(TimeSpan.FromSeconds(180));
+        using var http=new HttpClient(new ResponseLimitHandler(handler??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseProxy=!AiConnection.IsLoopbackOrPrivateLan(endpoint)})){Timeout=Timeout.InfiniteTimeSpan};
         using var request=new HttpRequestMessage(HttpMethod.Post,new Uri(endpoint,"responses"));
         if(connection.Key.Length>0)request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",connection.Key);
-        var payload=new Dictionary<string,object>{["model"]=connection.Model,["store"]=false,["stream"]=false,["max_output_tokens"]=2048,["tools"]=new[]{new{type="web_search"}},["tool_choice"]="required",["input"]=new[]{new{role="system",content=draft.System},new{role="user",content=draft.User}}};
+        var payload=new Dictionary<string,object>{["model"]=connection.Model,["store"]=false,["stream"]=false,["max_output_tokens"]=8192,["tools"]=new[]{new{type="web_search"}},["tool_choice"]="required",["input"]=new[]{new{role="system",content=draft.System},new{role="user",content=draft.User}}};
         if(ModelSelection.ResponseEffort(connection) is {} effort)payload["reasoning"]=new{effort};
         request.Content=JsonContent.Create(payload);
         try

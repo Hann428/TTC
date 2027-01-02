@@ -302,7 +302,7 @@ Check(AiDraft.Create(true,"+10 luck, -2% damage","","English").System.Contains("
 foreach(string endpoint in new[]{"https://user:pass@example.com/v1","https://example.com/v1?key=test","http://example.com/v1","file:///C:/test","https://example.com/v1/chat/completions"})
 {try{new AiConnection(endpoint,"model",TestKey).Validate();throw new Exception("accepted invalid endpoint");}catch(ArgumentException){Check(true,"reject ambiguous or credential-bearing endpoint");}}
 Check(new AiConnection("http://127.0.0.1:1234/v1","local","").Validate().IsLoopback,"local no-key endpoint is explicit");
-try{AiDraft.Create(false,new string('a',12001),"");throw new Exception("accepted oversized input");}catch(ArgumentException){Check(true,"input cap enforced before network");}
+try{AiDraft.Create(false,new string('a',AiDraft.MaxInputChars+1),"");throw new Exception("accepted oversized input");}catch(ArgumentException){Check(true,"input cap enforced before network");}
 var config=new AiConnection("https://example.invalid/v1","synthetic-model",TestKey);
 string success="""{"id":"chatcmpl-test","object":"chat.completion","created":0,"model":"synthetic-model","choices":[{"index":0,"message":{"role":"assistant","content":"推测：先核对来源。"},"finish_reason":"stop"}],"usage":{"prompt_tokens":12,"completion_tokens":8,"total_tokens":20}}""";
 var mock=new Mock(async request=>{
@@ -426,12 +426,12 @@ mock=new Mock(_=>Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Cont
 answer=await AssistantClient.SendAsync(config,draft,null,default,mock);Check(!answer.Text.Contains(TestKey),"malicious service echo of credential is redacted");
 foreach(bool lengthKnown in new[]{true,false})
 {
-    string oversized=success.Replace("推测：先核对来源。",new string('x',524289));
+    string oversized=success.Replace("推测：先核对来源。",new string('x',(int)ResponseLimitHandler.DefaultMaxBytes+1));
     mock=new Mock(_=>Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=lengthKnown?new StringContent(oversized):new StreamContent(new ChunkStream(Encoding.UTF8.GetBytes(oversized)))}));
     try{await AssistantClient.SendAsync(config,draft,null,default,mock);throw new Exception("oversized response accepted");}
     catch(AiFailure failure){Check(failure.Code=="AI-SIZE","response size bound enforced before complete SDK parse, lengthKnown="+lengthKnown);}
 }
-mock=new Mock(_=>Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(success.Replace("推测：先核对来源。",new string('x',13000)))}));
+mock=new Mock(_=>Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(success.Replace("推测：先核对来源。",new string('x',AssistantClient.OutputLimit+1000)))}));
 answer=await AssistantClient.SendAsync(config,draft,null,default,mock);
 Check(answer.Limited && answer.Text.Length==AssistantClient.OutputLimit,"provider ignoring output token limit still has bounded displayed text");
 string storePath=Path.Combine(Path.GetTempPath(),"CheatL-AiTest-"+Guid.NewGuid().ToString("N"),"settings.json");
@@ -489,14 +489,14 @@ foreach (string forbidden in new[]{"code_patch","auto_apply","hotkey_hint","vers
         shareNode.AsObject().Remove(forbidden);
     }
 }
-try { AiDraft.CreateTtcTable(new string('x', 12001), ""); throw new Exception("accepted oversized TTC request"); }
+try { AiDraft.CreateTtcTable(new string('x', AiDraft.MaxInputChars + 1), ""); throw new Exception("accepted oversized TTC request"); }
 catch (ArgumentException) { Check(true, "TTC draft enforces input length cap before network"); }
 mock = new Mock(async request =>
 {
     using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
-    Check(json.RootElement.GetProperty("max_completion_tokens").GetInt32() == 4096
-        || (json.RootElement.TryGetProperty("max_tokens", out var mt) && mt.GetInt32() == 4096),
-        "TTC generation raises output token budget to 4096 for any compatible endpoint");
+    Check(json.RootElement.GetProperty("max_completion_tokens").GetInt32() == 16384
+        || (json.RootElement.TryGetProperty("max_tokens", out var mt) && mt.GetInt32() == 16384),
+        "TTC generation raises output token budget to 16384 for any compatible endpoint");
     return new(HttpStatusCode.OK) { Content = new StringContent(success, Encoding.UTF8, "application/json") };
 });
 _ = await AssistantClient.SendAsync(config, ttcDraft, null, default, mock);

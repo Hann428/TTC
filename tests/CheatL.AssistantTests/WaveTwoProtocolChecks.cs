@@ -44,9 +44,9 @@ internal static class WaveTwoProtocolChecks
         var draft=AiDraft.Create(false,"question","reference");
         foreach (var factory in new Func<AiDraft>[]
         {
-            ()=>AiDraft.Create(false,"test",new string('字',12001)),
-            ()=>AiDraft.Create(true,new string('X',12001),""),
-            ()=>AiDraft.CreateTtcTable("test",new string('Y',12001))
+            ()=>AiDraft.Create(false,"test",new string('字',AiDraft.MaxInputChars+1)),
+            ()=>AiDraft.Create(true,new string('X',AiDraft.MaxInputChars+1),""),
+            ()=>AiDraft.CreateTtcTable("test",new string('Y',AiDraft.MaxInputChars+1))
         })
         {
             try { factory(); Test(false,"oversize draft"); }
@@ -54,7 +54,7 @@ internal static class WaveTwoProtocolChecks
         }
         int sent=0;
         using var offline=new Mock(_=>{sent++;throw new HttpRequestException(secret);});
-        try { await AssistantClient.SendAsync(connection,new("system",new string('x',26001)),null,default,offline);
+        try { await AssistantClient.SendAsync(connection,new("system",new string('x',AssistantClient.PreviewLimit+1)),null,default,offline);
             Test(false,"oversize preview accepted"); }
         catch (ArgumentException) { Test(sent==0,"preview checked before transport"); }
         try { await AssistantClient.SendAsync(connection,draft,null,default,offline); Test(false,"transport error expected"); }

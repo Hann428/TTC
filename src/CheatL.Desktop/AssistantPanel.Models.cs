@@ -54,7 +54,7 @@ public partial class AssistantPanel
             selectionRevision++;discardedRequest=cancellation;Stop();knownModels=[];Model.ItemsSource=null;
             Endpoint.Text=saved.Endpoint;Model.Text=saved.Model;ProfileName.Text=name;Key.Password=saved.KeyForUi();Remember.IsChecked=Key.Password.Length>0;
             Streaming.IsChecked=saved.Streaming;WebSearch.IsChecked=saved.WebSearch;
-            ParameterProtocol.SelectedIndex=saved.ParameterProtocol switch{"deepseek"=>1,"generic"=>2,_=>0};
+            ParameterProtocol.SelectedIndex=saved.ParameterProtocol switch{"deepseek"=>1,"generic"=>2,"openai_effort"=>3,_=>0};
             Thinking.SelectedIndex=saved.Thinking switch{"disabled"=>1,"enabled"=>2,_=>0};Effort.SelectedIndex=saved.Effort switch{"low"=>0,"max"=>2,_=>1};
             if (ToolConfirmModeCombo != null)
                 ToolConfirmModeCombo.SelectedIndex = saved.ToolConfirmMode switch { AiToolConfirmModes.SessionSameTarget => 1, AiToolConfirmModes.Auto => 2, _ => 0 };
@@ -124,7 +124,7 @@ public partial class AssistantPanel
     void SelectionSettings_Changed(object sender,SelectionChangedEventArgs e)
     {
         if(!ready || loading)return;
-        if(!ModelSelection.IsDeepSeek(Connection()))
+        if(!ModelSelection.SupportsReasoningEffort(Connection()))
         {
             loading=true;Thinking.SelectedIndex=0;Effort.SelectedIndex=1;loading=false;
         }
@@ -148,7 +148,8 @@ public partial class AssistantPanel
     void RefreshSelectionControls()
     {
         if(!ready)return;
-        bool deepSeek=ModelSelection.IsDeepSeek(Connection());Thinking.IsEnabled=deepSeek;Effort.IsEnabled=deepSeek && Thinking.SelectedIndex==2;
+        bool supportsEffort=ModelSelection.SupportsReasoningEffort(Connection());
+        Thinking.IsEnabled=supportsEffort;Effort.IsEnabled=supportsEffort && Thinking.SelectedIndex==2;
         var declared=knownModels.FirstOrDefault(m=>m.Id==Model.Text);
         var unspecified = new PanelLanguage.Fragment("Assistant.Undeclared");
         var info = declared == null
@@ -156,7 +157,7 @@ public partial class AssistantPanel
             : new PanelLanguage.Fragment("Assistant.CatalogDeclared", declared.Name,
                 declared.Efforts.Count > 0 ? string.Join(" / ", declared.Efforts) : unspecified,
                 declared.DefaultEffort.Length > 0 ? declared.DefaultEffort : unspecified);
-        PanelLanguage.Bind(ModelInfo, TextBlock.TextProperty, deepSeek ? "Assistant.ModelDeepSeek" : "Assistant.ModelGeneric", info);
+        PanelLanguage.Bind(ModelInfo, TextBlock.TextProperty, supportsEffort ? "Assistant.ModelDeepSeek" : "Assistant.ModelGeneric", info);
     }
     void ValidateSelectedEffort(AiConnection c)
     {
@@ -186,12 +187,13 @@ public partial class AssistantPanel
                 catalog=new(list,list.Count,false);
             }
             cancel.Token.ThrowIfCancellationRequested();if(revision!=selectionRevision)return;
-            var models=catalog.Models;
-            string value=Model.Text;knownModels=models;loading=true;try{Model.ItemsSource=models.Select(m=>m.Id).ToArray();Model.Text=value;}finally{loading=false;}
+            string value=Model.Text;
+            var models=ModelSelection.SortSmart(catalog.Models, value);
+            knownModels=models;loading=true;try{Model.ItemsSource=models.Select(m=>m.Id).ToArray();Model.Text=value;}finally{loading=false;}
             RefreshSelectionControls();
             AiStatus.Text=catalog.Truncated
-                ? $"已获取前{models.Count}个模型声明（服务共返回{catalog.TotalDeclared}项，已截断）；未列出的模型仍可直接手填。目录名称不证明底层权重版本。"
-                : $"已获取{models.Count}个模型声明；请在下拉框选择，原模型未自动替换。目录名称不证明底层权重版本。";
+                ? $"已智能排序并载入前{models.Count}个模型声明（服务共返回{catalog.TotalDeclared}项）；未列出的模型仍可直接手填。目录名称不证明底层权重版本。"
+                : $"已智能排序并获取{models.Count}个模型声明（主力对话模型优先置顶）；请在下拉框选择，原模型未自动替换。";
         }
         catch(OperationCanceledException){if(revision==selectionRevision)AiStatus.Text="模型目录读取已取消/配置已变化，晚到列表不采用。";}
         catch(AiFailure ex){if(revision==selectionRevision)AiStatus.Text=PlayerError(ex);}

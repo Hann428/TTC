@@ -9,15 +9,16 @@ public sealed record AiModelCatalog(IReadOnlyList<AiModel> Models,int TotalDecla
 
 public static class ModelSelection
 {
-    public const long CatalogByteLimit = 8L * 1024 * 1024;
-    public const int MaxCatalogModels = 1024;
+    public const long CatalogByteLimit = 16L * 1024 * 1024;
+    public const int MaxCatalogModels = 4096;
 
     public static bool IsDeepSeek(AiConnection connection)=>connection.ParameterProtocol=="deepseek" || connection.ParameterProtocol=="auto" && Uri.TryCreate(connection.Endpoint,UriKind.Absolute,out var uri) && uri.Host.Equals("api.deepseek.com",StringComparison.OrdinalIgnoreCase);
+    public static bool SupportsReasoningEffort(AiConnection connection)=>IsDeepSeek(connection) || connection.ParameterProtocol=="openai_effort";
     public static string Description(AiConnection c)=>$"请求模型：{c.Model}；思考：{(c.Thinking switch{"enabled"=>"开启","disabled"=>"关闭",_=>"服务默认"})}；推理档位：{(c.Thinking=="disabled"?"不适用":c.Effort switch{"low"=>"低","high"=>"高","max"=>"最高",_=>"服务默认"})}";
     public static void Validate(AiConnection c)
     {
-        if(c.ParameterProtocol is not ("auto" or "generic" or "deepseek") || c.Thinking is not ("default" or "enabled" or "disabled") || c.Effort is not ("default" or "low" or "high" or "max"))throw new ArgumentException("模型参数选项不支持。");
-        if(!IsDeepSeek(c) && (c.Thinking!="default" || c.Effort!="default"))throw new ArgumentException("此服务尚未确认思考参数协议；请使用服务默认，或明确选择DeepSeek兼容协议。");
+        if(c.ParameterProtocol is not ("auto" or "generic" or "deepseek" or "openai_effort") || c.Thinking is not ("default" or "enabled" or "disabled") || c.Effort is not ("default" or "low" or "high" or "max"))throw new ArgumentException("模型参数选项不支持。");
+        if(!SupportsReasoningEffort(c) && (c.Thinking!="default" || c.Effort!="default"))throw new ArgumentException("此服务尚未确认思考参数协议；请使用服务默认，或明确选择兼容参数协议。");
         if(c.Thinking!="enabled" && c.Effort!="default")throw new ArgumentException("只有明确开启思考时才设置推理档位。");
     }
     public static ChatCompletionOptions ChatOptions(AiConnection c)
@@ -31,13 +32,19 @@ public static class ModelSelection
             if(c.Effort!="default")options.Patch.Set("$.reasoning_effort"u8,c.Effort);
 #pragma warning restore SCME0001
         }
+        else if(c.ParameterProtocol=="openai_effort" && c.Thinking=="enabled" && c.Effort!="default")
+        {
+#pragma warning disable SCME0001
+            options.Patch.Set("$.reasoning_effort"u8,c.Effort);
+#pragma warning restore SCME0001
+        }
         return options;
     }
     public static string? ResponseEffort(AiConnection c)
     {
         Validate(c);
-        if(IsDeepSeek(c) && c.Thinking=="enabled" && c.Effort=="default")throw new ArgumentException("联网协议开启思考时，请明确选择低、高或最高档位。");
-        return IsDeepSeek(c)?c.Thinking=="disabled"?"none":c.Effort!="default"?c.Effort:null:null;
+        if(SupportsReasoningEffort(c) && c.Thinking=="enabled" && c.Effort=="default")throw new ArgumentException("联网协议开启思考时，请明确选择低、高或最高档位。");
+        return SupportsReasoningEffort(c)?c.Thinking=="disabled"?"none":c.Effort!="default"?c.Effort:null:null;
     }
     public static string CleanReported(string? value,string key)
     {
@@ -53,7 +60,7 @@ public static class ModelSelection
     {
         var endpoint=connection.Validate(requireModel:false);
         using var cancel=CancellationTokenSource.CreateLinkedTokenSource(token);cancel.CancelAfter(TimeSpan.FromSeconds(15));
-        using var http=new HttpClient(new ResponseLimitHandler(handler??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseProxy=!AiConnection.IsStrictLoopback(endpoint)}, maxBytes: CatalogByteLimit)){Timeout=Timeout.InfiniteTimeSpan};
+        using var http=new HttpClient(new ResponseLimitHandler(handler??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseProxy=!AiConnection.IsLoopbackOrPrivateLan(endpoint)}, maxBytes: CatalogByteLimit)){Timeout=Timeout.InfiniteTimeSpan};
         using var request=new HttpRequestMessage(HttpMethod.Get,new Uri(endpoint,"models"));
         if(connection.Key.Length>0)request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",connection.Key);
         try
@@ -87,5 +94,58 @@ public static class ModelSelection
         catch(OperationCanceledException) when(!token.IsCancellationRequested){throw new AiFailure("AI-MODELS-TIMEOUT","模型列表读取超过15秒，可手动重试或手填模型。");}
         catch(Exception ex) when(ex is HttpRequestException or IOException){throw new AiFailure("AI-MODELS-NETWORK","模型列表连接失败，请核对网络和证书；可继续手填模型。");}
         catch(JsonException){throw new AiFailure("AI-MODELS-PROTOCOL","模型列表格式不支持；可继续手填模型。");}
+    }
+
+    static readonly (string Token, int Bonus)[] FlagshipChatTokens =
+    [
+        ("deepseek-reasoner", 120), ("deepseek-r1", 118), ("deepseek-chat", 116), ("deepseek-v3", 114),
+        ("gpt-5", 118), ("gpt-4.1", 112), ("gpt-4o", 110), ("o4-mini", 108), ("o3", 106),
+        ("claude-opus-4", 116), ("claude-sonnet-4", 115), ("claude-3.7", 110), ("claude-3-7", 110), ("claude-3.5-sonnet", 106), ("claude-3-5-sonnet", 106),
+        ("gemini-2.5-pro", 114), ("gemini-2.5-flash", 112), ("gemini-2.0-flash", 102),
+        ("grok-4", 114), ("grok-3", 108),
+        ("qwen3", 112), ("qwen-max", 108), ("qwen-plus", 106), ("qwen2.5", 102),
+        ("glm-4", 104), ("doubao", 104), ("kimi", 104), ("moonshot", 100),
+        ("llama-4", 98), ("llama-3.3", 94), ("mistral-large", 92)
+    ];
+
+    static readonly string[] NonChatUtilityTokens =
+    [
+        "embedding", "embed", "whisper", "tts", "speech", "audio", "transcribe",
+        "dall-e", "imagen", "flux", "moderation", "rerank", "bge-", "realtime", "deprecated", "legacy"
+    ];
+
+    /// <summary>Sorts fetched API models intelligently: current selection first, flagship chat/reasoning models next, non-chat utility models last.</summary>
+    public static IReadOnlyList<AiModel> SortSmart(IReadOnlyList<AiModel> models, string? currentModelId = null)
+    {
+        if (models.Count <= 1) return models;
+        string current = (currentModelId ?? "").Trim();
+        return models
+            .Select((m, idx) => (Model: m, Index: idx, Score: ScoreModel(m.Id, current)))
+            .OrderByDescending(x => x.Score)
+            .ThenBy(x => x.Index)
+            .Select(x => x.Model)
+            .ToArray();
+    }
+
+    static int ScoreModel(string id, string currentModelId)
+    {
+        if (currentModelId.Length > 0 && id.Equals(currentModelId, StringComparison.OrdinalIgnoreCase))
+            return 10_000;
+
+        string lower = id.ToLowerInvariant();
+        foreach (string util in NonChatUtilityTokens)
+            if (lower.Contains(util, StringComparison.Ordinal))
+                return -500;
+
+        int score = 0;
+        foreach (var (token, bonus) in FlagshipChatTokens)
+        {
+            if (lower.Contains(token, StringComparison.Ordinal) && bonus > score)
+                score = bonus;
+        }
+        if (lower.EndsWith(":free", StringComparison.Ordinal)) score += 6;
+        if (lower.Contains("instruct", StringComparison.Ordinal) || lower.Contains("chat", StringComparison.Ordinal)) score += 4;
+        if (lower.Contains("preview", StringComparison.Ordinal) || lower.Contains("exp", StringComparison.Ordinal)) score -= 3;
+        return score;
     }
 }
