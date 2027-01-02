@@ -366,6 +366,9 @@ internal static class V8RuntimeDiscovery
                 int englishGameplayMatches = 0;
                 int jsNoiseMatches = 0;
                 int nonZeroNumerics = 0;
+                string? entityClassHint = null;
+                double? entityHealthValue = null;
+                double? entitySupplyProvide = null;
                 var fields = new List<V8DiscoveredField>();
                 var seenKeys = new HashSet<string>(StringComparer.Ordinal);
 
@@ -388,6 +391,12 @@ internal static class V8RuntimeDiscovery
                     if (!seenKeys.Add(keyStr)) continue;
 
                     uint valWord = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(eoff + 4, 4));
+                    if (entityClassHint == null && keyStr is ("class" or "type" or "category"))
+                    {
+                        string? clsVal = cage.TryReadV8String(valWord);
+                        if (!string.IsNullOrWhiteSpace(clsVal) && clsVal.Length <= 24)
+                            entityClassHint = clsVal.Trim();
+                    }
                     if (!TryDecodeNumericSlot(cage, heapNumberMap, valWord, out V8ValueKind kind, out double numVal, out ulong hnAddr))
                         continue;
                     if (!double.IsFinite(numVal) || Math.Abs(numVal) > 1e14) continue;
@@ -399,6 +408,14 @@ internal static class V8RuntimeDiscovery
                     if (numVal != 0) nonZeroNumerics++;
 
                     string display = hasCatalog ? meta!.Name : BuildEnglishDisplayName(keyStr);
+                    if (keyStr.Equals("health", StringComparison.OrdinalIgnoreCase)
+                        || keyStr.Equals("hp", StringComparison.OrdinalIgnoreCase)
+                        || display == "生命值")
+                        entityHealthValue = numVal;
+                    if (keyStr.Equals("supplyMax", StringComparison.OrdinalIgnoreCase)
+                        || display == "提供补给")
+                        entitySupplyProvide = numVal;
+
                     var (group, prio) = ClassifyField(keyStr, display, meta?.Category ?? "", numVal, hasCatalog, isEngGameplay);
                     ulong keySlotAddr = baseAddr + (ulong)eoff;
                     ulong valSlotAddr = keySlotAddr + 4UL;
@@ -423,7 +440,12 @@ internal static class V8RuntimeDiscovery
                 }
 
                 if (jsNoiseMatches >= 2 || fields.Count < 2) continue;
-                int dictScore = catalogMatches * 10 + englishGameplayMatches * 12 + Math.Min(nonZeroNumerics, 40);
+                // Skip dead/destroyed actor entity dictionaries (e.g. slain enemies with health <= 0).
+                if (catalogMatches < 60 && entityHealthValue is <= 0) continue;
+
+                int dictScore = catalogMatches * 10 + englishGameplayMatches * 12 + Math.Min(nonZeroNumerics, 40)
+                    + (entitySupplyProvide is > 0 ? 120 : 0)
+                    + (string.Equals(entityClassHint, "build", StringComparison.OrdinalIgnoreCase) ? 35 : 0);
                 // Require genuine gameplay signal (either >= 2 catalog variable matches OR >= 2 gameplay English keys).
                 if (catalogMatches < 2 && englishGameplayMatches < 2) continue;
 
@@ -433,9 +455,30 @@ internal static class V8RuntimeDiscovery
                     .Take(MaxFieldsPerObject)
                     .ToList();
 
-                string label = catalogMatches >= 2
-                    ? $"V8 活体变量表（{fields.Count} 项数值 · 命中 {catalogMatches} 项官方变量名）"
-                    : $"V8 活体状态字典（{fields.Count} 项数值）";
+                string label;
+                if (catalogMatches >= 60)
+                {
+                    label = $"V8 全局变量表（{fields.Count} 项数值 · 命中 {catalogMatches} 项官方变量名）";
+                }
+                else if (catalogMatches >= 2)
+                {
+                    string roleName = entityClassHint?.ToLowerInvariant() switch
+                    {
+                        "build" or "building" => "V8 建筑实体",
+                        "unit" or "soldier" or "hero" => "V8 单位实体",
+                        _ => "V8 活体实体"
+                    };
+                    var summaryParts = new List<string>(2);
+                    if (entitySupplyProvide is > 0) summaryParts.Add($"提供补给 {entitySupplyProvide:G6}");
+                    if (entityHealthValue is > 0) summaryParts.Add($"生命 {entityHealthValue:G6}");
+                    label = summaryParts.Count > 0
+                        ? $"{roleName}（{string.Join(" · ", summaryParts)}）"
+                        : $"{roleName}（{fields.Count} 项属性）";
+                }
+                else
+                {
+                    label = $"V8 活体状态字典（{fields.Count} 项数值）";
+                }
 
                 results.Add((dictScore, new V8DiscoveredObject(
                     Identity: $"v8:dict:0x{dictAddr:X}",

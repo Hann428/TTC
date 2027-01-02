@@ -145,8 +145,18 @@ public static class Godot4Trial
         }
         if (storage.V8SmiTagged)
         {
-            if (bytes.Length != 4 || (bytes[0] & 1) != 0)
+            if (bytes.Length != 4)
             {
+                formatted = "";
+                return false;
+            }
+            if ((bytes[0] & 1) != 0)
+            {
+                if (bytes.SequenceEqual(storage.Bytes) && !string.IsNullOrWhiteSpace(storage.Field.Value))
+                {
+                    formatted = storage.Field.Value;
+                    return true;
+                }
                 formatted = "";
                 return false;
             }

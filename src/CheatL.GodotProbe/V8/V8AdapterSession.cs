@@ -150,7 +150,7 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
             }
             lockReply = compatible == true
                 ? locks.HandlePinned(source, ticks, activeLock,
-                    pin => ResolveLockTarget(source, pin.Identity, pin.Storage.Field.Name),
+                    pin => ResolveLockTarget(source, pin.Identity, pin.Storage.Field.Name, preferSmiSlot: pin.Storage.V8SmiTagged),
                     follow: (pin, allowRefresh) => FollowV8Lock(source, pin, allowRefresh))
                 : locks.Stop("检测到反作弊组件，写入与锁定不可用。");
         }
@@ -454,7 +454,7 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
         return false;
     }
 
-    Godot4TrialTarget? ResolveLockTarget(IMemorySource source, string identity, string fieldName)
+    Godot4TrialTarget? ResolveLockTarget(IMemorySource source, string identity, string fieldName, bool preferSmiSlot = false)
     {
         if (!bindings.TryGetValue((identity, fieldName), out var b)) return null;
         if (!VerifyGuard(source, b)) return null;
@@ -482,7 +482,8 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
             return new Godot4TrialTarget(b.Identity, $"{b.Identity}:{b.FieldName}", storage, V8SmiMin, V8SmiMax, IntegerOnly: true);
         }
 
-        if (curWord < ReadOnlySpaceCutoff) return null;
+        // Validate that the odd pointer is still a valid V8 HeapNumber (never overwrite an unrelated object/string!).
+        if (curWord < 0x100U) return null;
         ulong hnVa = b.CageBase + (curWord - 1UL);
         var hnBuf = new byte[12];
         if (!source.Read(hnVa, hnBuf, 12)) return null;
@@ -490,6 +491,28 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
         if (b.HeapNumberMapU32 != 0 && mapU32 != b.HeapNumberMapU32) return null;
         double d = BinaryPrimitives.ReadDoubleLittleEndian(hnBuf.AsSpan(4, 8));
         if (!double.IsFinite(d)) return null;
+
+        // When an integer Smi lock is armed on a NameDictionary slot and the game recalculated the value into
+        // a newly allocated HeapNumber, KEEP the lock pinned on the stable 4-byte dictionary slot (zero-barrier Smi overwrite)
+        // instead of chasing ephemeral HeapNumber allocations!
+        if (preferSmiSlot && b.IsDictionarySlot)
+        {
+            string liveNumText = FormatNumber(d);
+            var smiField = new EngineAttribute(b.FieldName, liveNumText, "Int32", b.DisplayLabel, CanTrialWrite: true, CanLock: true)
+            {
+                StorageBinding = $"0x{b.SlotAddress:X}:V8Slot",
+                LiveLockTarget = true,
+                ObservedSnapback = hasSnap,
+                RevertProne = hasSnap
+            };
+            var smiStorage = new Godot4Storage(b.SlotAddress, slotBuf, smiField, b.GuardAddress, keyGuardBytes)
+            {
+                V8SmiTagged = true
+            };
+            return new Godot4TrialTarget(b.Identity, $"{b.Identity}:{b.FieldName}", smiStorage, V8SmiMin, V8SmiMax, IntegerOnly: true);
+        }
+
+        if (curWord < ReadOnlySpaceCutoff) return null;
 
         string dText = FormatNumber(d);
         var fField = new EngineAttribute(b.FieldName, dText, "Float64", b.DisplayLabel, CanTrialWrite: true, CanLock: true)
@@ -513,7 +536,8 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
     {
         string fieldName = pin.Storage.Field.Name;
         var key = (pin.Identity, fieldName);
-        if (ResolveLockTarget(source, pin.Identity, fieldName) is { } live)
+        bool preferSmi = pin.Storage.V8SmiTagged;
+        if (ResolveLockTarget(source, pin.Identity, fieldName, preferSmiSlot: preferSmi) is { } live)
         {
             lockWaitSinceMs.Remove(key);
             return new LockLocation(Target: live);
@@ -542,10 +566,10 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
                     if (string.Equals(kv.Key.Field, fieldName, StringComparison.Ordinal))
                     {
                         bindings[key] = kv.Value with { Identity = pin.Identity };
-                        if (ResolveLockTarget(source, pin.Identity, fieldName) is { } rebound)
+                        if (ResolveLockTarget(source, pin.Identity, fieldName, preferSmiSlot: preferSmi) is { } rebound)
                         {
                             lockWaitSinceMs.Remove(key);
-                            return new LockLocation(Target: rebound, Recheck: () => ResolveLockTarget(source, pin.Identity, fieldName));
+                            return new LockLocation(Target: rebound, Recheck: () => ResolveLockTarget(source, pin.Identity, fieldName, preferSmiSlot: preferSmi));
                         }
                         break;
                     }
