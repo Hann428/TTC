@@ -607,7 +607,7 @@ public partial class MainWindow
                 && EngineFieldNames.IsCurrentMana(item.FieldToken);
             bool isLiveCurrentStaminaOrSpirit = !demotedScope && !blockedByMissingEvidence && !isStaticDataTemplate && !isZeroNumericValue && !isImplausibleOrSentinelValue
                 && field.Type != "Bool" && !isFractionalStatIncrement && TrainerCatalog.CanApply(snapshot, field)
-                && item.FieldToken is ("currendurance" or "curendurance" or "currentendurance"
+                && (item.FieldToken is ("currendurance" or "curendurance" or "currentendurance"
                     or "currstamina" or "curstamina" or "currentstamina" or "stamina"
                     or "reiki" or "currentreiki" or "curreiki" or "currreiki"
                     or "suitenergy" or "currenergy" or "currentenergy" or "curenergy"
@@ -617,7 +617,16 @@ public partial class MainWindow
                     or "stress" or "currentstress" or "mstress"
                     or "sanity" or "currentsanity"
                     or "radiation" or "currentradiation"
-                    or "torchlight" or "timeofday");
+                    or "toxicity" or "poison" or "durability" or "storagespace" or "basemass"
+                    or "torchlight" or "timeofday" or "gametimeinterval" or "daytime")
+                    || TrainerCatalog.IsFreezeTimeCandidate(field)
+                    || TrainerCatalog.IsZeroClampPreferred(field));
+            bool isLocalizedDerivedModifier = !demotedScope && TrainerCatalog.IsDerivedModifierLabel(field);
+            bool isLiveLocalizedCoreResource = !demotedScope && !blockedByMissingEvidence && !isStaticDataTemplate && !isImplausibleOrSentinelValue
+                && !isEnemyScope && !isLocalizedDerivedModifier
+                && field.Type != "Bool" && !isFractionalStatIncrement && TrainerCatalog.CanApply(snapshot, field)
+                && TrainerCatalog.IsPrimaryLocalizedCoreResource(field)
+                && (!isZeroNumericValue || field.Label.EndsWith("数量", StringComparison.Ordinal) || field.Label.Contains("剩余可使用", StringComparison.Ordinal));
             bool isLiveOwnerSiblingCurrencyNum = !demotedScope && !blockedByMissingEvidence && !isStaticDataTemplate && !isZeroNumericValue && !isImplausibleOrSentinelValue
                 && field.Type != "Bool" && !isFractionalStatIncrement && TrainerCatalog.CanApply(snapshot, field)
                 && item.OwnerToken.Length > 0 && positiveMoneyOwners.Contains(item.OwnerToken)
@@ -645,11 +654,12 @@ public partial class MainWindow
                 && field.Type != "Bool" && !isFractionalStatIncrement && TrainerCatalog.CanApply(snapshot, field)
                 && (EngineFieldNames.IsMoney(item.FieldToken) || isPathCurrency);
             bool isCoreAnchorVitalOrCurrency = !demotedScope && !blockedByMissingEvidence && !isStaticDataTemplate && !isImplausibleOrSentinelValue && field.Type != "Bool"
-                && !isFractionalStatIncrement && TrainerCatalog.CanApply(snapshot, field)
+                && !isFractionalStatIncrement && !isLocalizedDerivedModifier && TrainerCatalog.CanApply(snapshot, field)
                 && (isLiveCurrentMoneyAllowZero
                     || isLiveCurrentHealth
                     || isLiveCurrentMana
                     || isLiveCurrentStaminaOrSpirit
+                    || isLiveLocalizedCoreResource
                     || isLiveSecondaryResource
                     || isLivePositiveCurrency
                     || (!isZeroNumericValue && (isLiveAmmoOrClip
@@ -660,12 +670,14 @@ public partial class MainWindow
                 || fullPathLower.Contains("playerett", StringComparison.Ordinal)
                 || fullPathLower.Contains("playerentity", StringComparison.Ordinal));
             int coreAnchorBoost = isStaticDataTemplate ? -36
+                : isLocalizedDerivedModifier ? -22
                 : isLiveCurrentHealth ? 64
                     + (fullPathLower.Contains("player", StringComparison.Ordinal) || fullPathLower.Contains("hero", StringComparison.Ordinal) ? 10 : 0)
                     + (isLiveDotsEntityPath ? 22 : 0)
                     - (isUiPathMirror ? 28 : isStatusOrHudMirrorOwner ? 14 : 0)
                 : isLivePositiveCurrency ? 56 - (isUiPathMirror ? 20 : isStatusOrHudMirrorOwner ? 10 : 0)
                 : isLiveCurrentMana ? 58 + (isLiveDotsEntityPath ? 14 : 0) - (isUiPathMirror ? 24 : isStatusOrHudMirrorOwner ? 10 : 0)
+                : isLiveLocalizedCoreResource ? 56 + (field.Label.EndsWith("数量", StringComparison.Ordinal) || field.Label.Contains("剩余可使用", StringComparison.Ordinal) ? 8 : 0)
                 : isLiveCurrentStaminaOrSpirit ? 52 - (isUiPathMirror ? 22 : isStatusOrHudMirrorOwner ? 10 : 0)
                 : isCoreAnchorVitalOrCurrency ? 42 - (isUiPathMirror ? 20 : isStatusOrHudMirrorOwner ? 10 : 0)
                 : 0;
@@ -689,7 +701,11 @@ public partial class MainWindow
             {
                 group = "次要";
             }
-            else if ((isLiveCurrentHealth || isLiveCurrentMana || isLiveCurrentStaminaOrSpirit || isLiveSecondaryResource
+            else if (isLocalizedDerivedModifier && group == "核心状态")
+            {
+                group = "主要";
+            }
+            else if ((isLiveCurrentHealth || isLiveCurrentMana || isLiveCurrentStaminaOrSpirit || isLiveLocalizedCoreResource || isLiveSecondaryResource
                 || isCurrencyContainerLive || isLiveAmmoOrClip || isLiveMetaUtilityStock || isLiveManagementResource || isLiveCurrentMoneyAllowZero) && !isTentativeBuiltinSwitch)
             {
                 group = "核心状态";

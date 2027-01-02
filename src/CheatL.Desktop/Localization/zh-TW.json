@@ -2326,5 +2326,11 @@
   "AuthorSupport.XHeading": "4. X（Twitter）英文首發動態（Like · Repost · Follow）",
   "AuthorSupport.XNote": "歡迎在 X 按讚、轉發或留言推薦你想實測的單機遊戲，讓更多海外玩家看到這個免費工具。",
   "AuthorSupport.XUrlAuto": "X 首發動態位址",
-  "AuthorSupport.OpenX": "開啟 X 動態"
-}
+  "AuthorSupport.OpenX": "開啟 X 動態",
+  "Main.FactionOhk": "陣營一擊必殺",
+  "Main.FactionOhkTip": "僅對非己方受擊目標一擊歸零，自動保護當前己方與隊友血量並放行治療；可一鍵無損還原。",
+  "Main.FactionDmgMult": "陣營傷害 ×5",
+  "Main.FactionDmgMultTip": "僅對非己方受擊目標放大 5 倍傷害，自動保護當前己方與隊友血量並放行治療；可一鍵無損還原。",
+  "Main.CostBranchBypass": "免消耗分支",
+  "Main.CostBranchBypassTip": "掃描當前資源扣減指令前 48 位元組內的不足校驗條件跳轉並可逆跳過（免材料建造/製作/研究），可一鍵無損還原。"
+}

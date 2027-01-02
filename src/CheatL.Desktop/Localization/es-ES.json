@@ -2326,5 +2326,11 @@
   "AuthorSupport.XHeading": "4. Publicación de lanzamiento en X / Twitter (Me gusta · Repost · Seguir)",
   "AuthorSupport.XNote": "Apoya la publicación en X con un me gusta, repost o comentario sugiriendo el próximo juego de un jugador para probar.",
   "AuthorSupport.XUrlAuto": "URL de la publicación en X",
-  "AuthorSupport.OpenX": "Abrir publicación en X"
-}
+  "AuthorSupport.OpenX": "Abrir publicación en X",
+  "Main.FactionOhk": "Muerte de 1 golpe",
+  "Main.FactionOhkTip": "Reduce a 0 la vida solo de enemigos al recibir daño, protegiendo aliados y curaciones; reversible.",
+  "Main.FactionDmgMult": "Daño ×5",
+  "Main.FactionDmgMultTip": "Multiplica el daño ×5 solo en enemigos, protegiendo aliados y curaciones; reversible.",
+  "Main.CostBranchBypass": "Omitir coste",
+  "Main.CostBranchBypassTip": "Omite de forma reversible el salto de comprobación de recursos antes del descuento (construcción/fabricación gratis)."
+}

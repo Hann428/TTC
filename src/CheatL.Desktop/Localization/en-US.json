@@ -2326,5 +2326,11 @@
   "AuthorSupport.XHeading": "4. X (Twitter) Launch Post (Like · Repost · Follow)",
   "AuthorSupport.XNote": "Support the launch post on X with a like, repost, or reply suggesting the next single-player game to test.",
   "AuthorSupport.XUrlAuto": "X launch post URL",
-  "AuthorSupport.OpenX": "Open X Post"
-}
+  "AuthorSupport.OpenX": "Open X Post",
+  "Main.FactionOhk": "One-Hit Kill",
+  "Main.FactionOhkTip": "Zeros HP only on non-allied targets taking damage while protecting player/party HP and preserving heals; fully reversible.",
+  "Main.FactionDmgMult": "Damage ×5",
+  "Main.FactionDmgMultTip": "Multiplies damage ×5 only on non-allied targets while protecting player/party HP and preserving heals; fully reversible.",
+  "Main.CostBranchBypass": "Bypass Cost Check",
+  "Main.CostBranchBypassTip": "Reversibly bypasses a verified resource-check conditional jump preceding the captured deduction (free build/craft/research)."
+}

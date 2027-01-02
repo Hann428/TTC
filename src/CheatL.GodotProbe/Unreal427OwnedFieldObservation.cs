@@ -299,18 +299,19 @@ internal static class Unreal427OwnedFieldObservation
                 NumberKind.Float32 => float.MaxValue,
                 _ => 1_000_000_000_000d
             };
+            bool isSelectedEntity = entry.Topology == "selected_object";
             var field = new EngineAttribute(path, Numbers.Format(bytes, kind), kind.ToString(),
                 Label: label,
-                Note: aggregateReadOnly ? "整车或组件聚合计算值，只读" : entry.Path == "settings" ? "已定位到 UE 游戏玩法设置对象（GameUserSettings）的实时存储" : "已定位到所属 UE 对象的真实存储",
+                Note: aggregateReadOnly ? "整车或组件聚合计算值，只读" : isSelectedEntity ? "已定位到当前选中/悬停 UE 对象的实时存储（切换目标自动守卫失效）" : entry.Path == "settings" ? "已定位到 UE 游戏玩法设置对象（GameUserSettings）的实时存储" : "已定位到所属 UE 对象的真实存储",
                 CanTrialWrite: writable, EditScope: writable ? "直接成员" : "",
-                EvidenceRank: isPriorityConsumption ? 10 : isCurrencyEntry || isCoreSetting ? 9 : EngineFieldNames.MetadataHintPriority(path) == 0 ? 5 : 2,
+                EvidenceRank: isSelectedEntity ? 10 : isPriorityConsumption ? 10 : isCurrencyEntry || isCoreSetting ? 9 : EngineFieldNames.MetadataHintPriority(path) == 0 ? 5 : 2,
                 CanLock: writable,
                 WriteUnavailableReason: writable ? "" : aggregateReadOnly ? "聚合计算值，需定位底层部件存储。" : "单人归属或进程兼容性尚未确认。")
             {
                 ShowInQuickPanel = true,
                 LiveLockTarget = writable && !isInt,
-                Group = isCurrencyEntry || isCoreSetting ? "核心状态" : "",
-                Structure = new(entry.OwnerToken, entry.Topology,
+                Group = isSelectedEntity ? "当前选中对象" : isCurrencyEntry || isCoreSetting ? "核心状态" : "",
+                Structure = new(entry.OwnerToken, isSelectedEntity ? "player_child" : entry.Topology,
                     aggregateReadOnly ? "readonly"
                     : kind == NumberKind.Float32 && (string.Equals(leafName, "BaseValue", StringComparison.Ordinal) || string.Equals(leafName, "CurrentValue", StringComparison.Ordinal))
                         ? "FGameplayAttributeData"
@@ -344,17 +345,18 @@ internal static class Unreal427OwnedFieldObservation
                 || entry.Path == "vehicle.manager" && normalizedLeaf.StartsWith("total", StringComparison.Ordinal);
             bool writable = canEdit && !aggregateReadOnly;
             string formatted = Godot4Trial.TryFormatScalarBytes(fieldType, bytes, out string f) ? f : "0";
+            bool isSelectedEntity = entry.Topology == "selected_object";
             var field = new EngineAttribute(path, formatted, fieldType,
                 Label: "",
-                Note: aggregateReadOnly ? "整车或组件聚合计算值，只读" : "已定位到所属 UE 对象的真实存储",
+                Note: aggregateReadOnly ? "整车或组件聚合计算值，只读" : isSelectedEntity ? "已定位到当前选中/悬停 UE 对象的实时存储（切换目标自动守卫失效）" : "已定位到所属 UE 对象的真实存储",
                 CanTrialWrite: writable, EditScope: writable ? "直接成员" : "",
-                EvidenceRank: EngineFieldNames.MetadataHintPriority(path) == 0 ? 5 : 2,
+                EvidenceRank: isSelectedEntity ? 10 : EngineFieldNames.MetadataHintPriority(path) == 0 ? 5 : 2,
                 CanLock: writable,
                 WriteUnavailableReason: writable ? "" : "单人归属或进程兼容性尚未确认。")
             {
                 ShowInQuickPanel = true,
-                Group = "",
-                Structure = new(entry.OwnerToken, entry.Topology, aggregateReadOnly ? "readonly" : "runtime", false, false)
+                Group = isSelectedEntity ? "当前选中对象" : "",
+                Structure = new(entry.OwnerToken, isSelectedEntity ? "player_child" : entry.Topology, aggregateReadOnly ? "readonly" : "runtime", false, false)
             };
             bool worldOrInstanceScope = entry.Path.StartsWith("world.", StringComparison.Ordinal)
                 || entry.Path.StartsWith("gameInstance.", StringComparison.Ordinal)
@@ -509,7 +511,12 @@ internal static class Unreal427OwnedFieldObservation
                 if (parent.Path is "inventory" or "currency" or "progression" or "settings") return;
                 var refGuards = new List<Godot4MemoryGuard>(parent.Guards ?? []);
                 if (reflection.Reference(parent.Address, field, refGuards) is > 0 and var address)
-                    EnqueueOwnedChild(parent.Owner, parent.RootOwnerAddress, address, path, depth, refGuards);
+                {
+                    if (IsSelectedOrHoveredPropertyName(field.Name))
+                        EnqueueSelectedOrHoveredObject(address, path, depth, refGuards, parent.RootOwnerAddress);
+                    else
+                        EnqueueOwnedChild(parent.Owner, parent.RootOwnerAddress, address, path, depth, refGuards);
+                }
             }
             else if (field.Type == "StructProperty" && Sort(reflection.StructMembers(field)) is { Length: > 0 } members)
                 EnqueueInline(parent.Address + (uint)field.Offset, parent.Owner, parent.RootOwnerAddress, path, parent.OwnerToken,
@@ -969,6 +976,27 @@ internal static class Unreal427OwnedFieldObservation
             else if (s.StartsWith("Item_", StringComparison.OrdinalIgnoreCase)) s = s[5..];
             if (s.EndsWith("_C", StringComparison.Ordinal) && s.Length > 2) s = s[..^2];
             return s.Length > 0 ? s : raw;
+        }
+
+        static bool IsSelectedOrHoveredPropertyName(string propertyName)
+        {
+            string norm = EngineFieldNames.Normalize(propertyName);
+            return norm is ("selectedactor" or "hoveredactor" or "focusedactor" or "currenttarget"
+                or "inspecteditem" or "hovereditem" or "selecteditem" or "selectedbuilding"
+                or "selectedunit" or "activeweapon" or "equippedweapon" or "equippeditem"
+                or "helditem" or "currenttool" or "focusedinteractable" or "hoveredobject");
+        }
+
+        void EnqueueSelectedOrHoveredObject(ulong address, string path, int depth,
+            IReadOnlyList<Godot4MemoryGuard>? guards, ulong rootOwnerAddress)
+        {
+            if (scheduledObjects.Contains(address)) return;
+            var childGuards = new List<Godot4MemoryGuard>(guards ?? []);
+            if (reflection.ReadObject(address, childGuards) is not { IsInstance: true } child)
+                return;
+            if (IsNoiseComponent(reflection, child)) return;
+            string ownerToken = ClassToken(reflection, child);
+            Enqueue(child, path, ownerToken, "selected_object", depth, childGuards, rootOwnerAddress);
         }
 
         void EnqueueOwnedChild(Unreal427Object parent, ulong rootOwnerAddress, ulong address, string path, int depth,

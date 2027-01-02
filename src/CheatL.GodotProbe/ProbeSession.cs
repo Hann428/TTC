@@ -263,6 +263,18 @@ public sealed class ProbeSession(IReadOnlyList<ProbeAdapterRegistration>? regist
                     StopObserveWritersOnly();
                     status = ApplyPatchAction(source, patch, mode: "fixed_value");
                     break;
+                case "apply_faction_ohk":
+                    StopObserveWritersOnly();
+                    status = ApplyPatchAction(source, patch, mode: "faction_ohk");
+                    break;
+                case "apply_faction_damage_mult":
+                    StopObserveWritersOnly();
+                    status = ApplyPatchAction(source, patch, mode: "faction_damage_mult");
+                    break;
+                case "apply_cost_branch_bypass":
+                    StopObserveWritersOnly();
+                    status = ApplyPatchAction(source, patch, mode: "cost_branch_bypass");
+                    break;
                 case "restore":
                     status = RestoreSinglePatch(patch);
                     break;
@@ -394,6 +406,24 @@ public sealed class ProbeSession(IReadOnlyList<ProbeAdapterRegistration>? regist
         else if (mode == "non_decreasing")
         {
             res = codePatches.ApplyNonDecreasingDetour(source, target);
+        }
+        else if (mode is "faction_ohk" or "faction_damage_mult")
+        {
+            var allies = patch.AlliedAddresses is { Count: > 0 } explicitAllies
+                ? explicitAllies
+                : observedDataAddress >= 0x10000UL ? [observedDataAddress] : Array.Empty<ulong>();
+            if (allies.Count == 0)
+                return BuildCodePatchStatus(false, "缺少己方安全地址列表，为防止误伤己方，已取消部署阵营反向伤害跳板。");
+            int mult = mode == "faction_ohk" ? 1 : Math.Clamp(patch.Multiplier > 1 ? patch.Multiplier : 5, 2, 1000);
+            res = codePatches.ApplyFactionReverseDamageDetour(source, target, allies, mult,
+                oneHitKill: mode == "faction_ohk", protectAllies: patch.ProtectAllies);
+        }
+        else if (mode == "cost_branch_bypass")
+        {
+            var branch = NativeX64WriteInstructionAnalyzer.AnalyzePrecedingCostCheckBranch(source, target.Address);
+            if (branch == null)
+                return BuildCodePatchStatus(false, "未在当前扣减指令前 48 字节内识别到安全的资源校验条件跳转分支（cmp/ucomiss + jb/jl/jae/jge）。");
+            res = codePatches.ApplyGuardedBranchBypassPatch(source, branch);
         }
         else
         {

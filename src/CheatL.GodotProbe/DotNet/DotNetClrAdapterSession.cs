@@ -753,14 +753,17 @@ internal sealed class DotNetClrAdapterSession : IProbeAdapter, IProbeScalarAddre
                 if (isBuiltInToggle)
                     rank = Math.Max(rank, 18);
 
-                bool isEnemyScoped = c.Name.Contains(".Enemy.", StringComparison.OrdinalIgnoreCase)
+                bool isHoveredOrSelected = c.OriginTag.StartsWith("当前悬停/选中", StringComparison.Ordinal);
+                bool isEnemyScoped = !isHoveredOrSelected && (c.Name.Contains(".Enemy.", StringComparison.OrdinalIgnoreCase)
                     || c.Name.Contains(".Enemies.", StringComparison.OrdinalIgnoreCase)
                     || c.Name.Contains(".Monster.", StringComparison.OrdinalIgnoreCase)
-                    || c.Name.Contains(".Boss.", StringComparison.OrdinalIgnoreCase);
+                    || c.Name.Contains(".Boss.", StringComparison.OrdinalIgnoreCase));
+                string srcToken = EngineFieldNames.GameplayToken(c.SourceName);
                 bool isCoreResource = !isEnemyScoped && (EngineFieldNames.ResourceClueForPath(c.Name) != null
                     || EngineFieldNames.ResourceClueForPath(c.SourceName) != null
-                    || EngineFieldNames.IsCurrentHealth(EngineFieldNames.GameplayToken(c.SourceName))
-                    || EngineFieldNames.IsMoney(EngineFieldNames.GameplayToken(c.SourceName)));
+                    || EngineFieldNames.IsCurrentHealth(srcToken)
+                    || EngineFieldNames.IsMoney(srcToken)
+                    || srcToken is ("timeofday" or "gametimeinterval" or "daytime" or "stress" or "radiation" or "suitenergy" or "fuel" or "carbattery" or "oxygen" or "torchlight"));
                 fields.Add(new EngineAttribute(
                     Name: c.Name,
                     Value: valueText,
@@ -771,15 +774,15 @@ internal sealed class DotNetClrAdapterSession : IProbeAdapter, IProbeScalarAddre
                         : $".NET {c.OriginTag} ({c.ValueType} · {gcNote}) · {obj.DisplayName}",
                     CanTrialWrite: allowWrite,
                     SourceName: c.SourceName,
-                    Group: isBuiltInToggle || isCoreResource ? "核心状态" : isEnemyScoped ? "次要" : c.FieldScore >= 20 ? "主要" : "",
+                    Group: isHoveredOrSelected ? "当前选中对象" : isBuiltInToggle || isCoreResource ? "核心状态" : isEnemyScoped ? "次要" : c.FieldScore >= 20 ? "主要" : "",
                     EditScope: isBuiltInToggle ? "游戏开关" : "",
-                    EvidenceRank: rank,
+                    EvidenceRank: isHoveredOrSelected ? Math.Max(rank, 16) : rank,
                     CanLock: allowWrite)
                 {
                     StorageBinding = stableBinding,
                     EditScale = c.EditScale,
                     LiveLockTarget = c.ValueType != "Bool",
-                    ShowInQuickPanel = isBuiltInToggle,
+                    ShowInQuickPanel = isBuiltInToggle || isHoveredOrSelected,
                     ObservedSnapback = hasSnap,
                     RevertProne = hasSnap
                 });

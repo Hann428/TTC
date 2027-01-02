@@ -347,6 +347,24 @@ public partial class MainWindow
         catch (Exception ex) { HandleCodePatchUiException(ex); }
     }
 
+    async void CodePatchFactionOhk_Click(object sender, RoutedEventArgs e)
+    {
+        try { await ApplyCapturedCodePatchAsync("apply_faction_ohk"); }
+        catch (Exception ex) { HandleCodePatchUiException(ex); }
+    }
+
+    async void CodePatchFactionDmg_Click(object sender, RoutedEventArgs e)
+    {
+        try { await ApplyCapturedCodePatchAsync("apply_faction_damage_mult"); }
+        catch (Exception ex) { HandleCodePatchUiException(ex); }
+    }
+
+    async void CodePatchCostBranch_Click(object sender, RoutedEventArgs e)
+    {
+        try { await ApplyCapturedCodePatchAsync("apply_cost_branch_bypass"); }
+        catch (Exception ex) { HandleCodePatchUiException(ex); }
+    }
+
     async void CodePatchRestoreOne_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -736,9 +754,48 @@ public partial class MainWindow
             CodePatchSummaryText.Text = "当前写入指令不支持固定值覆写跳板，已拒绝部署。";
             return (false, CodePatchSummaryText.Text);
         }
+        if (action is ("apply_faction_ohk" or "apply_faction_damage_mult") && !writer.CanNonDecreasingDetour)
+        {
+            CodePatchSummaryText.Text = "当前血量写入指令不支持阵营区分反向伤害跳板，已拒绝部署。";
+            return (false, CodePatchSummaryText.Text);
+        }
         CancelCodePatchPolling();
+        IReadOnlyList<ulong>? alliedAddresses = null;
+        if (action is ("apply_faction_ohk" or "apply_faction_damage_mult"))
+        {
+            var allies = new List<ulong>(8);
+            ulong primaryObs = lastCodePatchStatus?.ObservedDataAddress ?? 0;
+            if (primaryObs >= 0x10000UL) allies.Add(primaryObs);
+            if (engineSnapshot != null)
+            {
+                foreach (var pl in engineSnapshot.Players)
+                {
+                    foreach (var f in pl.Fields)
+                    {
+                        if (allies.Count >= 8) break;
+                        if (f.Type == "Bool" || string.IsNullOrEmpty(f.StorageBinding)) continue;
+                        string tok = EngineFieldNames.GameplayToken(EngineFieldNames.SemanticKey(f.Name));
+                        if (!EngineFieldNames.IsCurrentHealth(tok)) continue;
+                        string bind = f.StorageBinding;
+                        int colon = bind.IndexOf(':');
+                        string hexPart = colon > 0 ? bind[..colon] : bind;
+                        if (hexPart.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) hexPart = hexPart[2..];
+                        if (ulong.TryParse(hexPart, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong addr)
+                            && addr >= 0x10000UL && !allies.Contains(addr))
+                        {
+                            allies.Add(addr);
+                        }
+                    }
+                    if (allies.Count >= 8) break;
+                }
+            }
+            if (allies.Count > 0) alliedAddresses = allies;
+        }
         var req = new EngineCodePatchRequest(action, TargetAddress: writer.InstructionAddress,
-            OriginalHex: writer.OriginalHex, FixedValue: fixedValue);
+            OriginalHex: writer.OriginalHex, FixedValue: fixedValue,
+            AlliedAddresses: alliedAddresses,
+            Multiplier: action == "apply_faction_damage_mult" ? 5 : 0,
+            ProtectAllies: action is ("apply_faction_ohk" or "apply_faction_damage_mult"));
 
         if (codePatchCapturedViaEngine && engineClient != null)
         {
@@ -752,6 +809,9 @@ public partial class MainWindow
             {
                 "apply_non_decreasing" => "正在部署条件只增不减跳板…",
                 "apply_fixed_value" => $"正在部署固定写入跳板（目标 {fixedValue}）…",
+                "apply_faction_ohk" => "正在部署阵营一击必杀跳板（已保护己方地址）…",
+                "apply_faction_damage_mult" => "正在部署阵营伤害 ×5 跳板（已保护己方地址）…",
+                "apply_cost_branch_bypass" => "正在扫描并跳过扣减前资源校验分支…",
                 _ => "正在部署 NOP 拦截补丁…"
             };
             return (true, CodePatchSummaryText.Text);
@@ -952,6 +1012,12 @@ public partial class MainWindow
         CodePatchNonDecButton.IsEnabled = alive && !codePatchBusy && !observing && writer is { CanNonDecreasingDetour: true };
         if (CodePatchFixedButton != null)
             CodePatchFixedButton.IsEnabled = alive && !codePatchBusy && !observing && writer is { CanFixedValueDetour: true };
+        if (CodePatchFactionOhkButton != null)
+            CodePatchFactionOhkButton.IsEnabled = alive && !codePatchBusy && !observing && writer is { CanNonDecreasingDetour: true };
+        if (CodePatchFactionDmgButton != null)
+            CodePatchFactionDmgButton.IsEnabled = alive && !codePatchBusy && !observing && writer is { CanNonDecreasingDetour: true };
+        if (CodePatchCostBranchButton != null)
+            CodePatchCostBranchButton.IsEnabled = alive && !codePatchBusy && !observing && writer != null;
         CodePatchRestoreButton.IsEnabled = alive && !codePatchBusy && activeCount > 0;
 
         if (CodePatchActiveList != null)

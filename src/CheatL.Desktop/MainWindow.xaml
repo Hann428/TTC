@@ -666,6 +666,15 @@
           <Button x:Name="CodePatchFixedButton" Content="{local:UiText Main.FixedDetour}" Click="CodePatchFixed_Click"
                   IsEnabled="False" Margin="0,0,6,0" Padding="8,3"
                   ToolTip="{local:UiText Main.FixedDetourTip}"/>
+          <Button x:Name="CodePatchFactionOhkButton" Content="{local:UiText Main.FactionOhk}" Click="CodePatchFactionOhk_Click"
+                  IsEnabled="False" Margin="0,0,6,0" Padding="8,3"
+                  ToolTip="{local:UiText Main.FactionOhkTip}"/>
+          <Button x:Name="CodePatchFactionDmgButton" Content="{local:UiText Main.FactionDmgMult}" Click="CodePatchFactionDmg_Click"
+                  IsEnabled="False" Margin="0,0,6,0" Padding="8,3"
+                  ToolTip="{local:UiText Main.FactionDmgMultTip}"/>
+          <Button x:Name="CodePatchCostBranchButton" Content="{local:UiText Main.CostBranchBypass}" Click="CodePatchCostBranch_Click"
+                  IsEnabled="False" Margin="0,0,6,0" Padding="8,3"
+                  ToolTip="{local:UiText Main.CostBranchBypassTip}"/>
           <Button x:Name="CodePatchRestoreButton" Content="{local:UiText Main.RestoreAllPatches}" Click="CodePatchRestore_Click"
                   IsEnabled="False" Padding="8,3"
                   ToolTip="{local:UiText Main.RestoreAllPatchesTip}"/>

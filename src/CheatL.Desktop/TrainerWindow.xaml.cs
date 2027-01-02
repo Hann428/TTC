@@ -550,6 +550,8 @@ public sealed class TrainerRow : INotifyPropertyChanged
     public bool Pending => pending;
     public bool LockRecovering => on && (lastSnapshot == null || mode.Field.Value == "—" || lockEntry is { Waiting: true } or { Verifying: true });
     bool LockStopped => lockEntry is { Active: false, Prepared: false } stopped && stopped.Message.Contains("停止", StringComparison.Ordinal);
+    public bool IsZeroClampPreferred => IsNumeric && TrainerCatalog.IsZeroClampPreferred(mode.Field);
+    public bool IsFreezeTimeCandidate => IsNumeric && TrainerCatalog.IsFreezeTimeCandidate(mode.Field);
     public string SwitchText => TrainerCatalog.IsVehicleResourceTotal(mode.Field) ? "修改来源待定位" : pending ? "核对中" : on
         ? lockEntry?.Verifying == true ? "复核中" : LockRecovering ? "待续接"
             : LockModes.Normalize(lockEntry?.LockMode) switch
@@ -557,11 +559,13 @@ public sealed class TrainerRow : INotifyPropertyChanged
                 LockModes.NonDecreasing => PanelLanguage.Current["Quick.Floor"],
                 LockModes.ZeroClamp => PanelLanguage.Current["Quick.Clamp"],
                 LockModes.GainMultiplier => GainLabel,
-                _ => "已锁定"
+                _ => IsFreezeTimeCandidate ? "已冻结" : "已锁定"
             }
         : LockStopped ? "已停止" : lockEntry?.Prepared == true ? "待启用"
         : ShowInlineSourceControls ? "锁定"
-        : !writable && mode.Field.ShowInQuickPanel ? "仅显示读数" : "锁定";
+        : !writable && mode.Field.ShowInQuickPanel ? "仅显示读数"
+        : IsZeroClampPreferred ? "归零锁"
+        : IsFreezeTimeCandidate ? "冻结时间" : "锁定";
     public string LockNotice => LockStopped || LockRecovering ? lockEntry?.Message ?? "" : "";
     public string RuleQuantityNotice => !LockStopped && !LockRecovering && mode.Field is { Value: "true", StorageBinding: { } binding }
         && observedRuleQuantityChange is { } change && (change.Field, change.Binding) == (mode.Field.Name, binding)
@@ -1764,6 +1768,21 @@ public partial class TrainerWindow : Window
                     Say("实读值已更新，请核对数值后再操作。");
                     return;
                 }
+            }
+            // One-click Zero-Clamp for unambiguously lower-is-better gauges (stress/radiation/toxicity/cooldown/baseMass/cost)
+            // whenever the user clicks Lock without typing a custom override value.
+            if (action == "lock" && row.IsZeroClampPreferred && !row.HasDraft)
+            {
+                row.EditorTarget = "0";
+                SendTarget(row, "lock", "0", LockModes.ZeroClamp);
+                return;
+            }
+            // One-click Freeze Time for daytime/world-clock/countdown scalars when clicking Lock without a custom value.
+            if (action == "lock" && row.IsFreezeTimeCandidate && !row.HasDraft
+                && !string.IsNullOrWhiteSpace(row.CurrentRawSample) && row.CurrentRawSample != "—")
+            {
+                SendTarget(row, "lock", row.CurrentRawSample);
+                return;
             }
         }
         SendTarget(row, action, target);

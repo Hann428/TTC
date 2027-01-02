@@ -88,17 +88,33 @@ internal static class V8RuntimeDiscovery
         "durable", "durability", "population", "morale", "happiness", "reputation", "playtime", "day", "turn", "wave"
     };
 
-    static readonly string[] CoreLiveZhTokens =
+    static readonly string[] PrimaryLiveResourceZhTokens =
     [
-        "金钱", "金币", "货币", "资金", "食物", "粮食", "木材", "木头", "矿石", "石材", "铁矿", "煤炭",
-        "补给", "生命", "血量", "魔力", "法力", "体力", "耐力", "能量", "护盾", "护甲", "人口",
-        "攻击", "防御", "暴击", "闪避", "移速", "速度", "经验", "等级", "技能点", "天赋点", "水晶", "宝石", "压力", "火把", "耐久"
+        "金钱", "金币", "货币", "资金", "现金", "银币",
+        "食物", "粮食", "木材", "木头", "矿石", "石材", "铁矿", "煤炭", "金属", "水晶", "宝石",
+        "补给", "人口", "人力",
+        "生命", "血量", "魔力", "法力", "体力", "耐力", "能量", "护盾", "护甲", "弹药",
+        "燃料", "燃油", "电量", "氧气", "火把", "理智", "压力", "辐射",
+        "抽卡", "刷新次数", "行动点", "技能点", "天赋点", "科技等级", "当前科技经验", "当天时刻", "时间流逝"
+    ];
+
+    static readonly string[] DerivedModifierZhTokens =
+    [
+        "倍率", "系数", "加成", "百分比", "击杀", "下一级", "维护费", "预估", "统计",
+        "消耗", "费用", "提示", "反弹", "战斗速度", "召唤", "士兵额外", "建筑额外",
+        "额外生命", "额外攻击", "额外防御", "额外射程", "减益", "生产力", "上限", "获得金钱", "经验值"
+    ];
+
+    static readonly string[] DerivedModifierEnTokens =
+    [
+        "multiplier", "mult", "factor", "rate", "bonus", "percent", "pct",
+        "perkill", "onkill", "nextlevel", "upkeep", "maintenance", "cost", "price", "estimate"
     ];
 
     static readonly string[] StatNoiseZhTokens =
     [
         "统计", "消耗显示", "预估", "上周", "累计", "历史", "显示", "记录", "图标", "坐标", "宽度", "高度",
-        "颜色", "透明度", "音效", "音量", "动画", "帧", "字体", "按钮", "窗口", "菜单", "界面", "调试", "测试", "开关", "系数", "获取"
+        "颜色", "透明度", "音效", "音量", "动画", "帧", "字体", "按钮", "窗口", "菜单", "界面", "调试", "测试", "开关", "提示"
     ];
 
     static readonly string[] StatNoiseEnTokens =
@@ -476,6 +492,7 @@ internal static class V8RuntimeDiscovery
                     if (endOff > data.Length) continue;
 
                     int engHits = 0;
+                    int catHits = 0;
                     int validStr = 0;
                     int noiseHits = 0;
                     var props = new List<(string Key, int FieldIndex)>();
@@ -501,12 +518,13 @@ internal static class V8RuntimeDiscovery
                             if (fieldIdx < 64)
                             {
                                 props.Add((ks, fieldIdx));
-                                if (IsEnglishGameplayKey(ks)) engHits++;
+                                if (varCatalog.ContainsKey(ks)) catHits++;
+                                else if (IsEnglishGameplayKey(ks)) engHits++;
                             }
                         }
                     }
 
-                    if (noiseHits == 0 && validStr == numDesc && engHits >= 2 && props.Count >= 2)
+                    if (noiseHits == 0 && validStr == numDesc && (engHits >= 2 || catHits >= 2) && props.Count >= 2)
                     {
                         uint descComp = (uint)((baseAddr + (ulong)off - cage.CageBase) | 1UL);
                         gameplayDescriptors[descComp] = props;
@@ -569,6 +587,7 @@ internal static class V8RuntimeDiscovery
                 var fields = new List<V8DiscoveredField>();
                 int nonZero = 0;
                 int engMatches = 0;
+                int catMatches = 0;
                 foreach (var (key, fieldIdx) in info.Props)
                 {
                     if (fieldIdx >= inObjCount) continue; // Out-of-object PropertyArray skipped for v1 safety unless validated
@@ -581,14 +600,15 @@ internal static class V8RuntimeDiscovery
                     if (numVal != 0) nonZero++;
 
                     bool hasCat = varCatalog.TryGetValue(key, out var meta);
-                    bool isEng = IsEnglishGameplayKey(key);
-                    if (isEng) engMatches++;
+                    bool isEng = !hasCat && IsEnglishGameplayKey(key);
+                    if (hasCat) catMatches++;
+                    else if (isEng) engMatches++;
                     string display = hasCat ? meta!.Name : BuildEnglishDisplayName(key);
                     var (group, prio) = ClassifyField(key, display, meta?.Category ?? "", numVal, hasCat, isEng);
 
                     fields.Add(new V8DiscoveredField(
                         Name: $"v8.obj.{SanitizeFieldSegment(key)}",
-                        SourceName: key,
+                        SourceName: hasCat ? meta!.Name : key,
                         DisplayLabel: display,
                         Group: group,
                         SlotAddress: objAddr + (ulong)propOff,
@@ -603,13 +623,15 @@ internal static class V8RuntimeDiscovery
                         PriorityScore: prio));
                 }
 
-                if (fields.Count >= 2 && engMatches >= 2)
+                if (fields.Count >= 2 && (engMatches >= 2 || catMatches >= 2) && nonZero >= 1)
                 {
                     fastObjCount++;
-                    int score = engMatches * 14 + nonZero * 4;
+                    int score = catMatches * 10 + engMatches * 14 + nonZero * 4;
                     results.Add((score, new V8DiscoveredObject(
                         Identity: $"v8:obj:0x{objAddr:X}",
-                        Label: $"V8 活体对象（{fields.Count} 项属性）",
+                        Label: catMatches >= 2
+                            ? $"V8 活体实体属性（{fields.Count} 项 · 命中 {catMatches} 项官方属性名）"
+                            : $"V8 活体对象（{fields.Count} 项属性）",
                         ObjectAddress: objAddr,
                         CageBase: cage.CageBase,
                         ExpectedHeaderGuardU32: mapComp,
@@ -685,16 +707,9 @@ internal static class V8RuntimeDiscovery
     {
         int score = hasCatalog ? 40 : (isEngGameplay ? 35 : 5);
         string lowKey = rawKey.ToLowerInvariant();
-        string fullZh = $"{category} {displayName}";
 
         bool isNoise = StatNoiseZhTokens.Any(t => displayName.Contains(t, StringComparison.Ordinal))
             || StatNoiseEnTokens.Any(t => lowKey.Contains(t, StringComparison.Ordinal));
-        bool isCoreZh = CoreLiveZhTokens.Any(t => displayName.Contains(t, StringComparison.Ordinal));
-        bool isCoreCategory = category.Contains("资源", StringComparison.Ordinal)
-            || category.Contains("常用", StringComparison.Ordinal)
-            || category.Contains("角色", StringComparison.Ordinal)
-            || category.Contains("战斗", StringComparison.Ordinal);
-
         bool isEnemyOrDifficulty = displayName.Contains("敌人", StringComparison.Ordinal)
             || displayName.Contains("敌方", StringComparison.Ordinal)
             || displayName.Contains("怪物", StringComparison.Ordinal)
@@ -704,23 +719,47 @@ internal static class V8RuntimeDiscovery
             || lowKey.Contains("monster", StringComparison.Ordinal)
             || lowKey.Contains("boss", StringComparison.Ordinal);
 
+        bool isCurrentXp = displayName.Contains("当前科技经验", StringComparison.Ordinal)
+            || displayName.Contains("当前经验", StringComparison.Ordinal);
+        bool isDerivedModifier = !isCurrentXp
+            && (DerivedModifierZhTokens.Any(t => displayName.Contains(t, StringComparison.Ordinal))
+                || DerivedModifierEnTokens.Any(t => lowKey.Contains(t, StringComparison.Ordinal)));
+
+        bool isPrimaryStockZh = !isDerivedModifier
+            && PrimaryLiveResourceZhTokens.Any(t => displayName.Contains(t, StringComparison.Ordinal));
+        bool isExactHudStock = !isDerivedModifier
+            && (displayName.EndsWith("数量", StringComparison.Ordinal)
+                || displayName.Contains("剩余可使用", StringComparison.Ordinal)
+                || displayName is "生命值" or "最大生命值" or "金钱" or "金币" or "食物" or "木材" or "矿石" or "抽卡数" or "科技等级" or "当前科技经验值");
+        bool isCoreCategory = category.Contains("资源", StringComparison.Ordinal)
+            || category.Contains("常用", StringComparison.Ordinal)
+            || category.Contains("角色", StringComparison.Ordinal);
+
         if (isNoise || isEnemyOrDifficulty)
         {
-            score -= isEnemyOrDifficulty ? 25 : 35;
+            score -= isEnemyOrDifficulty ? 28 : 38;
+        }
+        else if (isDerivedModifier)
+        {
+            // Keep multipliers, per-kill gains, next-level thresholds, upkeep & unit buffs cleanly editable in 主要
+            // so primary HUD stocks & vitals always occupy the top of 核心状态.
+            score += (val != 0 ? 18 : 4);
         }
         else
         {
-            if (isCoreZh) score += 45;
-            if (isEngGameplay) score += 35;
-            if (isCoreCategory) score += 15;
-            if (displayName.EndsWith("数量", StringComparison.Ordinal) || displayName.Contains("剩余", StringComparison.Ordinal))
-                score += 20;
-            if (val > 0 && val < 1_000_000_000) score += 18;
+            if (isPrimaryStockZh) score += 52;
+            if (isExactHudStock) score += 32;
+            if (isEngGameplay) score += 42;
+            if (isCoreCategory) score += 12;
+            if (val > 0 && val < 1_000_000_000) score += 20;
+            else if (val == 0 && !isExactHudStock) score -= 12;
         }
 
-        string group = (!isNoise && !isEnemyOrDifficulty && (score >= 85 || (isEngGameplay && val != 0)))
-            ? "核心状态"
-            : (!isNoise && score >= 45) ? "主要" : "次要";
+        bool enterCore = !isNoise && !isEnemyOrDifficulty && !isDerivedModifier
+            && (val != 0 || isExactHudStock)
+            && (score >= 105 || (isEngGameplay && val != 0));
+        string group = enterCore ? "核心状态"
+            : (!isNoise && !isEnemyOrDifficulty && score >= 42) ? "主要" : "次要";
         return (group, score);
     }
 

@@ -63,6 +63,22 @@ internal sealed record CodePatchResult(
     ulong CodeCaveAddress = 0);
 
 /// <summary>
+/// A verified conditional jump immediately preceding a resource-spending write instruction that gates
+/// affordability (e.g. <c>cmp [rcx+0x20], eax; jb .not_enough; sub [rcx+0x20], eax</c>).
+/// Patching it to NOP (or unconditional JMP when jumping into the afford path) implements reversible
+/// zero-cost build/craft/upgrade/research bypasses.
+/// </summary>
+internal sealed record CapturedCostBranch(
+    string ModuleName,
+    ulong Rva,
+    ulong BranchAddress,
+    byte[] OriginalBytes,
+    byte[] ReplacementBytes,
+    string ComparisonSummary,
+    string BranchSummary,
+    bool IsFallthroughAfford);
+
+/// <summary>
 /// Generic x64 hardware-breakpoint post-write RIP analyzer.
 /// On Intel/AMD x64, a DR0-DR3 data write breakpoint is a trap whose captured RIP points to the instruction
 /// immediately AFTER the writing instruction. This analyzer decodes the exact writing instruction ending at
@@ -829,6 +845,169 @@ internal static class NativeX64WriteInstructionAnalyzer
             return false;
         length = insn.Length;
         return true;
+    }
+
+    /// <summary>
+    /// Scans 2..48 bytes preceding a captured resource-deduction writer instruction for a guarding
+    /// affordability comparison + conditional jump (<c>cmp/ucomiss/ucomisd/test + jb/jl/jbe/jle/jae/jge</c>)
+    /// without crossing any <c>ret</c>/<c>call</c>/<c>int3</c>/unconditional jump boundary.
+    /// </summary>
+    internal static CapturedCostBranch? AnalyzePrecedingCostCheckBranch(IMemorySource source, ulong writerAddress)
+    {
+        if (writerAddress < 0x10040UL || writerAddress >= 0x00007FFFFFFFFFFFUL)
+            return null;
+        ModuleInfo? ownerMod = null;
+        foreach (var mod in source.Modules)
+        {
+            if (writerAddress >= mod.Address && writerAddress < mod.Address + (ulong)mod.Length)
+            {
+                ownerMod = mod;
+                break;
+            }
+        }
+        ulong modBase = ownerMod?.Address ?? (writerAddress & ~0xFFFUL);
+        string modName = ownerMod?.Name ?? "jit";
+        int back = (int)Math.Min(48UL, writerAddress - modBase);
+        if (back < 4) return null;
+        ulong winStart = writerAddress - (ulong)back;
+        var buf = new byte[back];
+        if (!source.Read(winStart, buf, buf.Length)) return null;
+        return AnalyzePrecedingCostCheckBranchWindow(buf, winStart, writerAddress, modName, modBase);
+    }
+
+    internal static CapturedCostBranch? AnalyzePrecedingCostCheckBranchWindow(
+        ReadOnlySpan<byte> window,
+        ulong winStart,
+        ulong writerAddress,
+        string modName,
+        ulong modBase)
+    {
+        if (window.Length < 4 || winStart + (ulong)window.Length != writerAddress)
+            return null;
+
+        // Pick the best synchronized instruction stream ending cleanly at writerAddress.
+        List<Iced.Intel.Instruction>? bestStream = null;
+        int bestLen = -1;
+        for (int start = 0; start <= window.Length - 4; start++)
+        {
+            var dec = Iced.Intel.Decoder.Create(64, new Iced.Intel.ByteArrayCodeReader(window[start..].ToArray()), winStart + (ulong)start);
+            var stream = new List<Iced.Intel.Instruction>(16);
+            bool bad = false;
+            while (dec.IP < writerAddress)
+            {
+                dec.Decode(out var insn);
+                if (insn.IsInvalid || insn.Length <= 0 || dec.IP > writerAddress)
+                {
+                    bad = true;
+                    break;
+                }
+                stream.Add(insn);
+                if (stream.Count > 24) { bad = true; break; }
+            }
+            if (!bad && dec.IP == writerAddress && stream.Count >= 2 && stream.Count > bestLen)
+            {
+                bestLen = stream.Count;
+                bestStream = stream;
+            }
+        }
+        if (bestStream == null || bestStream.Count < 2) return null;
+
+        var formatter = new Iced.Intel.IntelFormatter();
+        formatter.Options.HexPrefix = "0x";
+        formatter.Options.HexSuffix = null;
+        var fmtOut = new Iced.Intel.StringOutput();
+
+        // Walk backward up to 6 instructions before writerAddress without crossing call/ret/jmp/int3.
+        int walkMin = Math.Max(0, bestStream.Count - 6);
+        for (int i = bestStream.Count - 1; i >= walkMin; i--)
+        {
+            var insn = bestStream[i];
+            if (insn.FlowControl is Iced.Intel.FlowControl.Call or Iced.Intel.FlowControl.IndirectCall
+                or Iced.Intel.FlowControl.Return or Iced.Intel.FlowControl.UnconditionalBranch
+                or Iced.Intel.FlowControl.IndirectBranch or Iced.Intel.FlowControl.Interrupt)
+                break;
+
+            if (insn.FlowControl != Iced.Intel.FlowControl.ConditionalBranch)
+                continue;
+            if (insn.Length is not (2 or 6))
+                continue;
+
+            bool isBelowOrLess = insn.Mnemonic is Iced.Intel.Mnemonic.Jb or Iced.Intel.Mnemonic.Jl
+                or Iced.Intel.Mnemonic.Jbe or Iced.Intel.Mnemonic.Jle;
+            bool isAboveOrGreaterEq = insn.Mnemonic is Iced.Intel.Mnemonic.Jae or Iced.Intel.Mnemonic.Jge
+                or Iced.Intel.Mnemonic.Ja or Iced.Intel.Mnemonic.Jg;
+            if (!isBelowOrLess && !isAboveOrGreaterEq)
+                continue;
+
+            // Require an explicit comparison/test/sub instruction within 1..3 instructions before this jcc.
+            Iced.Intel.Instruction? cmpInsn = null;
+            for (int c = i - 1; c >= Math.Max(0, i - 3); c--)
+            {
+                var prev = bestStream[c];
+                if (prev.FlowControl != Iced.Intel.FlowControl.Next) break;
+                if (prev.Mnemonic is Iced.Intel.Mnemonic.Cmp or Iced.Intel.Mnemonic.Test
+                    or Iced.Intel.Mnemonic.Ucomiss or Iced.Intel.Mnemonic.Ucomisd
+                    or Iced.Intel.Mnemonic.Comiss or Iced.Intel.Mnemonic.Comisd
+                    or Iced.Intel.Mnemonic.Vucomiss or Iced.Intel.Mnemonic.Vucomisd
+                    or Iced.Intel.Mnemonic.Sub or Iced.Intel.Mnemonic.Sbb)
+                {
+                    cmpInsn = prev;
+                    break;
+                }
+            }
+            if (cmpInsn is null) continue;
+
+            int brOff = (int)(insn.IP - winStart);
+            if (brOff < 0 || brOff + insn.Length > window.Length) continue;
+            byte[] origBytes = window.Slice(brOff, insn.Length).ToArray();
+            ulong target = insn.NearBranchTarget;
+
+            byte[]? replacement = null;
+            bool fallthroughAfford = false;
+            if (isBelowOrLess && target > writerAddress)
+            {
+                // Fail-out branch jumping past deduction -> NOP out so afford path always falls through!
+                replacement = new byte[origBytes.Length];
+                Array.Fill(replacement, (byte)0x90);
+                fallthroughAfford = true;
+            }
+            else if (isAboveOrGreaterEq && target == writerAddress)
+            {
+                // Jump-into-deduction branch (fallthrough is fail/return) -> convert to unconditional JMP!
+                if (origBytes.Length == 2)
+                {
+                    replacement = [0xEB, origBytes[1]];
+                }
+                else if (origBytes.Length == 6)
+                {
+                    // Near jcc is `0F 8x rel32` (6B) -> `E9 rel32 90` (5B jmp + 1B nop; adjust rel32 by +1 because jmp ends 1 byte earlier!)
+                    int oldRel = BinaryPrimitives.ReadInt32LittleEndian(origBytes.AsSpan(2, 4));
+                    replacement = new byte[6];
+                    replacement[0] = 0xE9;
+                    BinaryPrimitives.WriteInt32LittleEndian(replacement.AsSpan(1, 4), oldRel + 1);
+                    replacement[5] = 0x90;
+                }
+                fallthroughAfford = false;
+            }
+            if (replacement == null) continue;
+
+            fmtOut.Reset();
+            formatter.Format(cmpInsn.Value, fmtOut);
+            string cmpText = fmtOut.ToStringAndReset();
+            fmtOut.Reset();
+            formatter.Format(insn, fmtOut);
+            string brText = fmtOut.ToStringAndReset();
+            return new CapturedCostBranch(
+                ModuleName: modName,
+                Rva: insn.IP >= modBase ? insn.IP - modBase : 0,
+                BranchAddress: insn.IP,
+                OriginalBytes: origBytes,
+                ReplacementBytes: replacement,
+                ComparisonSummary: cmpText,
+                BranchSummary: brText,
+                IsFallthroughAfford: fallthroughAfford);
+        }
+        return null;
     }
 
     static bool DecodeMemModRm(ReadOnlySpan<byte> code, ref int ip, bool rexB, out int regOp, out bool isRipRel, out bool usesRspBase)
@@ -2343,6 +2522,511 @@ internal sealed class NativeCodePatchSession : IDisposable
             caveAddr => BuildPinnedFixedValueShellcode(target, pinnedAddress, valueBytes,
                 guardAddress, guardExpected ?? ReadOnlySpan<byte>.Empty, caveAddr),
             mode: mode);
+    }
+
+    internal static bool SupportsFactionReverseDamage(CapturedWriteInstruction target) =>
+        target.CanNearDetour
+        && !target.ArithmeticFlagsLiveAfter
+        && target.Operand is { IsRipRelative: false, UsesRspBase: false, Kind: WriteOperandKind.IntRegStore or WriteOperandKind.FloatSseStore or WriteOperandKind.FloatVex2Store or WriteOperandKind.FloatVex3Store };
+
+    /// <summary>
+    /// Builds a faction-aware x64 reverse-damage code cave for a shared HP-writing instruction:
+    /// - Any write targeting one of <paramref name="alliedAddresses"/> (1..8 player/party HP addresses) is
+    ///   protected from decreasing damage when <paramref name="protectAllies"/> is true (heals pass normally),
+    ///   or executed untouched when false.
+    /// - Any STRICTLY DECREASING write (<c>newVal &lt; oldVal</c>, rejecting heals/spawns/NaN) targeting a
+    ///   NON-allied address (enemy!) either sets HP to 0 (<paramref name="oneHitKill"/>) or multiplies the
+    ///   damage delta by <paramref name="multiplierInt"/> (clamped to &gt;= 0).
+    /// </summary>
+    internal static byte[]? BuildFactionReverseDamageShellcode(
+        CapturedWriteInstruction target,
+        IReadOnlyList<ulong> alliedAddresses,
+        int multiplierInt,
+        bool oneHitKill,
+        bool protectAllies,
+        ulong caveAddress = 0)
+    {
+        var op = target.Operand;
+        if (op is null || !SupportsFactionReverseDamage(target))
+            return null;
+        if (!oneHitKill && multiplierInt is < 2 or > 1000)
+            return null;
+        if (alliedAddresses is null || alliedAddresses.Count is < 1 or > 8)
+            return null;
+        foreach (ulong a in alliedAddresses)
+            if (a < 0x10000UL || a >= 0x00007FFFFFFFFFFFUL) return null;
+        if (target.OriginalBytes.Length is < 2 or > 15)
+            return null;
+        if (!TryPickTwoScratchRegs(op, out int scratchA, out int scratchB))
+            return null;
+
+        var buf = new List<byte>(320);
+        var runOrigRel32Offsets = new List<int>(6);
+        var allyRel32Offsets = new List<int>(8);
+        var doneRel32Offsets = new List<int>(3);
+
+        static void EmitPushReg(List<byte> b, int r) { if (r >= 8) b.Add(0x41); b.Add((byte)(0x50 | (r & 7))); }
+        static void EmitPopReg(List<byte> b, int r) { if (r >= 8) b.Add(0x41); b.Add((byte)(0x58 | (r & 7))); }
+        static void EmitMovImm64(List<byte> b, int r, ulong imm)
+        {
+            b.Add((byte)(r >= 8 ? 0x49 : 0x48));
+            b.Add((byte)(0xB8 | (r & 7)));
+            Span<byte> tmp = stackalloc byte[8];
+            BinaryPrimitives.WriteUInt64LittleEndian(tmp, imm);
+            for (int i = 0; i < 8; i++) b.Add(tmp[i]);
+        }
+
+        buf.Add(0x9C); // pushfq
+        EmitPushReg(buf, scratchA);
+        EmitPushReg(buf, scratchB);
+
+        // 1. Compute effective target memory address -> scratchA
+        bool origX = op.Kind switch
+        {
+            WriteOperandKind.FloatVex2Store => false,
+            WriteOperandKind.FloatVex3Store => (op.Vex1 & 0x40) == 0,
+            _ => (op.Rex & 0x02) != 0
+        };
+        bool origB = op.Kind switch
+        {
+            WriteOperandKind.FloatVex2Store => false,
+            WriteOperandKind.FloatVex3Store => (op.Vex1 & 0x20) == 0,
+            _ => (op.Rex & 0x01) != 0
+        };
+        byte leaRex = (byte)(0x48 | (scratchA >= 8 ? 4 : 0) | (origX ? 2 : 0) | (origB ? 1 : 0));
+        buf.Add(leaRex);
+        buf.Add(0x8D);
+        buf.Add((byte)((op.MemModRmTail[0] & 0xC7) | ((scratchA & 7) << 3)));
+        for (int i = 1; i < op.MemModRmTail.Length; i++) buf.Add(op.MemModRmTail[i]);
+
+        // 2. Allied safe-list check: never amplify damage against ANY player or allied party member!
+        foreach (ulong allyAddr in alliedAddresses)
+        {
+            EmitMovImm64(buf, scratchB, allyAddr);
+            buf.Add((byte)(0x48 | (scratchB >= 8 ? 4 : 0) | (scratchA >= 8 ? 1 : 0)));
+            buf.Add(0x39);
+            buf.Add((byte)(0xC0 | ((scratchB & 7) << 3) | (scratchA & 7)));
+            buf.Add(0x0F); buf.Add(0x84); // je .is_ally (or .run_orig if !protectAllies)
+            if (protectAllies) allyRel32Offsets.Add(buf.Count);
+            else runOrigRel32Offsets.Add(buf.Count);
+            buf.Add(0); buf.Add(0); buf.Add(0); buf.Add(0);
+        }
+
+        // 3. Enemy path (non-allied address!): fire ONLY when newVal < oldVal (strict damage write).
+        int origReg = (op.MemModRmTail[0] >> 3) & 7;
+        bool origR = op.Kind is (WriteOperandKind.FloatVex2Store or WriteOperandKind.FloatVex3Store)
+            ? (op.Vex1 & 0x80) == 0
+            : (op.Rex & 0x04) != 0;
+
+        if (op.Kind == WriteOperandKind.IntRegStore)
+        {
+            bool origW = (op.Rex & 0x08) != 0;
+            byte memOpRex = (byte)(0x40 | (origW ? 8 : 0) | (scratchB >= 8 ? 4 : 0) | (scratchA >= 8 ? 1 : 0));
+            // mov scratchB, [scratchA]  (oldVal)
+            if (memOpRex != 0x40) buf.Add(memOpRex);
+            buf.Add(0x8B);
+            buf.Add((byte)(((scratchB & 7) << 3) | (scratchA & 7)));
+
+            // sub scratchB, origReg  (damage = oldVal - newVal)
+            byte subRex = (byte)(0x40 | (origW ? 8 : 0) | (origR ? 4 : 0) | (scratchB >= 8 ? 1 : 0));
+            if (subRex != 0x40) buf.Add(subRex);
+            buf.Add(0x29);
+            buf.Add((byte)(0xC0 | (origReg << 3) | (scratchB & 7)));
+
+            // jle .run_orig (damage <= 0 => heal/init/unchanged!)
+            buf.Add(0x0F); buf.Add(0x8E);
+            runOrigRel32Offsets.Add(buf.Count);
+            buf.Add(0); buf.Add(0); buf.Add(0); buf.Add(0);
+
+            if (oneHitKill)
+            {
+                // xor origReg, origReg (zeroes 32 or 64 bit register)
+                byte xorRex = (byte)(0x40 | (origR ? 5 : 0));
+                if (xorRex != 0x40) buf.Add(xorRex);
+                buf.Add(0x31);
+                buf.Add((byte)(0xC0 | (origReg << 3) | origReg));
+            }
+            else
+            {
+                // imul scratchB, scratchB, multiplierInt
+                byte mulRex = (byte)(0x40 | (origW ? 8 : 0) | (scratchB >= 8 ? 5 : 0));
+                if (mulRex != 0x40) buf.Add(mulRex);
+                buf.Add(0x69);
+                buf.Add((byte)(0xC0 | ((scratchB & 7) << 3) | (scratchB & 7)));
+                Span<byte> immM = stackalloc byte[4];
+                BinaryPrimitives.WriteInt32LittleEndian(immM, multiplierInt);
+                for (int i = 0; i < 4; i++) buf.Add(immM[i]);
+
+                // mov origReg, [scratchA]  (oldVal)
+                byte loadOrigRex = (byte)(0x40 | (origW ? 8 : 0) | (origR ? 4 : 0) | (scratchA >= 8 ? 1 : 0));
+                if (loadOrigRex != 0x40) buf.Add(loadOrigRex);
+                buf.Add(0x8B);
+                buf.Add((byte)((origReg << 3) | (scratchA & 7)));
+
+                // sub origReg, scratchB  (oldVal - damage * M)
+                byte subOrigRex = (byte)(0x40 | (origW ? 8 : 0) | (scratchB >= 8 ? 4 : 0) | (origR ? 1 : 0));
+                if (subOrigRex != 0x40) buf.Add(subOrigRex);
+                buf.Add(0x29);
+                buf.Add((byte)(0xC0 | ((scratchB & 7) << 3) | origReg));
+
+                // jge .store_int (clamp negative HP to 0)
+                buf.Add(0x7D);
+                int clampJmpPos = buf.Count;
+                buf.Add(0);
+                byte xorRex = (byte)(0x40 | (origR ? 5 : 0));
+                if (xorRex != 0x40) buf.Add(xorRex);
+                buf.Add(0x31);
+                buf.Add((byte)(0xC0 | (origReg << 3) | origReg));
+                buf[clampJmpPos] = (byte)(buf.Count - (clampJmpPos + 1));
+            }
+
+            // mov [scratchA], origReg
+            byte stRex = (byte)(0x40 | (origW ? 8 : 0) | (origR ? 4 : 0) | (scratchA >= 8 ? 1 : 0));
+            if (stRex != 0x40) buf.Add(stRex);
+            buf.Add(0x89);
+            buf.Add((byte)((origReg << 3) | (scratchA & 7)));
+        }
+        else if (op.Kind is (WriteOperandKind.FloatVex2Store or WriteOperandKind.FloatVex3Store))
+        {
+            byte pp = (byte)(op.Prefix & 3); // 2=F3 (vmovss), 3=F2 (vmovsd)
+            byte vexRBit = (byte)(op.Vex1 & 0x80);
+            int origFullXmm = (origR ? 8 : 0) | origReg;
+            int scratchXmm = origFullXmm == 0 ? 1 : 0;
+            byte vvvvOrig = (byte)(((~origFullXmm) & 0x0F) << 3);
+            byte vvvvScratch = (byte)(((~scratchXmm) & 0x0F) << 3);
+            byte scratchAB = (byte)(scratchA >= 8 ? 0x00 : 0x20);
+            byte scratchBB = (byte)(scratchB >= 8 ? 0x00 : 0x20);
+
+            // vucomiss/vucomisd origXmm, [scratchA]
+            buf.Add(0xC4);
+            buf.Add((byte)(vexRBit | 0x40 | scratchAB | 0x01));
+            buf.Add((byte)(0x78 | (pp == 3 ? 1 : 0)));
+            buf.Add(0x2E);
+            buf.Add((byte)((origReg << 3) | (scratchA & 7)));
+
+            // jp .run_orig (NaN) ; jae .run_orig (newVal >= oldVal -> heal/init!)
+            buf.Add(0x0F); buf.Add(0x8A);
+            runOrigRel32Offsets.Add(buf.Count);
+            buf.Add(0); buf.Add(0); buf.Add(0); buf.Add(0);
+            buf.Add(0x0F); buf.Add(0x83);
+            runOrigRel32Offsets.Add(buf.Count);
+            buf.Add(0); buf.Add(0); buf.Add(0); buf.Add(0);
+
+            if (oneHitKill)
+            {
+                // vxorps origXmm, origXmm, origXmm
+                buf.Add(0xC4);
+                buf.Add((byte)(vexRBit | 0x40 | (origR ? 0x00 : 0x20) | 0x01));
+                buf.Add((byte)(vvvvOrig));
+                buf.Add(0x57);
+                buf.Add((byte)(0xC0 | (origReg << 3) | origReg));
+            }
+            else
+            {
+                // sub rsp, 16 ; vmovdqu [rsp], scratchXmm
+                buf.Add(0x48); buf.Add(0x83); buf.Add(0xEC); buf.Add(0x10);
+                buf.Add(0xC5); buf.Add(0xFA); buf.Add(0x7F);
+                buf.Add((byte)((scratchXmm << 3) | 4)); buf.Add(0x24);
+
+                // vmovss/vmovsd scratchXmm, [scratchA] (oldVal)
+                buf.Add(0xC4);
+                buf.Add((byte)(0xC0 | scratchAB | 0x01));
+                buf.Add((byte)(0x78 | pp));
+                buf.Add(0x10);
+                buf.Add((byte)((scratchXmm << 3) | (scratchA & 7)));
+
+                // vsubss/vsubsd scratchXmm, scratchXmm, origXmm (damage = old - new)
+                buf.Add(0xC4);
+                buf.Add((byte)(0xC0 | (origR ? 0x00 : 0x20) | 0x01));
+                buf.Add((byte)(vvvvScratch | pp));
+                buf.Add(0x5C);
+                buf.Add((byte)(0xC0 | (scratchXmm << 3) | origReg));
+
+                // mov scratchB_32, M ; vcvtsi2ss/vcvtsi2sd origXmm, origXmm, scratchB_32
+                if (scratchB >= 8) buf.Add(0x41);
+                buf.Add((byte)(0xB8 | (scratchB & 7)));
+                Span<byte> immM = stackalloc byte[4];
+                BinaryPrimitives.WriteInt32LittleEndian(immM, multiplierInt);
+                for (int i = 0; i < 4; i++) buf.Add(immM[i]);
+
+                buf.Add(0xC4);
+                buf.Add((byte)(vexRBit | 0x40 | scratchBB | 0x01));
+                buf.Add((byte)(vvvvOrig | pp));
+                buf.Add(0x2A);
+                buf.Add((byte)(0xC0 | (origReg << 3) | (scratchB & 7)));
+
+                // vmulss/vmulsd scratchXmm, scratchXmm, origXmm (amplifiedDmg)
+                buf.Add(0xC4);
+                buf.Add((byte)(0xC0 | (origR ? 0x00 : 0x20) | 0x01));
+                buf.Add((byte)(vvvvScratch | pp));
+                buf.Add(0x59);
+                buf.Add((byte)(0xC0 | (scratchXmm << 3) | origReg));
+
+                // vmovss/vmovsd origXmm, [scratchA] (oldVal)
+                buf.Add(0xC4);
+                buf.Add((byte)(vexRBit | 0x40 | scratchAB | 0x01));
+                buf.Add((byte)(0x78 | pp));
+                buf.Add(0x10);
+                buf.Add((byte)((origReg << 3) | (scratchA & 7)));
+
+                // vsubss/vsubsd origXmm, origXmm, scratchXmm (oldVal - amplifiedDmg)
+                buf.Add(0xC4);
+                buf.Add((byte)(vexRBit | 0x61));
+                buf.Add((byte)(vvvvOrig | pp));
+                buf.Add(0x5C);
+                buf.Add((byte)(0xC0 | (origReg << 3) | scratchXmm));
+
+                // vxorps scratchXmm, scratchXmm, scratchXmm ; vmaxss/vmaxsd origXmm, origXmm, scratchXmm (clamp >= 0)
+                buf.Add(0xC5); buf.Add((byte)((((~scratchXmm) & 0x0F) << 3))); buf.Add(0x57);
+                buf.Add((byte)(0xC0 | (scratchXmm << 3) | scratchXmm));
+                buf.Add(0xC4);
+                buf.Add((byte)(vexRBit | 0x61));
+                buf.Add((byte)(vvvvOrig | pp));
+                buf.Add(0x5F);
+                buf.Add((byte)(0xC0 | (origReg << 3) | scratchXmm));
+
+                // vmovdqu scratchXmm, [rsp] ; add rsp, 16
+                buf.Add(0xC5); buf.Add(0xFA); buf.Add(0x6F);
+                buf.Add((byte)((scratchXmm << 3) | 4)); buf.Add(0x24);
+                buf.Add(0x48); buf.Add(0x83); buf.Add(0xC4); buf.Add(0x10);
+            }
+
+            // vmovss/vmovsd [scratchA], origXmm
+            buf.Add(0xC4);
+            buf.Add((byte)(vexRBit | 0x40 | scratchAB | 0x01));
+            buf.Add((byte)(0x78 | pp));
+            buf.Add(0x11);
+            buf.Add((byte)((origReg << 3) | (scratchA & 7)));
+        }
+        else // FloatSseStore (movss F3 / movsd F2)
+        {
+            if (op.Prefix == 0xF2) buf.Add(0x66);
+            byte cmpRex = (byte)(0x40 | (origR ? 4 : 0) | (scratchA >= 8 ? 1 : 0));
+            if (cmpRex != 0x40) buf.Add(cmpRex);
+            buf.Add(0x0F); buf.Add(0x2E); // ucomiss/ucomisd origXmm, [scratchA]
+            buf.Add((byte)((origReg << 3) | (scratchA & 7)));
+
+            // jp .run_orig (NaN) ; jae .run_orig (newVal >= oldVal -> heal/init!)
+            buf.Add(0x0F); buf.Add(0x8A);
+            runOrigRel32Offsets.Add(buf.Count);
+            buf.Add(0); buf.Add(0); buf.Add(0); buf.Add(0);
+            buf.Add(0x0F); buf.Add(0x83);
+            runOrigRel32Offsets.Add(buf.Count);
+            buf.Add(0); buf.Add(0); buf.Add(0); buf.Add(0);
+
+            if (oneHitKill)
+            {
+                if (origR) buf.Add(0x45);
+                buf.Add(0x0F); buf.Add(0x57); // xorps origXmm, origXmm
+                buf.Add((byte)(0xC0 | (origReg << 3) | origReg));
+            }
+            else
+            {
+                int origFullXmm = (origR ? 8 : 0) | origReg;
+                int scratchXmm = origFullXmm == 0 ? 1 : 0;
+
+                // sub rsp, 16 ; movdqu [rsp], scratchXmm
+                buf.Add(0x48); buf.Add(0x83); buf.Add(0xEC); buf.Add(0x10);
+                buf.Add(0xF3); buf.Add(0x0F); buf.Add(0x7F);
+                buf.Add((byte)((scratchXmm << 3) | 4)); buf.Add(0x24);
+
+                // movss/movsd scratchXmm, [scratchA] (oldVal)
+                buf.Add(op.Prefix);
+                if (scratchA >= 8) buf.Add(0x41);
+                buf.Add(0x0F); buf.Add(0x10);
+                buf.Add((byte)((scratchXmm << 3) | (scratchA & 7)));
+
+                // subss/subsd scratchXmm, origXmm (damage = old - new)
+                buf.Add(op.Prefix);
+                if (origR) buf.Add(0x41);
+                buf.Add(0x0F); buf.Add(0x5C);
+                buf.Add((byte)(0xC0 | (scratchXmm << 3) | origReg));
+
+                // mov scratchB_32, M ; cvtsi2ss/cvtsi2sd origXmm, scratchB_32
+                if (scratchB >= 8) buf.Add(0x41);
+                buf.Add((byte)(0xB8 | (scratchB & 7)));
+                Span<byte> immM = stackalloc byte[4];
+                BinaryPrimitives.WriteInt32LittleEndian(immM, multiplierInt);
+                for (int i = 0; i < 4; i++) buf.Add(immM[i]);
+
+                buf.Add(op.Prefix);
+                byte cvtRex = (byte)(0x40 | (origR ? 4 : 0) | (scratchB >= 8 ? 1 : 0));
+                if (cvtRex != 0x40) buf.Add(cvtRex);
+                buf.Add(0x0F); buf.Add(0x2A);
+                buf.Add((byte)(0xC0 | (origReg << 3) | (scratchB & 7)));
+
+                // mulss/mulsd scratchXmm, origXmm (amplifiedDmg)
+                buf.Add(op.Prefix);
+                if (origR) buf.Add(0x41);
+                buf.Add(0x0F); buf.Add(0x59);
+                buf.Add((byte)(0xC0 | (scratchXmm << 3) | origReg));
+
+                // movss/movsd origXmm, [scratchA] (oldVal)
+                buf.Add(op.Prefix);
+                if (cmpRex != 0x40) buf.Add(cmpRex);
+                buf.Add(0x0F); buf.Add(0x10);
+                buf.Add((byte)((origReg << 3) | (scratchA & 7)));
+
+                // subss/subsd origXmm, scratchXmm (oldVal - amplifiedDmg)
+                buf.Add(op.Prefix);
+                if (origR) buf.Add(0x44);
+                buf.Add(0x0F); buf.Add(0x5C);
+                buf.Add((byte)(0xC0 | (origReg << 3) | scratchXmm));
+
+                // xorps scratchXmm, scratchXmm ; maxss/maxsd origXmm, scratchXmm (clamp >= 0)
+                buf.Add(0x0F); buf.Add(0x57);
+                buf.Add((byte)(0xC0 | (scratchXmm << 3) | scratchXmm));
+                buf.Add(op.Prefix);
+                if (origR) buf.Add(0x44);
+                buf.Add(0x0F); buf.Add(0x5F);
+                buf.Add((byte)(0xC0 | (origReg << 3) | scratchXmm));
+
+                // movdqu scratchXmm, [rsp] ; add rsp, 16
+                buf.Add(0xF3); buf.Add(0x0F); buf.Add(0x6F);
+                buf.Add((byte)((scratchXmm << 3) | 4)); buf.Add(0x24);
+                buf.Add(0x48); buf.Add(0x83); buf.Add(0xC4); buf.Add(0x10);
+            }
+
+            // movss/movsd [scratchA], origXmm
+            buf.Add(op.Prefix);
+            if (cmpRex != 0x40) buf.Add(cmpRex);
+            buf.Add(0x0F); buf.Add(0x11);
+            buf.Add((byte)((origReg << 3) | (scratchA & 7)));
+        }
+
+        // Jump to .done_skip_orig
+        buf.Add(0xE9);
+        doneRel32Offsets.Add(buf.Count);
+        buf.Add(0); buf.Add(0); buf.Add(0); buf.Add(0);
+
+        // .is_ally (only when protectAllies == true): allow heals (new >= old), block damage (new < old)!
+        if (protectAllies)
+        {
+            int allyOffset = buf.Count;
+            foreach (int relPos in allyRel32Offsets)
+                WriteInt32At(buf, relPos, allyOffset - (relPos + 4));
+
+            if (op.Kind == WriteOperandKind.IntRegStore)
+            {
+                bool origW = (op.Rex & 0x08) != 0;
+                byte cmpRex = (byte)(0x40 | (origW ? 8 : 0) | (origR ? 4 : 0) | (scratchA >= 8 ? 1 : 0));
+                if (cmpRex != 0x40) buf.Add(cmpRex);
+                buf.Add(0x3B); // cmp origReg, [scratchA]
+                buf.Add((byte)((origReg << 3) | (scratchA & 7)));
+                buf.Add(0x0F); buf.Add(0x8D); // jge .run_orig (heal or equal)
+                runOrigRel32Offsets.Add(buf.Count);
+                buf.Add(0); buf.Add(0); buf.Add(0); buf.Add(0);
+                // Block damage: sync origReg = [scratchA] and skip store!
+                if (cmpRex != 0x40) buf.Add(cmpRex);
+                buf.Add(0x8B);
+                buf.Add((byte)((origReg << 3) | (scratchA & 7)));
+            }
+            else if (op.Kind is (WriteOperandKind.FloatVex2Store or WriteOperandKind.FloatVex3Store))
+            {
+                byte pp = (byte)(op.Prefix & 3);
+                byte vexRBit = (byte)(op.Vex1 & 0x80);
+                byte scratchAB = (byte)(scratchA >= 8 ? 0x00 : 0x20);
+                buf.Add(0xC4);
+                buf.Add((byte)(vexRBit | 0x40 | scratchAB | 0x01));
+                buf.Add((byte)(0x78 | (pp == 3 ? 1 : 0)));
+                buf.Add(0x2E);
+                buf.Add((byte)((origReg << 3) | (scratchA & 7)));
+                buf.Add(0x0F); buf.Add(0x8A); // jp .run_orig
+                runOrigRel32Offsets.Add(buf.Count);
+                buf.Add(0); buf.Add(0); buf.Add(0); buf.Add(0);
+                buf.Add(0x0F); buf.Add(0x83); // jae .run_orig
+                runOrigRel32Offsets.Add(buf.Count);
+                buf.Add(0); buf.Add(0); buf.Add(0); buf.Add(0);
+                // Sync origXmm = [scratchA]
+                buf.Add(0xC4);
+                buf.Add((byte)(vexRBit | 0x40 | scratchAB | 0x01));
+                buf.Add((byte)(0x78 | pp));
+                buf.Add(0x10);
+                buf.Add((byte)((origReg << 3) | (scratchA & 7)));
+            }
+            else // FloatSseStore
+            {
+                if (op.Prefix == 0xF2) buf.Add(0x66);
+                byte cmpRex = (byte)(0x40 | (origR ? 4 : 0) | (scratchA >= 8 ? 1 : 0));
+                if (cmpRex != 0x40) buf.Add(cmpRex);
+                buf.Add(0x0F); buf.Add(0x2E);
+                buf.Add((byte)((origReg << 3) | (scratchA & 7)));
+                buf.Add(0x0F); buf.Add(0x8A); // jp .run_orig
+                runOrigRel32Offsets.Add(buf.Count);
+                buf.Add(0); buf.Add(0); buf.Add(0); buf.Add(0);
+                buf.Add(0x0F); buf.Add(0x83); // jae .run_orig
+                runOrigRel32Offsets.Add(buf.Count);
+                buf.Add(0); buf.Add(0); buf.Add(0); buf.Add(0);
+                buf.Add(op.Prefix);
+                if (cmpRex != 0x40) buf.Add(cmpRex);
+                buf.Add(0x0F); buf.Add(0x10);
+                buf.Add((byte)((origReg << 3) | (scratchA & 7)));
+            }
+            buf.Add(0xE9);
+            doneRel32Offsets.Add(buf.Count);
+            buf.Add(0); buf.Add(0); buf.Add(0); buf.Add(0);
+        }
+
+        // .done_skip_orig:
+        int doneSkipOffset = buf.Count;
+        foreach (int relPos in doneRel32Offsets)
+            WriteInt32At(buf, relPos, doneSkipOffset - (relPos + 4));
+        EmitPopReg(buf, scratchB);
+        EmitPopReg(buf, scratchA);
+        buf.Add(0x9D); // popfq
+        buf.Add(0xEB); // jmp rel8 .after_orig
+        int jmpAfterRel8Pos = buf.Count;
+        buf.Add(0);
+
+        // .run_orig:
+        int runOrigOffset = buf.Count;
+        foreach (int relPos in runOrigRel32Offsets)
+            WriteInt32At(buf, relPos, runOrigOffset - (relPos + 4));
+        EmitPopReg(buf, scratchB);
+        EmitPopReg(buf, scratchA);
+        buf.Add(0x9D); // popfq
+        buf.AddRange(target.OriginalBytes);
+
+        int afterOrigOffset = buf.Count;
+        int skipDelta = afterOrigOffset - (jmpAfterRel8Pos + 1);
+        if (skipDelta is < 0 or > 127) return null;
+        buf[jmpAfterRel8Pos] = (byte)skipDelta;
+
+        if (target.TrailingStolenBytes is { Length: > 0 } trailing)
+            buf.AddRange(trailing);
+        return buf.ToArray();
+    }
+
+    public CodePatchResult ApplyFactionReverseDamageDetour(
+        IMemorySource source,
+        CapturedWriteInstruction target,
+        IReadOnlyList<ulong> alliedAddresses,
+        int multiplierInt,
+        bool oneHitKill,
+        bool protectAllies = true)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        if (!SupportsFactionReverseDamage(target))
+            return new(false, false, "该血量写入指令暂不支持阵营区分反向伤害跳板。");
+        string mode = oneHitKill
+            ? $"faction_ohk(allies={alliedAddresses.Count},protect={protectAllies})"
+            : $"faction_dmg_x{multiplierInt}(allies={alliedAddresses.Count},protect={protectAllies})";
+        return ApplyNearDetourCaveFactory(source, target,
+            caveAddr => BuildFactionReverseDamageShellcode(target, alliedAddresses, multiplierInt, oneHitKill, protectAllies, caveAddr),
+            mode: mode);
+    }
+
+    public CodePatchResult ApplyGuardedBranchBypassPatch(IMemorySource source, CapturedCostBranch branch)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(branch);
+        if (branch.OriginalBytes.Length is not (2 or 6) || branch.OriginalBytes.Length != branch.ReplacementBytes.Length)
+            return new(false, false, "成本校验分支字节长度不符合安全补丁约束。");
+        string mode = branch.IsFallthroughAfford ? "cost_branch_nop" : "cost_branch_jmp";
+        string summary = $"免消耗分支跳过（{branch.ComparisonSummary} ; {branch.BranchSummary}）";
+        return ApplyBytesPatchCore(source, branch.BranchAddress, branch.OriginalBytes, branch.ReplacementBytes,
+            codeCaveAddress: 0, mode: mode, moduleName: branch.ModuleName, rva: branch.Rva, summary: summary);
     }
 
     public CodePatchResult ApplyNearDetourCave(IMemorySource source, CapturedWriteInstruction target, byte[] shellcodeBody) =>

@@ -2326,5 +2326,11 @@
   "AuthorSupport.XHeading": "4. X（Twitter）公式ポスト（いいね・リポスト・フォロー）",
   "AuthorSupport.XNote": "X のリリース投稿へのいいね・リポスト・検証希望ゲームの返信で応援していただけると嬉しいです。",
   "AuthorSupport.XUrlAuto": "X 投稿 URL",
-  "AuthorSupport.OpenX": "X 投稿を開く"
-}
+  "AuthorSupport.OpenX": "X 投稿を開く",
+  "Main.FactionOhk": "敵一撃必殺",
+  "Main.FactionOhkTip": "味方のHPを保護し回復を維持したまま、敵の被ダメージ時のみHPを0にします（復元可能）。",
+  "Main.FactionDmgMult": "与ダメージ ×5",
+  "Main.FactionDmgMultTip": "味方のHPを保護し回復を維持したまま、敵の被ダメージのみ5倍にします（復元可能）。",
+  "Main.CostBranchBypass": "消費判定スキップ",
+  "Main.CostBranchBypassTip": "消費処理直前の残量チェック分岐を可逆スキップします（無料建築・製作・研究用）。"
+}

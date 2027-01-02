@@ -2326,5 +2326,11 @@
   "AuthorSupport.XHeading": "4. X(Twitter) 출시 게시물 (좋아요 · 재게시 · 팔로우)",
   "AuthorSupport.XNote": "X 출시 글에 좋아요·재게시하거나 테스트를 원하는 싱글 게임을 답글로 남겨 응원해 주세요.",
   "AuthorSupport.XUrlAuto": "X 게시물 URL",
-  "AuthorSupport.OpenX": "X 게시물 열기"
-}
+  "AuthorSupport.OpenX": "X 게시물 열기",
+  "Main.FactionOhk": "적 일격사",
+  "Main.FactionDmgMult": "피해 배율 ×5",
+  "Main.FactionOhkTip": "아군 HP를 보호하고 회복을 유지한 채 적 피격 시에만 HP를 0으로 설정합니다(복원 가능).",
+  "Main.FactionDmgMultTip": "아군 HP를 보호하고 회복을 유지한 채 적 피격 피해만 5배로 증폭합니다(복원 가능).",
+  "Main.CostBranchBypass": "소모 검사 건너뛰기",
+  "Main.CostBranchBypassTip": "차감 명령 직전의 자원 부족 조건 분기를 가역적으로 건너뜁니다(무료 건설/제작/연구)."
+}

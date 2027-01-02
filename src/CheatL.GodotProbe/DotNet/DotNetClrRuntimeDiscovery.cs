@@ -190,8 +190,29 @@ internal static partial class DotNetClrRuntimeDiscovery
     static readonly string[] WatchedNullSlotTokens =
     [
         "combat", "battle", "turn", "active", "current", "runstate", "player", "party", "session",
-        "selected", "hovered", "focused", "inspected", "target"
+        "selected", "hovered", "focused", "inspected", "target", "clickablemenu", "currenttool", "helditem"
     ];
+
+    internal static bool IsHoveredOrSelectedSlotName(string cleanFieldName)
+    {
+        if (string.IsNullOrWhiteSpace(cleanFieldName)) return false;
+        string tok = EngineFieldNames.GameplayToken(cleanFieldName);
+        return tok is ("hovereditem" or "hoveritem" or "helditem" or "selecteditem"
+            or "selectedentity" or "selectedunit" or "selectednpc" or "selectedactor"
+            or "selectedbuilding" or "selectedcity" or "selectedcharacter"
+            or "inspecteditem" or "inspectedobject" or "inspectedunit"
+            or "currenttool" or "activetool" or "activeitem" or "activeweapon"
+            or "equippedweapon" or "equippeditem" or "focusedtarget" or "currenttarget")
+            || tok.StartsWith("lastmouseovered", StringComparison.Ordinal)
+            || tok.StartsWith("lasthovered", StringComparison.Ordinal);
+    }
+
+    static bool IsMenuHoverContainerField(string cleanFieldName)
+    {
+        if (string.IsNullOrWhiteSpace(cleanFieldName)) return false;
+        string tok = EngineFieldNames.GameplayToken(cleanFieldName);
+        return tok is ("activeclickablemenu" or "currentmenu" or "activemenu" or "openmenu" or "hovermenu");
+    }
 
     static readonly string[] PriorityObjectTokens =
     [
@@ -637,8 +658,61 @@ internal static partial class DotNetClrRuntimeDiscovery
 
                         bool rootIsCollection = effectiveRootObj.IsArray
                             || (effectiveRootObj.Type?.Name is { } rcn && rcn.StartsWith("System.Collections.", StringComparison.Ordinal));
-                        if (!rootIsCollection && (effectiveRootObj.Type == null || !IsCandidateGameType(effectiveRootObj.Type)))
+                        bool isHoverMenuRoot = IsMenuHoverContainerField(cleanName);
+                        if (!rootIsCollection && !isHoverMenuRoot && (effectiveRootObj.Type == null || !IsCandidateGameType(effectiveRootObj.Type)))
                             continue;
+                        if (isHoverMenuRoot && effectiveRootObj.Type != null)
+                        {
+                            // Strictly 1-hop hover/selected item extraction from active menu (e.g. Game1.activeClickableMenu.hoveredItem)
+                            // without traversing generic UI layout/render fields.
+                            try
+                            {
+                                ulong menuMt = effectiveRootObj.Type.MethodTable;
+                                foreach (var mf in effectiveRootObj.Type.Fields)
+                                {
+                                    if (!mf.IsObjectReference || mf.Name is not { Length: > 0 } mRaw) continue;
+                                    string mClean = CleanFieldName(mRaw);
+                                    if (!IsHoveredOrSelectedSlotName(mClean)) continue;
+                                    ulong mfAddr = mf.GetAddress(effectiveRootObj.Address, interior: false);
+                                    if (mfAddr < effectiveRootObj.Address || mfAddr - effectiveRootObj.Address > 0x4000UL) continue;
+                                    int mOff = (int)(mfAddr - effectiveRootObj.Address);
+                                    if (!TryReadLiveU64(liveSource, mfAddr, out ulong hoverAddr) || !IsValidManagedPointer(hoverAddr))
+                                        continue;
+                                    var hoverObj = runtime.Heap.GetObject(hoverAddr);
+                                    if (!hoverObj.IsValid || hoverObj.IsNull || hoverObj.Type == null || !IsCandidateGameType(hoverObj.Type))
+                                        continue;
+                                    if (!TryReadLiveU64(liveSource, hoverAddr, out ulong hoverMt) || hoverMt != hoverObj.Type.MethodTable)
+                                        continue;
+                                    var hoverChain = AppendHop(rootPrefixChain, new DotNetPointerHop(menuMt, NextFieldOffset: mOff));
+                                    var hoverOut = new List<DotNetScalarCandidate>(32);
+                                    CollectObjectFields(
+                                        runtime, liveSource, hoverObj,
+                                        bindingKind: DotNetBindingKind.RootedChain,
+                                        rootSlotAddress: slotAddr,
+                                        prefixChain: hoverChain,
+                                        namePrefix: $"clr.{shortType}.{cleanName}.{mClean}",
+                                        labelPrefix: $"悬停 · {ShortTypeName(hoverObj.Type.Name ?? mClean)}",
+                                        originTag: "当前悬停/选中",
+                                        depth: 1,
+                                        visited: new HashSet<ulong>(),
+                                        output: hoverOut,
+                                        watchedNullSlots: null,
+                                        outputLimit: 24);
+                                    if (hoverOut.Count > 0)
+                                    {
+                                        if (!staticScalarFieldsByType.TryGetValue(type.Name!, out var hList))
+                                        {
+                                            hList = [];
+                                            staticScalarFieldsByType[type.Name!] = hList;
+                                        }
+                                        foreach (var hf in hoverOut)
+                                            hList.Add(hf with { FieldScore = Math.Max(hf.FieldScore, 92) });
+                                    }
+                                }
+                            }
+                            catch { }
+                            continue;
+                        }
 
                         var extracted = new List<DotNetScalarCandidate>();
                         var objWatched = new List<DotNetWatchedNullSlot>();
@@ -887,6 +961,49 @@ internal static partial class DotNetClrRuntimeDiscovery
             keptFieldSets.Add(leafSig);
         }
         var rankedObjects = keptObjects.ToArray();
+
+        // Merge high-value static world-clock & built-in-cheat scalars (e.g. Game1.timeOfDay, Game1.gameTimeInterval,
+        // TimeManager.dayTime, CheatManager.freeBuild) into the #1 primary player/game object so players immediately
+        // get one-click Freeze Time & built-in switches on first connect without hunting through secondary objects.
+        if (rankedObjects.Length > 0 && staticScalarFieldsByType.Count > 0)
+        {
+            var primaryObj = rankedObjects[0];
+            var existingNames = primaryObj.Fields.Select(static f => f.Name).ToHashSet(StringComparer.Ordinal);
+            var existingSourceNames = primaryObj.Fields.Select(static f => f.SourceName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            string primaryRootPrefix = primaryObj.DisplayName.IndexOf('.') is int dotIdx && dotIdx > 0
+                ? primaryObj.DisplayName[..dotIdx]
+                : "";
+            var promotedStaticFields = new List<DotNetScalarCandidate>(8);
+            foreach (var kv in staticScalarFieldsByType)
+            {
+                string stShort = ShortTypeName(kv.Key);
+                bool sameDeclaringRoot = primaryRootPrefix.Length > 0
+                    && string.Equals(stShort, primaryRootPrefix, StringComparison.OrdinalIgnoreCase);
+                foreach (var sf in kv.Value)
+                {
+                    if (promotedStaticFields.Count >= 8) break;
+                    if (existingNames.Contains(sf.Name) || existingSourceNames.Contains(sf.SourceName)) continue;
+                    string tok = EngineFieldNames.GameplayToken(sf.SourceName);
+                    bool isWorldClock = tok is ("timeofday" or "gametimeinterval" or "daytime" or "worldtime"
+                        or "clocktime" or "dayprogress" or "daytimer" or "wavetimer" or "remainingtime"
+                        or "timeleft" or "countdown" or "dayofmonth" or "currentday");
+                    bool isBuiltInSwitch = sf.ValueType == "Bool" && BuiltInGameplayToggleNames.Contains(tok);
+                    bool isHoverSelected = sf.OriginTag.StartsWith("当前悬停/选中", StringComparison.Ordinal);
+                    if (!isWorldClock && !isBuiltInSwitch && !isHoverSelected) continue;
+                    if (!sameDeclaringRoot && !isBuiltInSwitch && !isWorldClock && !isHoverSelected) continue;
+                    promotedStaticFields.Add(sf with { FieldScore = Math.Max(sf.FieldScore, isWorldClock ? 96 : isHoverSelected ? 94 : 88) });
+                    existingNames.Add(sf.Name);
+                    existingSourceNames.Add(sf.SourceName);
+                }
+            }
+            if (promotedStaticFields.Count > 0)
+            {
+                var merged = new List<DotNetScalarCandidate>(primaryObj.Fields.Count + promotedStaticFields.Count);
+                merged.AddRange(primaryObj.Fields);
+                merged.AddRange(promotedStaticFields);
+                rankedObjects[0] = primaryObj with { Fields = merged };
+            }
+        }
 
         var watchedSlots = new List<DotNetWatchedNullSlot>(MaxWatchedNullSlots);
         var watchedKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -1207,12 +1324,14 @@ internal static partial class DotNetClrRuntimeDiscovery
             if (branchCap <= 0) break;
 
             var childOut = new List<DotNetScalarCandidate>(branchCap * 2);
+            bool childIsHoveredOrSelected = IsHoveredOrSelectedSlotName(cleanName);
+            string childOrigin = childIsHoveredOrSelected ? "当前悬停/选中" : originTag;
             CollectObjectFields(
                 runtime, liveSource, targetChild,
                 bindingKind, rootSlotAddress, nextChain,
                 namePrefix: $"{namePrefix}.{cleanName}",
-                labelPrefix: $"{labelPrefix}.{cleanName}",
-                originTag: originTag,
+                labelPrefix: childIsHoveredOrSelected ? $"选中 · {cleanName}" : $"{labelPrefix}.{cleanName}",
+                originTag: childOrigin,
                 depth: nextDepth,
                 visited: visited,
                 output: childOut,

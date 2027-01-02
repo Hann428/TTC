@@ -2326,5 +2326,11 @@
   "AuthorSupport.XHeading": "4. X（Twitter）英文首发动态（Like · Repost · Follow）",
   "AuthorSupport.XNote": "欢迎在 X 点赞、转发或评论推荐你想实测的单机游戏，让更多海外玩家看到这个免费工具。",
   "AuthorSupport.XUrlAuto": "X 首发动态地址",
-  "AuthorSupport.OpenX": "打开 X 动态"
-}
+  "AuthorSupport.OpenX": "打开 X 动态",
+  "Main.FactionOhk": "阵营一击必杀",
+  "Main.FactionOhkTip": "仅对非己方受击目标一击归零，自动保护当前己方与队友血量并放行治疗；可一键无损还原。",
+  "Main.FactionDmgMult": "阵营伤害 ×5",
+  "Main.FactionDmgMultTip": "仅对非己方受击目标放大 5 倍伤害，自动保护当前己方与队友血量并放行治疗；可一键无损还原。",
+  "Main.CostBranchBypass": "免消耗分支",
+  "Main.CostBranchBypassTip": "扫描当前资源扣减指令前 48 字节内的不足校验条件跳转并可逆跳过（免材料建造/制作/研究），可一键无损还原。"
+}

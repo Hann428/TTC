@@ -1413,26 +1413,184 @@ public static partial class TrainerCatalog
 
     static readonly (string[] Tokens, int Rank)[] PriorityGroups =
     [
-        (["当前生命", "currentHealth", "curHealth", "currHealth", "current_health", "cur_health", "current_hp", "cur_hp", "curr_hp",
+        (["当前生命", "生命值", "currentHealth", "curHealth", "currHealth", "current_health", "cur_health", "current_hp", "cur_hp", "curr_hp",
           "当前体力", "当前耐力", "currentStamina", "curStamina", "currStamina", "current_stamina", "cur_stamina",
-          "当前法力", "当前专注", "当前架势", "当前能量", "currentMana", "curMana", "currentFocus", "curFocus", "currentFlow", "curFlow", "currentPoise", "curPoise"], 0),
+          "当前法力", "当前专注", "当前架势", "当前能量", "宇航服能量", "currentMana", "curMana", "currentFocus", "curFocus", "currentFlow", "curFlow", "currentPoise", "curPoise", "suitEnergy"], 0),
         (["最大生命", "最大血量", "MaxHealth", "max_health", "max_hp", "最大体力", "最大耐力", "MaxStamina", "max_stamina", "最大法力", "MaxMana", "mana_max", "最大浮空能量", "fly_time_max", "最大氧气", "air_in_lungs_max"], 1),
         (["回复", "再生", "Regeneration"], 2), (["防御", "护甲", "Defense", "armor"], 3),
         (["格挡", "闪避", "BlockValue", "dodge"], 4), (["伤害", "Damage"], 5),
         (["攻击速度", "EmitSpeed"], 6), (["暴击", "Critical", "CritChance"], 7),
-        (["移动速度", "速度", "CurrentSpeed", "speed"], 8),
-        (["金钱", "金币", "库存数量", "gold", "money", "currency"], 9),
-        (["经验", "等级", "experience", "current_xp", "level"], 10),
-        (["倒计时", "time_left", "timer"], 11), (["范围", "拾取", "Range"], 12),
+        (["移动速度", "附加移速", "速度", "CurrentSpeed", "speed"], 8),
+        (["金钱", "金币", "食物", "粮食", "木材", "矿石", "石材", "补给", "人口", "燃料", "燃油", "电量", "电池", "氧气", "火把", "理智", "压力", "辐射", "库存数量",
+          "gold", "money", "currency", "food", "wood", "stone", "ore", "supply", "fuel", "battery", "oxygen", "torchlight", "stress", "radiation"], 9),
+        (["经验", "等级", "抽卡", "行动点", "刷新次数", "experience", "current_xp", "level"], 10),
+        (["倒计时", "当天时刻", "时间流逝", "白天时间", "timeOfDay", "gameTimeInterval", "dayTime", "time_left", "timer"], 11),
+        (["范围", "拾取", "Range"], 12),
         (["多重", "击退", "技能槽", "MultiEmit"], 13)
     ];
+
+    static readonly string[] DerivedModifierPriorityDemoteZh =
+    [
+        "倍率", "系数", "加成", "百分比", "击杀获得", "下一级", "维护费", "预估", "统计",
+        "消耗", "费用", "提示", "反弹", "战斗速度", "召唤", "士兵额外", "建筑额外", "树人", "佣兵", "图书馆"
+    ];
+
     static int Priority(string text)
     {
+        bool isDerivedModifier = false;
+        foreach (string dem in DerivedModifierPriorityDemoteZh)
+        {
+            if (text.Contains(dem, StringComparison.Ordinal))
+            {
+                isDerivedModifier = true;
+                break;
+            }
+        }
         foreach (var (tokens, rank) in PriorityGroups)
             foreach (string token in tokens)
                 if (text.Contains(token, StringComparison.OrdinalIgnoreCase))
-                    return rank;
+                    return isDerivedModifier ? rank + 40 : rank;
         return 100;
+    }
+
+    static readonly string[] LocalizedCorePrimaryZh =
+    [
+        "金钱", "金币", "现金", "资金", "货币",
+        "食物", "粮食", "木材", "木头", "矿石", "石材", "铁矿", "煤炭", "水晶", "宝石",
+        "补给", "人口", "人力",
+        "生命值", "当前生命", "血量", "法力", "魔力", "体力", "耐力", "能量", "护盾", "弹药",
+        "燃料", "燃油", "电量", "氧气", "火把", "理智", "压力", "辐射",
+        "抽卡数", "额外刷新次数", "行动点", "科技等级", "当前科技经验", "当天时刻", "时间流逝"
+    ];
+
+    static readonly string[] LocalizedDerivedDemoteZh =
+    [
+        "倍率", "系数", "加成", "百分比", "击杀获得", "击杀", "下一级", "维护费", "预估", "统计",
+        "消耗显示", "提示", "反弹", "战斗速度", "召唤", "士兵额外", "建筑额外",
+        "额外生命", "额外攻击", "额外防御", "额外射程", "树人", "佣兵", "图书馆", "减益"
+    ];
+
+    static readonly string[] FreezeTimeTokensEn =
+    [
+        "timeofday", "gametimeinterval", "daytime", "worldtime", "clocktime", "timeofdayseconds",
+        "dayprogress", "daytimer", "wavetimer", "turntimer", "remainingtime", "timeleft", "countdown", "missiontimer"
+    ];
+
+    static readonly string[] FreezeTimeTokensZh =
+    [
+        "当天时刻", "时间流逝", "白天时间", "世界时间", "剩余时间", "倒计时", "波次计时", "回合计时"
+    ];
+
+    static readonly string[] ZeroClampPositiveTokensEn =
+    [
+        "stress", "mstress", "currentstress", "radiation", "currentradiation",
+        "toxicity", "poison", "venom", "infection", "corruption", "contagion",
+        "madness", "insanity", "fear", "panic", "overheat", "heatlevel", "wanted", "wantedlevel",
+        "suspicion", "detection", "alertlevel", "fatigue", "exhaustion", "weariness",
+        "bleed", "bleeding", "cooldown", "currentcooldown", "reloadtime", "casttime",
+        "cureprogress", "basemass", "encumbrance", "overweight", "carryweight",
+        "refreshcost", "rerollcost", "rerollprice", "buildcost", "craftcost", "upkeepcost", "maintenancecost"
+    ];
+
+    static readonly string[] ZeroClampPositiveTokensZh =
+    [
+        "压力", "辐射", "毒素", "中毒", "感染", "腐化", "疯狂", "恐惧", "恐慌",
+        "过热", "通缉", "警戒", "警觉", "疲劳", "出血", "冷却", "装填时间",
+        "解药进度", "基地质量", "负重", "刷新消耗", "重建费用", "维护费", "消耗系数"
+    ];
+
+    static readonly string[] ZeroClampExcludeTokensEn =
+    [
+        "max", "limit", "cap", "resist", "resistance", "immunity", "reduction", "rate", "speed", "mult", "multiplier",
+        "hunger", "thirst", "oxygen", "sanity", "torch", "health", "hp", "stamina", "fuel", "battery", "energy", "mana"
+    ];
+
+    static readonly string[] ZeroClampExcludeTokensZh =
+    [
+        "上限", "最大", "抗性", "免疫", "减免", "倍率", "速度", "回复",
+        "饥饿", "口渴", "氧气", "理智", "火把", "生命", "血量", "体力", "耐力", "燃料", "电量", "能量", "法力"
+    ];
+
+    public static bool IsDerivedModifierLabel(EngineAttribute field)
+    {
+        if (field.Type == "Bool") return false;
+        string lbl = field.Label ?? "";
+        if (lbl.Length > 0 && !lbl.Contains("当前科技经验", StringComparison.Ordinal))
+        {
+            foreach (string t in LocalizedDerivedDemoteZh)
+                if (lbl.Contains(t, StringComparison.Ordinal)) return true;
+        }
+        string tok = EngineFieldNames.GameplayToken(EngineFieldNames.SemanticKey(field.Name));
+        return tok.Length >= 5 && (tok.Contains("multiplier", StringComparison.Ordinal)
+            || tok.EndsWith("mult", StringComparison.Ordinal)
+            || tok.Contains("perkill", StringComparison.Ordinal)
+            || tok.Contains("nextlevel", StringComparison.Ordinal)
+            || tok.Contains("upkeep", StringComparison.Ordinal));
+    }
+
+    public static bool IsPrimaryLocalizedCoreResource(EngineAttribute field)
+    {
+        if (field.Type == "Bool") return false;
+        string lbl = field.Label ?? "";
+        if (lbl.Length == 0 || IsDerivedModifierLabel(field)) return false;
+        if (lbl.Contains("敌人", StringComparison.Ordinal) || lbl.Contains("敌方", StringComparison.Ordinal)
+            || lbl.Contains("怪物", StringComparison.Ordinal) || lbl.Contains("无尽强度", StringComparison.Ordinal)
+            || lbl.Contains("显示", StringComparison.Ordinal) || lbl.Contains("统计", StringComparison.Ordinal))
+            return false;
+        foreach (string t in LocalizedCorePrimaryZh)
+            if (lbl.Contains(t, StringComparison.Ordinal)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// True for cross-game world-clock, daytime, countdown, and wave-timer scalars where one-click locking
+    /// freezes the current in-game time (covers 56.1% of real commercial trainers).
+    /// </summary>
+    public static bool IsFreezeTimeCandidate(EngineAttribute field)
+    {
+        if (field.Type == "Bool") return false;
+        if (field.Meaning?.CalculationRole == "timer") return true;
+        string tok = EngineFieldNames.GameplayToken(EngineFieldNames.SemanticKey(field.Name));
+        if (tok.Length >= 5 && !tok.Contains("max", StringComparison.Ordinal) && !tok.Contains("scale", StringComparison.Ordinal))
+        {
+            foreach (string t in FreezeTimeTokensEn)
+                if (tok == t || tok.EndsWith(t, StringComparison.Ordinal)) return true;
+        }
+        string lbl = field.Label ?? "";
+        if (lbl.Length > 0 && !lbl.Contains("倍率", StringComparison.Ordinal) && !lbl.Contains("上限", StringComparison.Ordinal))
+        {
+            foreach (string t in FreezeTimeTokensZh)
+                if (lbl.Contains(t, StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// True for unambiguously "lower-is-better" inverse gauges (stress, radiation, toxicity, cooldown,
+    /// encumbrance, cure progress, upkeep/refresh cost) where one-click Lock should default to
+    /// <see cref="LockModes.ZeroClamp"/> (0) rather than locking at the current undesirable reading.
+    /// Explicitly excludes ambiguous survival meters (hunger/thirst/oxygen/sanity/torch) whose 0 can mean death.
+    /// </summary>
+    public static bool IsZeroClampPreferred(EngineAttribute field)
+    {
+        if (field.Type == "Bool") return false;
+        string tok = EngineFieldNames.GameplayToken(EngineFieldNames.SemanticKey(field.Name));
+        string lbl = field.Label ?? "";
+        foreach (string ex in ZeroClampExcludeTokensZh)
+            if (lbl.Contains(ex, StringComparison.Ordinal)) return false;
+        if (tok.Length > 0)
+        {
+            foreach (string ex in ZeroClampExcludeTokensEn)
+                if (tok.Contains(ex, StringComparison.Ordinal)) return false;
+            foreach (string pos in ZeroClampPositiveTokensEn)
+                if (tok == pos || tok.EndsWith(pos, StringComparison.Ordinal)) return true;
+        }
+        if (lbl.Length > 0)
+        {
+            foreach (string pos in ZeroClampPositiveTokensZh)
+                if (lbl.Contains(pos, StringComparison.Ordinal)) return true;
+        }
+        return false;
     }
 
     public static bool HasScalarReading(EngineAttribute field) => IsScalarField(field)
@@ -1575,6 +1733,10 @@ public static partial class TrainerCatalog
     public static bool IsGameSwitch(EngineAttribute field) => field.Type == "Bool" && field.EditScope == "游戏开关";
     public static (string Label,string Explanation) LockGuidance(EngineAttribute field) => IsGameSwitch(field)
         ? ("功能开关", "开启时核对回读。支持维持的开关会继续核对开启状态。关闭时解除本项维持。")
+        : IsZeroClampPreferred(field)
+        ? ("越低越好 · 归零锁", "该项为负面/冷却/维护类数值，输入框留空直接点「归零锁」即可一键锁定为 0；也可手动输入目标值再锁定。")
+        : IsFreezeTimeCandidate(field)
+        ? ("时间字段 · 冻结时刻", "输入框留空直接点「冻结时间」即可锁定在当前游戏时刻，暂停白天/倒计时流逝；解除锁定后恢复流动。")
         : field.Meaning?.CalculationRole=="timer"
         ? ("锁定会暂停倒数","固定剩余秒数可能阻止结算；解除后才正常倒数。")
         : field.EditScope is "来源值" or "基础及总计"

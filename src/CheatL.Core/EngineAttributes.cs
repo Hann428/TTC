@@ -92,7 +92,10 @@ public sealed record EngineCodePatchRequest(
     string Identity = "",
     string FieldName = "",
     string StorageBinding = "",
-    string FixedValue = "");
+    string FixedValue = "",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ulong>? AlliedAddresses = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Multiplier = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ProtectAllies = false);
 public sealed record EngineCapturedWriterInfo(
     string ModuleName,
     ulong Rva,

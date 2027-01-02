@@ -137,7 +137,17 @@ public static class ChromiumV8Inspector
             using var stream = File.OpenRead(filePath);
             using var doc = JsonDocument.Parse(stream, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
             if (doc.RootElement.ValueKind == JsonValueKind.Array)
+            {
                 WalkVariableTree(doc.RootElement, "", output, depth: 0);
+            }
+            else if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                foreach (string prop in new[] { "keys", "items", "variables", "attributes", "list", "entries" })
+                {
+                    if (doc.RootElement.TryGetProperty(prop, out var arr) && arr.ValueKind == JsonValueKind.Array)
+                        WalkVariableTree(arr, "", output, depth: 0);
+                }
+            }
         }
         catch { }
     }
