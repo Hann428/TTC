@@ -1296,8 +1296,22 @@ public partial class MainWindow
             }
             catch { }
         }
+        IReadOnlyDictionary<string, string>? projectVarLabels = null;
+        try
+        {
+            string? pathHint = scanner?.Memory.ExecutablePath;
+            if (string.IsNullOrWhiteSpace(pathHint)) pathHint = saveDocument?.FilePath;
+            if (!string.IsNullOrWhiteSpace(pathHint))
+            {
+                var loaded = ChromiumV8Inspector.LoadProjectVariableLabels(pathHint);
+                if (loaded.Count > 0) projectVarLabels = loaded;
+            }
+        }
+        catch { }
         var translator = new SaveFieldTranslator.Batch(entityNames,
-            key => priors?.MatchComponent(engine, "*", key)?.ZhLabel ?? nativeResolver?.Invoke(key));
+            key => projectVarLabels?.GetValueOrDefault(key)
+                ?? priors?.MatchComponent(engine, "*", key)?.ZhLabel
+                ?? nativeResolver?.Invoke(key));
         var built = fieldList.Select(field =>
         {
             string label = SaveLabel(field, translator, entityNames);

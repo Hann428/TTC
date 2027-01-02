@@ -1,0 +1,333 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Win32.SafeHandles;
+
+namespace CheatL.Core;
+
+public sealed record ChromiumV8VariableMeta(
+    string Id,
+    string Name,
+    string Category = "");
+
+public sealed record ChromiumV8InstallInfo(
+    string ShellKind,
+    string AppDirectory,
+    bool HasProjectMetadata,
+    bool IsNonGameDesktopApp);
+
+/// <summary>
+/// Cross-game generic, pure-external, read-only inspector for Electron / NW.js / Chromium V8 desktop games
+/// (Yami RPG Editor, RPG Maker MV/MZ, Construct 3, PixiJS, Phaser, HTML5/JS games).
+/// Handles engine detection, automatic zero-WMI PEB resolution of the active <c>--type=renderer</c> process,
+/// and generic loading of project-declared variable/attribute JSON metadata tables.
+/// </summary>
+public static class ChromiumV8Inspector
+{
+    const int MaxMetadataFileBytes = 2 * 1024 * 1024;
+    const uint ProcessQueryLimitedOrVmRead = 0x0400 | 0x0010; // PROCESS_QUERY_INFORMATION | PROCESS_VM_READ
+
+    static readonly HashSet<string> KnownNonGameChromiumExes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "chrome", "msedge", "msedgewebview2", "brave", "opera", "vivaldi", "arc", "chromium",
+        "code", "cursor", "windsurf", "antigravity", "discord", "slack", "teams", "ms-teams",
+        "notion", "obsidian", "spotify", "wechat", "weixin", "qq", "dingtalk", "feishu", "lark",
+        "postman", "figma", "githubdesktop", "clash-verge", "mihomo", "steamwebhelper", "epicwebhelper"
+    };
+
+    public static ChromiumV8InstallInfo? TryInspect(string? executablePath, IEnumerable<string?>? moduleNames = null)
+    {
+        if (string.IsNullOrWhiteSpace(executablePath)) return null;
+        string? dir = Path.GetDirectoryName(executablePath);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return null;
+
+        string exeStem = Path.GetFileNameWithoutExtension(executablePath);
+        bool isKnownNonGame = KnownNonGameChromiumExes.Contains(exeStem);
+
+        bool hasNwModule = moduleNames?.Any(m =>
+            !string.IsNullOrEmpty(m) && string.Equals(Path.GetFileName(m), "nw.dll", StringComparison.OrdinalIgnoreCase)) == true;
+        bool hasNwFiles = hasNwModule
+            || File.Exists(Path.Combine(dir, "nw.dll"))
+            || File.Exists(Path.Combine(dir, "nw_100_percent.pak"))
+            || File.Exists(Path.Combine(dir, "package.nw"));
+
+        bool hasV8Snapshot = File.Exists(Path.Combine(dir, "v8_context_snapshot.bin"))
+            || File.Exists(Path.Combine(dir, "snapshot_blob.bin"));
+        bool hasChromePaks = File.Exists(Path.Combine(dir, "resources.pak"))
+            && (File.Exists(Path.Combine(dir, "chrome_100_percent.pak"))
+                || File.Exists(Path.Combine(dir, "icudtl.dat"))
+                || File.Exists(Path.Combine(dir, "ffmpeg.dll")));
+        bool hasElectronResources = Directory.Exists(Path.Combine(dir, "resources", "app"))
+            || File.Exists(Path.Combine(dir, "resources", "app.asar"))
+            || File.Exists(Path.Combine(dir, "resources", "default_app.asar"));
+
+        if (!hasNwFiles && !(hasV8Snapshot && (hasChromePaks || hasElectronResources)) && !hasElectronResources)
+            return null;
+
+        string shellKind = hasNwFiles ? "NW.js" : hasElectronResources ? "Electron" : "Chromium";
+        bool hasProjectMeta = HasDeclaredProjectMetadata(dir);
+        return new ChromiumV8InstallInfo(shellKind, dir, hasProjectMeta, isKnownNonGame);
+    }
+
+    static bool HasDeclaredProjectMetadata(string dir) =>
+        File.Exists(Path.Combine(dir, "Data", "variables.json"))
+        || File.Exists(Path.Combine(dir, "data", "System.json"))
+        || File.Exists(Path.Combine(dir, "www", "data", "System.json"))
+        || File.Exists(Path.Combine(dir, "resources", "app", "Data", "variables.json"))
+        || File.Exists(Path.Combine(dir, "resources", "app", "data", "System.json"))
+        || File.Exists(Path.Combine(dir, "index.html"));
+
+    /// <summary>
+    /// Loads generic project-declared ID/index -> human-readable name maps from adjacent game JSON tables:
+    /// 1) Recursive <c>[{id, name, children?}]</c> trees (e.g. <c>Data/variables.json</c>, <c>Data/attribute.json</c>);
+    /// 2) RPG Maker MV/MZ <c>data/System.json</c> (<c>variables[]</c> array).
+    /// Pure read-only, bounded size, zero game-specific hardcoding.
+    /// </summary>
+    public static Dictionary<string, ChromiumV8VariableMeta> LoadProjectVariableCatalog(string? pathHint)
+    {
+        var map = new Dictionary<string, ChromiumV8VariableMeta>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(pathHint)) return map;
+
+        string? root = Directory.Exists(pathHint) ? pathHint : Path.GetDirectoryName(pathHint);
+        if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return map;
+
+        // Also check parent directory when pathHint is inside a Save/ subdirectory.
+        string[] searchRoots = [root, Path.Combine(root, "resources", "app"), Path.GetDirectoryName(root) ?? ""];
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string candidateRoot in searchRoots)
+        {
+            if (string.IsNullOrEmpty(candidateRoot) || !visited.Add(candidateRoot) || !Directory.Exists(candidateRoot))
+                continue;
+
+            TryLoadTreeVariableJson(Path.Combine(candidateRoot, "Data", "variables.json"), map);
+            TryLoadTreeVariableJson(Path.Combine(candidateRoot, "Data", "attribute.json"), map);
+            TryLoadTreeVariableJson(Path.Combine(candidateRoot, "data", "variables.json"), map);
+            TryLoadTreeVariableJson(Path.Combine(candidateRoot, "data", "attribute.json"), map);
+            TryLoadSystemVariablesArray(Path.Combine(candidateRoot, "data", "System.json"), map);
+            TryLoadSystemVariablesArray(Path.Combine(candidateRoot, "www", "data", "System.json"), map);
+            if (map.Count > 0) break;
+        }
+
+        return map;
+    }
+
+    public static IReadOnlyDictionary<string, string> LoadProjectVariableLabels(string? pathHint)
+    {
+        var catalog = LoadProjectVariableCatalog(pathHint);
+        var labels = new Dictionary<string, string>(catalog.Count, StringComparer.Ordinal);
+        foreach (var kv in catalog)
+        {
+            if (!string.IsNullOrWhiteSpace(kv.Value.Name))
+                labels[kv.Key] = kv.Value.Name;
+        }
+        return labels;
+    }
+
+    static void TryLoadTreeVariableJson(string filePath, Dictionary<string, ChromiumV8VariableMeta> output)
+    {
+        if (!File.Exists(filePath)) return;
+        try
+        {
+            var fi = new FileInfo(filePath);
+            if (fi.Length is <= 2 or > MaxMetadataFileBytes) return;
+            using var stream = File.OpenRead(filePath);
+            using var doc = JsonDocument.Parse(stream, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                WalkVariableTree(doc.RootElement, "", output, depth: 0);
+        }
+        catch { }
+    }
+
+    static void WalkVariableTree(JsonElement array, string category, Dictionary<string, ChromiumV8VariableMeta> output, int depth)
+    {
+        if (depth > 16 || array.ValueKind != JsonValueKind.Array) return;
+        foreach (var el in array.EnumerateArray())
+        {
+            if (el.ValueKind != JsonValueKind.Object) continue;
+            string name = el.TryGetProperty("name", out var nEl) && nEl.ValueKind == JsonValueKind.String
+                ? (nEl.GetString() ?? "").Trim()
+                : "";
+            if (el.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array)
+            {
+                string nextCat = string.IsNullOrEmpty(category) ? name
+                    : string.IsNullOrEmpty(name) ? category : $"{category}/{name}";
+                WalkVariableTree(children, nextCat, output, depth + 1);
+                continue;
+            }
+            if (el.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String)
+            {
+                string id = (idEl.GetString() ?? "").Trim();
+                if (id.Length is >= 4 and <= 64 && !string.IsNullOrWhiteSpace(name) && !output.ContainsKey(id))
+                    output[id] = new ChromiumV8VariableMeta(id, name, category);
+            }
+            if (el.TryGetProperty("key", out var keyEl) && keyEl.ValueKind == JsonValueKind.String)
+            {
+                string key = (keyEl.GetString() ?? "").Trim();
+                if (key.Length is >= 2 and <= 64 && !string.IsNullOrWhiteSpace(name) && !output.ContainsKey(key))
+                    output[key] = new ChromiumV8VariableMeta(key, name, category);
+            }
+        }
+    }
+
+    static void TryLoadSystemVariablesArray(string filePath, Dictionary<string, ChromiumV8VariableMeta> output)
+    {
+        if (!File.Exists(filePath)) return;
+        try
+        {
+            var fi = new FileInfo(filePath);
+            if (fi.Length is <= 2 or > MaxMetadataFileBytes) return;
+            using var stream = File.OpenRead(filePath);
+            using var doc = JsonDocument.Parse(stream, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return;
+            if (!doc.RootElement.TryGetProperty("variables", out var vars) || vars.ValueKind != JsonValueKind.Array)
+                return;
+            int idx = 0;
+            foreach (var v in vars.EnumerateArray())
+            {
+                if (idx > 0 && v.ValueKind == JsonValueKind.String)
+                {
+                    string name = (v.GetString() ?? "").Trim();
+                    if (name.Length > 0)
+                    {
+                        string key = $"var[{idx}]";
+                        if (!output.ContainsKey(key))
+                            output[key] = new ChromiumV8VariableMeta(key, name, "System.variables");
+                    }
+                }
+                idx++;
+                if (idx > 4096) break;
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// For multi-process Electron / NW.js / Chromium games, resolves the active <c>--type=renderer</c>
+    /// child process hosting the V8 JavaScript heap when the user selected the main browser window process.
+    /// Uses fast zero-WMI PEB command-line inspection; returns the original <paramref name="pid"/> if already
+    /// a renderer or if no sibling renderer process exists.
+    /// </summary>
+    public static int TryResolveRendererProcess(int pid, string? executablePath, out bool redirected)
+    {
+        redirected = false;
+        if (pid <= 0 || string.IsNullOrWhiteSpace(executablePath)) return pid;
+
+        string? currentCmd = TryReadProcessCommandLine(pid);
+        if (!string.IsNullOrEmpty(currentCmd)
+            && currentCmd.Contains("--type=renderer", StringComparison.OrdinalIgnoreCase))
+        {
+            return pid;
+        }
+
+        string procName = Path.GetFileNameWithoutExtension(executablePath);
+        int bestPid = pid;
+        long bestWorkingSet = -1;
+        Process[] siblings;
+        try { siblings = Process.GetProcessesByName(procName); }
+        catch { return pid; }
+
+        foreach (var proc in siblings)
+        {
+            using (proc)
+            {
+                try
+                {
+                    int spid = proc.Id;
+                    if (spid == pid || spid == Environment.ProcessId) continue;
+                    string? spath = null;
+                    try { spath = proc.MainModule?.FileName; } catch { }
+                    if (!string.IsNullOrEmpty(spath)
+                        && !string.Equals(spath, executablePath, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    string? cmd = TryReadProcessCommandLine(spid);
+                    if (string.IsNullOrEmpty(cmd)
+                        || !cmd.Contains("--type=renderer", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (cmd.Contains("--extension-process", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    long ws = 0;
+                    try { ws = proc.WorkingSet64; } catch { }
+                    if (ws > bestWorkingSet)
+                    {
+                        bestWorkingSet = ws;
+                        bestPid = spid;
+                    }
+                }
+                catch { }
+            }
+        }
+
+        redirected = bestPid != pid;
+        return bestPid;
+    }
+
+    /// <summary>
+    /// Pure read-only 64-bit Win32 PEB command-line reader (<c>NtQueryInformationProcess</c> + <c>ReadProcessMemory</c>).
+    /// Zero WMI overhead (~0.2 ms per process).
+    /// </summary>
+    public static string? TryReadProcessCommandLine(int pid)
+    {
+        if (!Environment.Is64BitProcess || pid <= 0) return null;
+        using var handle = OpenProcess(ProcessQueryLimitedOrVmRead, false, pid);
+        if (handle.IsInvalid) return null;
+        try
+        {
+            if (IsWow64Process(handle, out bool wow64) && wow64) return null;
+            int status = NtQueryInformationProcess(handle, 0, out PROCESS_BASIC_INFORMATION pbi, Marshal.SizeOf<PROCESS_BASIC_INFORMATION>(), out _);
+            if (status != 0 || pbi.PebBaseAddress == 0) return null;
+
+            // 64-bit PEB: +0x20 = RTL_USER_PROCESS_PARAMETERS* ProcessParameters
+            var ptrBuf = new byte[8];
+            if (!ReadProcessMemory(handle, (nuint)(pbi.PebBaseAddress + 0x20UL), ptrBuf, 8, out nuint read) || read < 8)
+                return null;
+            ulong paramsAddr = BinaryPrimitives.ReadUInt64LittleEndian(ptrBuf);
+            if (paramsAddr < 0x10000UL) return null;
+
+            // 64-bit RTL_USER_PROCESS_PARAMETERS: +0x70 = UNICODE_STRING CommandLine (Length:u16, MaxLength:u16, pad:u32, Buffer:u64)
+            var usBuf = new byte[16];
+            if (!ReadProcessMemory(handle, (nuint)(paramsAddr + 0x70UL), usBuf, 16, out read) || read < 16)
+                return null;
+            ushort byteLen = BinaryPrimitives.ReadUInt16LittleEndian(usBuf.AsSpan(0, 2));
+            ulong strAddr = BinaryPrimitives.ReadUInt64LittleEndian(usBuf.AsSpan(8, 8));
+            if (byteLen == 0 || byteLen > 32768 || strAddr < 0x10000UL) return null;
+
+            var strBuf = new byte[byteLen];
+            if (!ReadProcessMemory(handle, (nuint)strAddr, strBuf, byteLen, out read) || read < 2)
+                return null;
+            return Encoding.Unicode.GetString(strBuf, 0, (int)read);
+        }
+        catch { return null; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PROCESS_BASIC_INFORMATION
+    {
+        public nint Reserved1;
+        public ulong PebBaseAddress;
+        public nint Reserved2_0;
+        public nint Reserved2_1;
+        public nuint UniqueProcessId;
+        public nint Reserved3;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern SafeProcessHandle OpenProcess(uint access, bool inherit, int pid);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool IsWow64Process(SafeProcessHandle process, [MarshalAs(UnmanagedType.Bool)] out bool wow64);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool ReadProcessMemory(SafeProcessHandle process, nuint address, [Out] byte[] buffer, nuint size, out nuint read);
+
+    [DllImport("ntdll.dll")]
+    static extern int NtQueryInformationProcess(SafeProcessHandle processHandle, int processInformationClass,
+        out PROCESS_BASIC_INFORMATION processInformation, int processInformationLength, out int returnLength);
+}

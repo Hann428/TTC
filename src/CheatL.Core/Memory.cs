@@ -692,6 +692,8 @@ public static class EngineDetector
             return $"{EmbeddedLua546Evidence.EnginePrefix}（EXE 版本标记 · 运行时待核对）";
         if (GameMakerDataWinInspector.TryInspect(executablePath, extractSymbols: false) is { } gm)
             return $"GameMaker ({gm.RuntimeKind} · Bytecode {gm.BytecodeVersion} · data.win · 数值为 Float64)";
+        if (ChromiumV8Inspector.TryInspect(executablePath, names.Select(g => g.Key)) is { IsNonGameDesktopApp: false } v8)
+            return $"Chromium / V8（{v8.ShellKind} · 指针压缩）";
         if (HasNativePeStaticMetadata(executablePath))
             return "原生 PE（MSVC RTTI / 导出符号 · 运行时待核对）";
         return "引擎未知 · 可尝试通用变化观察";
@@ -699,6 +701,9 @@ public static class EngineDetector
 
     public static bool IsGameMaker(string? evidence) =>
         !string.IsNullOrEmpty(evidence) && evidence.StartsWith("GameMaker", StringComparison.Ordinal);
+
+    public static bool IsChromiumV8(string? evidence) =>
+        !string.IsNullOrEmpty(evidence) && evidence.StartsWith("Chromium / V8（", StringComparison.Ordinal);
 
     public static bool SupportsDotNetClrReflection(string? evidence) =>
         !string.IsNullOrEmpty(evidence) && evidence.StartsWith(".NET 运行时", StringComparison.Ordinal);

@@ -19,7 +19,7 @@ public static class Godot4Trial
         {
             Purpose = "trial-storage",
             target.Identity, target.Fingerprint, target.Minimum, target.Maximum, target.IntegerOnly,
-            storage.Address, Width = storage.Bytes.Length, storage.PairedValue, storage.BoolBitMask,
+            storage.Address, Width = storage.Bytes.Length, storage.PairedValue, storage.BoolBitMask, storage.V8SmiTagged,
             storage.Field.Name, storage.Field.Type, storage.GuardAddress, Guard = storage.GuardBytes ?? [],
             Context = storage.ContextGuards ?? []
         }));
@@ -31,7 +31,7 @@ public static class Godot4Trial
         static bool Valid(ulong address, byte[]? bytes) =>
             address != 0 && bytes is { Length: > 0 } && (ulong)(bytes.Length - 1) <= ulong.MaxValue - address;
         if (expected.Field.EditScale != current.Field.EditScale || expected.Field.EditUnit != current.Field.EditUnit ||
-            expected.BoolBitMask != current.BoolBitMask ||
+            expected.BoolBitMask != current.BoolBitMask || expected.V8SmiTagged != current.V8SmiTagged ||
             !double.IsFinite(expected.Field.EditScale) || expected.Field.EditScale <= 0 ||
             expected.GuardBytes != null && !Valid(expected.GuardAddress, expected.GuardBytes) ||
             current.GuardBytes != null && !Valid(current.GuardAddress, current.GuardBytes)) return false;
@@ -76,6 +76,16 @@ public static class Godot4Trial
                     _ => null
                 };
             }
+        }
+        if (target.Storage.V8SmiTagged && target.Storage.Bytes.Length == 4)
+        {
+            if (!double.TryParse(value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double smiDouble)
+                || !double.IsFinite(smiDouble) || Math.Truncate(smiDouble) != smiDouble
+                || smiDouble < -(1 << 30) || smiDouble > ((1 << 30) - 1)
+                || smiDouble < target.Minimum || smiDouble > target.Maximum)
+                return null;
+            int tagged = unchecked((int)smiDouble << 1);
+            return BitConverter.GetBytes(tagged);
         }
         var bytes=Encode(value,target.Storage.Field.Type,target.Minimum,target.Maximum,target.IntegerOnly);
         if(bytes==null)return null;
@@ -132,6 +142,16 @@ public static class Godot4Trial
                 formatted = "";
                 return false;
             }
+        }
+        if (storage.V8SmiTagged)
+        {
+            if (bytes.Length != 4 || (bytes[0] & 1) != 0)
+            {
+                formatted = "";
+                return false;
+            }
+            formatted = (BitConverter.ToInt32(bytes) >> 1).ToString(CultureInfo.InvariantCulture);
+            return true;
         }
         return TryFormatScalarBytes(storage.Field.Type, bytes, out formatted);
     }

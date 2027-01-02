@@ -403,6 +403,7 @@ public partial class MainWindow : Window
             throw new InvalidOperationException(PanelLanguage.Current["Ux.AdminPrompt"]);
         }
         string detected;
+        bool redirectedToRenderer = false;
         try
         {
             ++compatibilityRevision;
@@ -410,11 +411,30 @@ public partial class MainWindow : Window
                 Preflight: AntiCheatPreflight.Inspect(source.ExecutablePath, source.Modules),
                 Engine: InspectEngine(source)));
             detected = inspection.Engine;
+            if (EngineDetector.IsChromiumV8(detected))
+            {
+                int rendererPid = await Task.Run(() => ChromiumV8Inspector.TryResolveRendererProcess(source.ProcessId, source.ExecutablePath, out _));
+                if (rendererPid != source.ProcessId)
+                {
+                    try
+                    {
+                        var rendererSource = await Task.Run(() => new NativeMemorySource(rendererPid));
+                        source.Dispose();
+                        source = rendererSource;
+                        redirectedToRenderer = true;
+                        inspection = await Task.Run(() => (
+                            Preflight: AntiCheatPreflight.Inspect(source.ExecutablePath, source.Modules),
+                            Engine: InspectEngine(source)));
+                        detected = inspection.Engine;
+                    }
+                    catch { }
+                }
+            }
             if (closing) { source.Dispose(); return; }
             ShowCompatibility(inspection.Preflight);
             await Release();
             if (closing) { source.Dispose(); return; }
-            AttachInspectedConnection(source, detected);
+            AttachInspectedConnection(source, redirectedToRenderer ? detected + " · 渲染进程" : detected);
             if (allowForegroundHud && inspection.Preflight.Level == AntiCheatEvidenceLevel.NotObserved)
                 foregroundHudConnection = scanner;
         }
@@ -525,6 +545,7 @@ public partial class MainWindow : Window
             && !EngineDetector.SupportsUnrealReflection(detected)
             && !EngineDetector.IsGameMaker(detected)
             && !EngineDetector.SupportsDotNetClrReflection(detected)
+            && !EngineDetector.IsChromiumV8(detected)
             && !EngineDetector.SupportsNativePeReflection(detected)
             && !detected.StartsWith(EmbeddedLua546Evidence.EnginePrefix + "（", StringComparison.Ordinal))
             return BeginNumericObservation(connected, "可按前后值筛选候选，或用「新建查找」查已知数值。尚无具名字段时，可从「起草 TTC 待核清单」记录要观察的属性。");

@@ -15,6 +15,7 @@ public sealed record Godot4Storage(ulong Address, byte[] Bytes, EngineAttribute 
     internal byte BoolBitMask { get; init; }
     internal byte[]? CustomBoolTrueBytes { get; init; }
     internal byte[]? CustomBoolFalseBytes { get; init; }
+    internal bool V8SmiTagged { get; init; }
 }
 public sealed partial class Godot4NativeCatalog
 {

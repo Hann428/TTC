@@ -49,13 +49,15 @@ public sealed class ProbeSession(IReadOnlyList<ProbeAdapterRegistration>? regist
         () => new GameMakerAdapterSession(), GameMakerAdapterSession.MatchesSource);
     internal static readonly ProbeAdapterRegistration DotNetClr = new("dotnet-clr", _ => false,
         () => new DotNet.DotNetClrAdapterSession(), DotNet.DotNetClrAdapterSession.MatchesSource);
+    internal static readonly ProbeAdapterRegistration ChromiumV8 = new("chromium-v8", _ => false,
+        () => new V8.V8AdapterSession(), V8.V8AdapterSession.MatchesSource);
     internal static readonly ProbeAdapterRegistration NativePe = new("native-pe", _ => false,
         () => new NativeAdapterSession(), NativeAdapterSession.MatchesSource);
     readonly IReadOnlyList<ProbeAdapterRegistration> adapters = registrations ??
 #if CHEATL_DEVELOPMENT_ADAPTERS
         DevelopmentProbeAdapters.Registrations;
 #else
-        [UnityIl2Cpp, UnityGeneric, Godot3, EmbeddedLua546, LuaJit, Unreal427, GameMaker, DotNetClr, NativePe, new("godot4", _ => true, () => new Godot4AdapterSession())];
+        [UnityIl2Cpp, UnityGeneric, Godot3, EmbeddedLua546, LuaJit, Unreal427, GameMaker, DotNetClr, ChromiumV8, NativePe, new("godot4", _ => true, () => new Godot4AdapterSession())];
 #endif
     readonly object sessionGate = new();
     // Strict lock hierarchy: always acquire sessionGate -> codePatchGate (never reverse).

@@ -229,12 +229,20 @@ public sealed class Godot4LockSession(Func<long>? milliseconds=null,Action<Engin
                 if (location?.Waiting==true) Wait(item, location.Message);
                 else
                 {
+                    bool v8ZeroInject = item.Pin.Storage.V8SmiTagged
+                        || item.Pin.Storage.Field.Name.StartsWith("v8.", StringComparison.Ordinal);
                     item.Message = requestedMode switch
                     {
-                        LockModes.NonDecreasing => "只增不减锁定已启用 · 1 ms 高频底线守护（下降即拦、正常增长放行）",
-                        LockModes.ZeroClamp => "保持归零锁定已启用 · 1 ms 高频归零与硬件守卫启动中",
+                        LockModes.NonDecreasing => v8ZeroInject
+                            ? "只增不减锁定已启用 · 纯外部 V8 守卫保护（零注入）"
+                            : "只增不减锁定已启用 · 1 ms 高频底线守护（下降即拦、正常增长放行）",
+                        LockModes.ZeroClamp => v8ZeroInject
+                            ? "保持归零锁定已启用 · 1 ms 纯外部 V8 守卫归零（零注入）"
+                            : "保持归零锁定已启用 · 1 ms 高频归零与硬件守卫启动中",
                         LockModes.GainMultiplier => $"获取倍率 ×{requestedMult:G4} 已启用 · 仅放大正向增长，消费/扣血不受影响",
-                        _ => "锁定已启用 · 1 ms 高频锁定与硬件守卫启动中 · 实际作用待验证"
+                        _ => v8ZeroInject
+                            ? "锁定已启用 · 1 ms 纯外部 V8 守卫锁定（零注入）"
+                            : "锁定已启用 · 1 ms 高频锁定与硬件守卫启动中 · 实际作用待验证"
                     };
                     SyncFastKeeper(source);
                 }
@@ -293,11 +301,13 @@ public sealed class Godot4LockSession(Func<long>? milliseconds=null,Action<Engin
 
                 var key = (item.Request.Identity, item.Request.Field);
                 bool isCustomCodec = customPulseWrite != null && current.Storage.Field.Note.Contains("加密结构体", StringComparison.Ordinal);
+                bool isV8ZeroInject = current.Storage.V8SmiTagged
+                    || current.Storage.Field.Name.StartsWith("v8.", StringComparison.Ordinal);
                 bool hasPinnedCodeLock = item.PinnedPatchAddresses.Count > 0;
                 string lockMode = item.LockMode;
                 string scalarType = current.Storage.Field.Type;
                 // Sync any ratcheted floor / amplified baseline observed by the 1 ms keeper so pulse never double-multiplies or drags down gains.
-                if (!isCustomCodec && current.Storage.Address >= 0x10000UL
+                if (!isCustomCodec && !current.Storage.V8SmiTagged && current.Storage.Address >= 0x10000UL
                     && fastKeeper.TryGetSlotBytes(key, current.Storage.Address, ToKeeperMode(lockMode), out var keeperBytes)
                     && keeperBytes.Length == item.Goal.Primary.Length)
                 {
@@ -317,7 +327,8 @@ public sealed class Godot4LockSession(Func<long>? milliseconds=null,Action<Engin
                 // Arm DR0-DR3 hardware write-interception for Exact & ZeroClamp (restore mode),
                 // and non-overwriting DR0 watch-only capture (TryObserveSlot) for NonDecreasing & GainMultiplier
                 // so the very first live mutation captures LastWriterRip without clobbering gains and upgrades to zero-dip code lock.
-                bool preferHardwareGuard = !isCustomCodec && !current.Storage.PairedValue && current.LinkedEffectiveValue == null
+                // Never inject VEH or JIT code caves into Chromium/V8 renderer processes.
+                bool preferHardwareGuard = !isCustomCodec && !isV8ZeroInject && !current.Storage.PairedValue && current.LinkedEffectiveValue == null
                     && current.Storage.Address != 0 && scalarType != "Bool"
                     && lockMode is (LockModes.Exact or LockModes.ZeroClamp)
                     && item.Goal.Primary.Length is 1 or 2 or 4 or 8
@@ -326,7 +337,7 @@ public sealed class Godot4LockSession(Func<long>? milliseconds=null,Action<Engin
                     || (Math.Abs(item.GainMultiplier - Math.Round(item.GainMultiplier)) < 1e-6
                         && (int)Math.Round(item.GainMultiplier) is >= 2 and <= 1000);
                 bool preferObserveWatch = !preferHardwareGuard
-                    && !isCustomCodec && !current.Storage.PairedValue && current.LinkedEffectiveValue == null
+                    && !isCustomCodec && !isV8ZeroInject && !current.Storage.PairedValue && current.LinkedEffectiveValue == null
                     && current.Storage.Address != 0 && scalarType != "Bool"
                     && lockMode is (LockModes.NonDecreasing or LockModes.GainMultiplier)
                     && gainCanUseIntegerTrampoline
@@ -509,27 +520,56 @@ public sealed class Godot4LockSession(Func<long>? milliseconds=null,Action<Engin
                         continue;
                     }
                     item.LastObservedPrimary ??= [.. current.Storage.Bytes];
-                    int cmp = FastLockKeeper.CompareScalar(current.Storage.Bytes, item.LastObservedPrimary, scalarType);
-                    if (cmp <= 0)
+                    if (current.Storage.V8SmiTagged && current.Storage.Bytes.Length == 4 && item.LastObservedPrimary.Length == 4)
                     {
-                        if (cmp < 0)
+                        int lastSmi = BitConverter.ToInt32(item.LastObservedPrimary, 0) >> 1;
+                        int currSmi = BitConverter.ToInt32(current.Storage.Bytes, 0) >> 1;
+                        if (currSmi <= lastSmi)
+                        {
+                            if (currSmi < lastSmi)
+                                item.LastObservedPrimary = [.. current.Storage.Bytes];
+                            location?.Bound?.Invoke();
+                            item.Message = $"获取倍率 ×{item.GainMultiplier:G4} 生效中（仅放大正向增长）";
+                            continue;
+                        }
+                        long amplifiedSmi = Math.Clamp(
+                            lastSmi + (long)Math.Round((currSmi - (double)lastSmi) * item.GainMultiplier),
+                            -(1L << 30), (1L << 30) - 1);
+                        string smiText = amplifiedSmi.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        if (EncodeGoal(current, smiText) is not { } smiGoal)
+                        {
                             item.LastObservedPrimary = [.. current.Storage.Bytes];
-                        location?.Bound?.Invoke();
-                        item.Message = $"获取倍率 ×{item.GainMultiplier:G4} 生效中（仅放大正向增长）";
-                        continue;
+                            location?.Bound?.Invoke();
+                            item.Message = $"获取倍率 ×{item.GainMultiplier:G4} 生效中";
+                            continue;
+                        }
+                        item.Goal = smiGoal;
+                        item.Request = item.Request with { NewValue = smiText };
                     }
-                    var amplifiedBytes = new byte[current.Storage.Bytes.Length];
-                    if (!FastLockKeeper.TryComputeGainAmplified(item.LastObservedPrimary, current.Storage.Bytes, scalarType, item.GainMultiplier, amplifiedBytes)
-                        || FormatScalarBytes(amplifiedBytes, scalarType) is not { Length: > 0 } amplifiedText
-                        || EncodeGoal(current, amplifiedText) is not { } amplifiedGoal)
+                    else
                     {
-                        item.LastObservedPrimary = [.. current.Storage.Bytes];
-                        location?.Bound?.Invoke();
-                        item.Message = $"获取倍率 ×{item.GainMultiplier:G4} 生效中";
-                        continue;
+                        int cmp = FastLockKeeper.CompareScalar(current.Storage.Bytes, item.LastObservedPrimary, scalarType);
+                        if (cmp <= 0)
+                        {
+                            if (cmp < 0)
+                                item.LastObservedPrimary = [.. current.Storage.Bytes];
+                            location?.Bound?.Invoke();
+                            item.Message = $"获取倍率 ×{item.GainMultiplier:G4} 生效中（仅放大正向增长）";
+                            continue;
+                        }
+                        var amplifiedBytes = new byte[current.Storage.Bytes.Length];
+                        if (!FastLockKeeper.TryComputeGainAmplified(item.LastObservedPrimary, current.Storage.Bytes, scalarType, item.GainMultiplier, amplifiedBytes)
+                            || FormatScalarBytes(amplifiedBytes, scalarType) is not { Length: > 0 } amplifiedText
+                            || EncodeGoal(current, amplifiedText) is not { } amplifiedGoal)
+                        {
+                            item.LastObservedPrimary = [.. current.Storage.Bytes];
+                            location?.Bound?.Invoke();
+                            item.Message = $"获取倍率 ×{item.GainMultiplier:G4} 生效中";
+                            continue;
+                        }
+                        item.Goal = amplifiedGoal;
+                        item.Request = item.Request with { NewValue = amplifiedText };
                     }
-                    item.Goal = amplifiedGoal;
-                    item.Request = item.Request with { NewValue = amplifiedText };
                     // Fall through to guarded ApplyArmedLock write below!
                 }
 
@@ -678,7 +718,8 @@ public sealed class Godot4LockSession(Func<long>? milliseconds=null,Action<Engin
             var storage = item.Pin.Storage;
             if (storage.Address < 0x10000UL || storage.PairedValue || item.Pin.LinkedEffectiveValue != null
                 || item.Goal.Primary.Length is < 1 or > 8
-                || storage.Field.Note.Contains("加密结构体", StringComparison.Ordinal))
+                || storage.Field.Note.Contains("加密结构体", StringComparison.Ordinal)
+                || (storage.V8SmiTagged && item.LockMode is not (LockModes.Exact or LockModes.ZeroClamp)))
                 continue;
             if (!TryBuildAllGuardsForFastKeeper(storage, out var guards))
                 continue;
@@ -772,7 +813,11 @@ public sealed class Godot4LockSession(Func<long>? milliseconds=null,Action<Engin
             && next.Storage.Field.Name.StartsWith("lua.", StringComparison.Ordinal)
             && item.Request.Type is ("Float64" or "Int64")
             && next.Storage.Field.Type is ("Float64" or "Int64");
-        if (!exactType && !luaNumericSubtypeSwitch)
+        bool v8NumericSubtypeSwitch = !exactType
+            && next.Storage.Field.Name.StartsWith("v8.", StringComparison.Ordinal)
+            && item.Request.Type is ("Int32" or "Float64")
+            && next.Storage.Field.Type is ("Int32" or "Float64");
+        if (!exactType && !luaNumericSubtypeSwitch && !v8NumericSubtypeSwitch)
             return false;
         if (!CompatibleEffectiveSlot(item.Pin.LinkedEffectiveValue, next.LinkedEffectiveValue))
             return false;

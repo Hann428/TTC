@@ -137,7 +137,9 @@ public static class NativeCodeStructAnalyzer
         "denoiser", "ssr_", "ssao", "taa_", "rtx_", "hdr_", "postprocess", "tonemap", "dof_", "ray_max",
         "flashlight_history",
         "splat", "droppal", "palette", "point_interest", "statetree", "state_tree",
-        "behaviortree", "behavior_tree", "tracking"
+        "behaviortree", "behavior_tree", "tracking",
+        "badgemanager", "permissionsmanager", "extension_registry", "ax_ts_", "is_form_submission",
+        "current_site_info", "ever_had_load", "blink::", "mojo::"
     ];
 
     static readonly HashSet<string> OsApiLeadingWords = new(StringComparer.OrdinalIgnoreCase)
@@ -449,7 +451,7 @@ public static class NativeCodeStructAnalyzer
         return result;
     }
 
-    internal static bool TryClassifyIdentifier(string token, out bool isGameplay, out bool isNoise, out string category)
+    public static bool TryClassifyIdentifier(string token, out bool isGameplay, out bool isNoise, out string category)
     {
         isGameplay = false;
         isNoise = false;
