@@ -210,5 +210,270 @@ static class WebCompanionAndPresetsTests
         {
             if (Directory.Exists(prefDir)) Directory.Delete(prefDir, true);
         }
+
+        // 8. v382: All 22 live 2027-01-02 presets are valid, carry SuggestedModels, and contain zero retired/dead defaults.
+        string[] retiredDefaults =
+        [
+            "deepseek-chat", "doubao-1-5-pro-32k-250115", "moonshot-v1-8k",
+            "gpt-4o-mini", "gemini-2.5-flash", "qwen-plus", "grok-3-mini"
+        ];
+        check(AiProviderPresets.All.Count >= 22
+            && AiProviderPresets.FindById("anthropic") != null
+            && AiProviderPresets.FindById("gemini_native") != null
+            && AiProviderPresets.FindById("modelscope") != null
+            && AiProviderPresets.FindById("minimax") != null
+            && AiProviderPresets.FindById("stepfun") != null
+            && AiProviderPresets.FindById("tencent") != null
+            && AiProviderPresets.FindById("nvidia_nim") != null
+            && AiProviderPresets.FindById("azure") != null
+            && AiProviderPresets.All.All(p => p.SuggestedModels.Count >= 1 && !retiredDefaults.Contains(p.DefaultModel, StringComparer.OrdinalIgnoreCase)),
+            "v382: 22 live 2027 presets carry SuggestedModels and contain zero retired/expiring default model IDs");
+
+        check(WebAiCompanion.ResolveSiteUri("kimi").Host == "www.kimi.com"
+            && WebAiCompanion.ResolveSiteUri("qianwen").Host == "www.qianwen.com"
+            && WebAiCompanion.ResolveSiteUri("yuanbao").Host == "yuanbao.tencent.com"
+            && WebAiCompanion.ResolveSiteUri("claude").Host == "claude.ai",
+            "v382: WebAiCompanion includes live 2027 Kimi, Qianwen, Yuanbao and Claude domains");
+
+        // 9. v382: Native Anthropic Messages adapter (/v1/messages sync + SSE skipping thinking_delta, /v1/models, 400 thinking drop + 529 retry).
+        string syntheticAntKey = "ant" + "-" + "synthetic-test-key-01";
+        var antConn = new AiConnection("https://api.anthropic.com/v1", "claude-sonnet-4-5", syntheticAntKey, streaming: false, thinking: "enabled", effort: "low");
+        check(VendorProtocolAdapters.ResolveProtocol(antConn) == AiWireProtocol.Anthropic,
+            "v382: api.anthropic.com auto-resolves to native Anthropic protocol");
+
+        int antCalls = 0;
+        var antMock = new Mock(async req =>
+        {
+            antCalls++;
+            string body = await req.Content!.ReadAsStringAsync();
+            check(req.RequestUri!.AbsoluteUri == "https://api.anthropic.com/v1/messages"
+                && req.Headers.GetValues("x-api-key").Single() == syntheticAntKey
+                && req.Headers.GetValues("anthropic-version").Single() == VendorProtocolAdapters.DefaultAnthropicVersion,
+                "v382: Anthropic native sends x-api-key + anthropic-version to /v1/messages");
+            if (antCalls == 1)
+            {
+                check(body.Contains("\"thinking\"", StringComparison.Ordinal), "v382: Anthropic initial request carries thinking config");
+                return new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("""{"error":{"type":"invalid_request_error","message":"thinking not supported"}}""", Encoding.UTF8, "application/json")
+                };
+            }
+            if (antCalls == 2)
+            {
+                check(!body.Contains("\"thinking\"", StringComparison.Ordinal), "v382: Anthropic HTTP 400 degrades by removing thinking");
+                return new HttpResponseMessage((HttpStatusCode)529)
+                {
+                    Content = new StringContent("""{"error":{"type":"overloaded_error"}}""", Encoding.UTF8, "application/json")
+                };
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-4-5-20261101","content":[{"type":"thinking","thinking":"hidden thought"},{"type":"text","text":"原生Anthropic正常回复"}],"stop_reason":"end_turn"}""", Encoding.UTF8, "application/json")
+            };
+        });
+        var antRes = await AssistantClient.SendAsync(antConn, AiDraft.Create(false, "hi", ""), null, default, antMock);
+        check(antCalls == 3 && antRes.Text == "原生Anthropic正常回复" && antRes.ReportedModel == "claude-sonnet-4-5-20261101",
+            "v382: Anthropic native degrades thinking on 400, retries 529 overloaded, and strips thinking blocks from answer");
+
+        var antStreamConn = new AiConnection("https://api.anthropic.com/v1", "claude-sonnet-4-5", syntheticAntKey, streaming: true);
+        string antSse = """
+            event: message_start
+            data: {"type":"message_start","message":{"model":"claude-sonnet-4-5-stream"}}
+
+            event: content_block_delta
+            data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"secret-thought"}}
+
+            event: content_block_delta
+            data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"流式"}}
+
+            event: content_block_delta
+            data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"成功"}}
+
+            event: message_delta
+            data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}
+
+            event: message_stop
+            data: {"type":"message_stop"}
+            """;
+        var antSseUpdates = new List<string>();
+        var antStreamMock = new Mock(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(antSse, Encoding.UTF8, "text/event-stream")
+        }));
+        var antStreamRes = await AssistantClient.SendAsync(antStreamConn, AiDraft.Create(false, "hi", ""), antSseUpdates.Add, default, antStreamMock);
+        check(antStreamRes.Text == "流式成功" && !antStreamRes.Text.Contains("secret-thought", StringComparison.Ordinal)
+            && antStreamRes.ReportedModel == "claude-sonnet-4-5-stream" && antSseUpdates.Count == 2,
+            "v382: Anthropic native SSE streams text_delta while skipping thinking_delta");
+
+        var antListMock = new Mock(req =>
+        {
+            check(req.RequestUri!.AbsoluteUri == "https://api.anthropic.com/v1/models"
+                && req.Headers.GetValues("x-api-key").Single() == syntheticAntKey,
+                "v382: Anthropic /v1/models uses x-api-key header");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"data":[{"id":"claude-sonnet-4-5","display_name":"Claude Sonnet 4.5"},{"id":"claude-opus-4-5","display_name":"Claude Opus 4.5"}]}""", Encoding.UTF8, "application/json")
+            });
+        });
+        var antModels = await ModelSelection.ListAsync(antConn, default, antListMock);
+        check(antModels.Count == 2 && antModels[0].Id == "claude-sonnet-4-5" && antModels[0].Name == "Claude Sonnet 4.5",
+            "v382: Anthropic native /v1/models parses id and display_name");
+
+        // 10. v382: Native Google Gemini adapter (x-goog-api-key header, NEVER key in URL, skips thought parts, 400 thinkingConfig drop, native /v1beta/models).
+        string syntheticGemKey = "gem" + "-" + "synthetic-test-key-02";
+        var gemConn = new AiConnection("https://generativelanguage.googleapis.com/v1beta", "gemini-3.5-flash-lite", syntheticGemKey, streaming: true, thinking: "enabled", effort: "low");
+        check(VendorProtocolAdapters.ResolveProtocol(gemConn) == AiWireProtocol.Gemini
+            && VendorProtocolAdapters.ResolveProtocol(new AiConnection("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite", syntheticGemKey)) == AiWireProtocol.OpenAiCompatible,
+            "v382: Gemini auto-distinguishes native /v1beta vs OpenAI-compat /v1beta/openai");
+
+        int gemCalls = 0;
+        var gemMock = new Mock(async req =>
+        {
+            gemCalls++;
+            string body = await req.Content!.ReadAsStringAsync();
+            check(req.RequestUri!.AbsoluteUri == "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse"
+                && !req.RequestUri.AbsoluteUri.Contains(syntheticGemKey, StringComparison.Ordinal)
+                && req.Headers.GetValues("x-goog-api-key").Single() == syntheticGemKey,
+                "v382: Gemini native sends x-goog-api-key header and never leaks key into query string");
+            if (gemCalls == 1)
+            {
+                check(body.Contains("\"thinkingConfig\"", StringComparison.Ordinal), "v382: Gemini initial request includes thinkingConfig");
+                return new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("""{"error":{"message":"thinkingConfig not supported"}}""", Encoding.UTF8, "application/json")
+                };
+            }
+            check(!body.Contains("\"thinkingConfig\"", StringComparison.Ordinal), "v382: Gemini 400 fallback strips thinkingConfig");
+            string gemSse = """
+                data: {"modelVersion":"gemini-3.5-flash-lite-001","candidates":[{"content":{"parts":[{"text":"internal thought","thought":true},{"text":"你好"}]}}]}
+
+                data: {"modelVersion":"gemini-3.5-flash-lite-001","candidates":[{"content":{"parts":[{"text":"Gemini"}]},"finishReason":"STOP"}]}
+                """;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(gemSse, Encoding.UTF8, "text/event-stream")
+            };
+        });
+        var gemRes = await AssistantClient.SendAsync(gemConn, AiDraft.Create(false, "hi", ""), null, default, gemMock);
+        check(gemCalls == 2 && gemRes.Text == "你好Gemini" && !gemRes.Text.Contains("internal thought", StringComparison.Ordinal)
+            && gemRes.ReportedModel == "gemini-3.5-flash-lite-001",
+            "v382: Gemini native SSE skips thought parts and degrades thinkingConfig cleanly on 400");
+
+        var gemListMock = new Mock(req =>
+        {
+            check(req.RequestUri!.AbsoluteUri == "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000"
+                && req.Headers.GetValues("x-goog-api-key").Single() == syntheticGemKey,
+                "v382: Gemini native /v1beta/models uses x-goog-api-key header");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"models":[{"name":"models/gemini-3.5-flash-lite","displayName":"Gemini 3.5 Flash-Lite"},{"name":"models/gemini-4-carbon","displayName":"Gemini 4 Carbon"}]}""", Encoding.UTF8, "application/json")
+            });
+        });
+        var gemModels = await ModelSelection.ListAsync(gemConn, default, gemListMock);
+        check(gemModels.Count == 2 && gemModels[0].Id == "gemini-3.5-flash-lite" && gemModels[1].Id == "gemini-4-carbon",
+            "v382: Gemini native /v1beta/models strips models/ prefix");
+
+        // 11. v382: Native Azure OpenAI adapter (api-key header, single safe ?api-version= only, max_completion_tokens -> max_tokens 400 fallback).
+        string syntheticAzKey = "az" + "-" + "synthetic-test-key-03";
+        var azConn = new AiConnection("https://demo-res.openai.azure.com?api-version=2024-10-21", "my-gpt-deploy", syntheticAzKey, streaming: false, thinking: "enabled", effort: "high");
+        check(VendorProtocolAdapters.ResolveProtocol(azConn) == AiWireProtocol.AzureOpenAi
+            && azConn.Validate().AbsoluteUri == "https://demo-res.openai.azure.com/?api-version=2024-10-21",
+            "v382: Azure OpenAI endpoint with single safe ?api-version= passes validation and resolves to AzureOpenAi");
+
+        bool unsafeAzureQueryBlocked = true;
+        foreach (string badAz in new[] { "https://demo-res.openai.azure.com?key=abc", "https://demo-res.openai.azure.com?api-version=2024-10-21&key=abc", "https://other.invalid/v1?api-version=2024-10-21" })
+        {
+            try { _ = new AiConnection(badAz, "m", syntheticAzKey).Validate(); unsafeAzureQueryBlocked = false; }
+            catch (ArgumentException) { }
+        }
+        check(unsafeAzureQueryBlocked, "v382: non-Azure ?api-version= and any ?key= query parameters remain strictly blocked");
+
+        int azCalls = 0;
+        var azMock = new Mock(async req =>
+        {
+            azCalls++;
+            string body = await req.Content!.ReadAsStringAsync();
+            check(req.RequestUri!.AbsoluteUri == "https://demo-res.openai.azure.com/openai/deployments/my-gpt-deploy/chat/completions?api-version=2024-10-21"
+                && req.Headers.GetValues("api-key").Single() == syntheticAzKey,
+                "v382: Azure OpenAI builds deployment URL with api-version and sends api-key header");
+            if (azCalls == 1)
+            {
+                check(body.Contains("\"max_completion_tokens\"", StringComparison.Ordinal) && body.Contains("\"reasoning_effort\"", StringComparison.Ordinal),
+                    "v382: Azure initial request sends max_completion_tokens and reasoning_effort");
+                return new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("""{"error":{"message":"Unsupported parameter max_completion_tokens"}}""", Encoding.UTF8, "application/json")
+                };
+            }
+            check(!body.Contains("\"max_completion_tokens\"", StringComparison.Ordinal) && !body.Contains("\"reasoning_effort\"", StringComparison.Ordinal)
+                && body.Contains("\"max_tokens\"", StringComparison.Ordinal),
+                "v382: Azure HTTP 400 fallback converts max_completion_tokens to max_tokens and removes reasoning_effort");
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"model":"gpt-6-luna","choices":[{"message":{"content":"Azure部署回复"},"finish_reason":"stop"}]}""", Encoding.UTF8, "application/json")
+            };
+        });
+        var azRes = await AssistantClient.SendAsync(azConn, AiDraft.Create(false, "hi", ""), null, default, azMock);
+        check(azCalls == 2 && azRes.Text == "Azure部署回复" && azRes.ReportedModel == "gpt-6-luna",
+            "v382: Azure OpenAI completes end-to-end with automatic 400 parameter degradation");
+
+        // 12. v382: LiteLLM-style HTTP 400 degradation on OpenAI-compatible path (including local LAN servers).
+        int lanCompatCalls = 0;
+        var lanCompatConn = new AiConnection("http://192.168.1.66:1234/v1", "local-qwen", "", parameterProtocol: "openai_effort", thinking: "enabled", effort: "high");
+        var lanCompatMock = new Mock(async req =>
+        {
+            lanCompatCalls++;
+            string body = await req.Content!.ReadAsStringAsync();
+            if (lanCompatCalls == 1)
+            {
+                return new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("""{"error":{"message":"unknown field reasoning_effort"}}""", Encoding.UTF8, "application/json")
+                };
+            }
+            check(!body.Contains("\"reasoning_effort\"", StringComparison.Ordinal)
+                && !body.Contains("\"max_completion_tokens\"", StringComparison.Ordinal)
+                && body.Contains("\"max_tokens\"", StringComparison.Ordinal),
+                "v382: CompatibleChatHandler degrades reasoning_effort + max_completion_tokens -> max_tokens on HTTP 400 even for LAN servers");
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"id":"ok","object":"chat.completion","created":0,"model":"local-qwen","choices":[{"index":0,"message":{"role":"assistant","content":"降级成功"},"finish_reason":"stop"}]}""", Encoding.UTF8, "application/json")
+            };
+        });
+        var lanCompatRes = await AssistantClient.SendAsync(lanCompatConn, AiDraft.Create(false, "hi", ""), null, default, lanCompatMock);
+        check(lanCompatCalls == 2 && lanCompatRes.Text == "降级成功",
+            "v382: OpenAI-compatible HTTP 400 parameter degradation recovers automatically in one shot");
+
+        // 13. v382: Safe structured error classification & zero-token TestConnectionAsync probe.
+        string regionMsg = VendorProtocolAdapters.ClassifySafeHttpFailure(403, """{"error":{"code":"unsupported_country_region_territory","secret":"SECRET_LEAK_99"}}""");
+        string quotaMsg = VendorProtocolAdapters.ClassifySafeHttpFailure(429, """{"error":{"code":"insufficient_quota"}}""");
+        string modelMsg = VendorProtocolAdapters.ClassifySafeHttpFailure(404, """{"error":{"code":"model_not_found"}}""");
+        string keyMsg = VendorProtocolAdapters.ClassifySafeHttpFailure(401, """{"error":{"code":"invalid_api_key"}}""");
+        string overloadMsg = VendorProtocolAdapters.ClassifySafeHttpFailure(529, """{"error":{"type":"overloaded_error"}}""");
+        check(regionMsg.Contains("地区", StringComparison.Ordinal) && !regionMsg.Contains("SECRET_LEAK_99", StringComparison.Ordinal)
+            && quotaMsg.Contains("余额", StringComparison.Ordinal)
+            && modelMsg.Contains("不存在或已下线", StringComparison.Ordinal)
+            && keyMsg.Contains("API Key 无效", StringComparison.Ordinal)
+            && overloadMsg.Contains("过载", StringComparison.Ordinal),
+            "v382: ClassifySafeHttpFailure produces actionable Chinese diagnostics without ever echoing raw secrets");
+
+        var probeOk = await VendorProtocolAdapters.TestConnectionAsync(
+            new AiConnection("https://api.deepseek.com/v1", "deepseek-flash", syntheticAntKey),
+            default,
+            new Mock(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"data":[{"id":"deepseek-flash"},{"id":"deepseek-v4-pro"}]}""", Encoding.UTF8, "application/json")
+            })));
+        var probe404 = await VendorProtocolAdapters.TestConnectionAsync(
+            new AiConnection("https://relay.example.invalid/v1", "custom-m", syntheticAntKey),
+            default,
+            new Mock(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)
+            {
+                Content = new StringContent("not found", Encoding.UTF8, "text/plain")
+            })));
+        check(probeOk.Ok && probeOk.Protocol == AiWireProtocol.DeepSeek && probeOk.DiscoveredModels == 2 && probeOk.ModelFoundInCatalog
+            && probeOk.Summary.Contains("连接正常", StringComparison.Ordinal)
+            && !probe404.Ok && probe404.Summary.Contains("404", StringComparison.Ordinal) && probe404.Summary.Contains("不代表对话不可用", StringComparison.Ordinal),
+            "v382: TestConnectionAsync verifies protocol/catalog connectivity and explains 404 /models relays clearly");
     }
 }

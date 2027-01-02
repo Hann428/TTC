@@ -21,6 +21,7 @@ public partial class AssistantPanel
     static readonly Func<AiConnection,CancellationToken,Task<IReadOnlyList<AiModel>>> DefaultModelRequest=(c,t)=>ModelSelection.ListAsync(c,t);
     internal Func<AiConnection,CancellationToken,Task<IReadOnlyList<AiModel>>> ModelRequest=DefaultModelRequest;
     internal Func<AiConnection,CancellationToken,Task<AiModelCatalog>>? CatalogRequest { get; set; }
+    internal Func<AiConnection,CancellationToken,Task<AiConnectionProbeResult>>? ConnectionProbeRequest { get; set; }
     void RefreshProfiles(string? selected)
     {
         if(store==null)return;
@@ -54,7 +55,7 @@ public partial class AssistantPanel
             selectionRevision++;discardedRequest=cancellation;Stop();knownModels=[];Model.ItemsSource=null;
             Endpoint.Text=saved.Endpoint;Model.Text=saved.Model;ProfileName.Text=name;Key.Password=saved.KeyForUi();Remember.IsChecked=Key.Password.Length>0;
             Streaming.IsChecked=saved.Streaming;WebSearch.IsChecked=saved.WebSearch;
-            ParameterProtocol.SelectedIndex=saved.ParameterProtocol switch{"deepseek"=>1,"generic"=>2,"openai_effort"=>3,_=>0};
+            ParameterProtocol.SelectedIndex=saved.ParameterProtocol switch{"deepseek"=>1,"generic"=>2,"openai_effort"=>3,"anthropic"=>4,"gemini"=>5,"azure"=>6,_=>0};
             Thinking.SelectedIndex=saved.Thinking switch{"disabled"=>1,"enabled"=>2,_=>0};Effort.SelectedIndex=saved.Effort switch{"low"=>0,"max"=>2,_=>1};
             if (ToolConfirmModeCombo != null)
                 ToolConfirmModeCombo.SelectedIndex = saved.ToolConfirmMode switch { AiToolConfirmModes.SessionSameTarget => 1, AiToolConfirmModes.Auto => 2, _ => 0 };
@@ -163,6 +164,31 @@ public partial class AssistantPanel
     {
         var declared=knownModels.FirstOrDefault(m=>m.Id==c.Model);
         if(c.Thinking=="enabled" && declared?.Efforts.Count>0 && !declared.Efforts.Contains(c.Effort))throw new ArgumentException("服务目录未声明所选档位受支持；请选择其声明的档位。");
+    }
+    async void TestConnection_Click(object sender, RoutedEventArgs e)
+    {
+        try { await TestCurrentConnectionAsync(); }
+        catch (Exception) { AiStatus.Text = PanelLanguage.Current["PlayerAi.Setup"]; }
+    }
+    internal async Task TestCurrentConnectionAsync()
+    {
+        if(cancellation!=null || modelsCancellation!=null || toolActionBusy)return;
+        var connection=Connection();
+        int revision=selectionRevision;
+        var cancel=new CancellationTokenSource();modelsCancellation=cancel;SetBusy(true);
+        AiStatus.Text="正在测试当前 AI 接口连通性与协议握手（不消耗对话额度，可取消）…";
+        try
+        {
+            var probe = ConnectionProbeRequest != null
+                ? await ConnectionProbeRequest(connection, cancel.Token)
+                : await VendorProtocolAdapters.TestConnectionAsync(connection, cancel.Token);
+            cancel.Token.ThrowIfCancellationRequested();
+            if(revision!=selectionRevision)return;
+            AiStatus.Text = probe.Summary;
+        }
+        catch(OperationCanceledException){if(revision==selectionRevision)AiStatus.Text="连通性测试已取消。";}
+        catch(Exception){if(revision==selectionRevision)AiStatus.Text=PanelLanguage.Current["PlayerAi.Connect"];}
+        finally{modelsCancellation=null;cancel.Dispose();SetBusy(false);}
     }
     async void FetchModels_Click(object sender, RoutedEventArgs e)
     {

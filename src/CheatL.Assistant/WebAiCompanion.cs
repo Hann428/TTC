@@ -33,16 +33,18 @@ public static partial class WebAiCompanion
     [
         new("deepseek", "DeepSeek", "https://chat.deepseek.com/"),
         new("doubao", "豆包", "https://www.doubao.com/chat/"),
-        new("kimi", "Kimi", "https://kimi.moonshot.cn/"),
+        new("kimi", "Kimi", "https://www.kimi.com/"),
+        new("qianwen", "千问 (原通义)", "https://www.qianwen.com/"),
+        new("yuanbao", "腾讯元宝", "https://yuanbao.tencent.com/"),
         new("chatgpt", "ChatGPT", "https://chatgpt.com/"),
-        new("claude", "Claude", "https://claude.ai/new"),
+        new("claude", "Claude", "https://claude.ai/"),
         new("gemini", "Gemini", "https://gemini.google.com/app"),
         new("grok", "Grok", "https://grok.com/"),
         new("custom", "自定义网页 (HTTPS)", "", IsCustom: true)
     ];
 
-    static readonly string[] ChineseSiteOrder = ["deepseek", "doubao", "kimi", "chatgpt", "claude", "gemini", "grok", "custom"];
-    static readonly string[] GlobalSiteOrder = ["chatgpt", "claude", "gemini", "grok", "deepseek", "kimi", "doubao", "custom"];
+    static readonly string[] ChineseSiteOrder = ["deepseek", "doubao", "kimi", "qianwen", "yuanbao", "chatgpt", "claude", "gemini", "grok", "custom"];
+    static readonly string[] GlobalSiteOrder = ["chatgpt", "claude", "gemini", "grok", "deepseek", "kimi", "qianwen", "doubao", "yuanbao", "custom"];
 
     public static IReadOnlyList<WebAiSite> SitesForLocale(string? localeCode, string? recentSiteId = null)
     {
@@ -191,7 +193,7 @@ public static partial class WebAiCompanion
         string cleaned = rawClipboard.TrimStart('\uFEFF').Replace("\r\n", "\n").Replace('\r', '\n').Trim();
         if (cleaned.Length > MaxClipboardReplyChars)
             return new(false, cleaned[..Math.Min(cleaned.Length, 4000)], null, false, false, null, "",
-                "剪贴板回复过长（超过 256K 字符），请只复制本轮回复内容后再导入。");
+                "剪贴板回复过长（超过 1 MiB），请只复制本轮回复内容后再导入。");
 
         cleaned = StripLeadingThinkBlock(cleaned);
         if (cleaned.Length == 0)

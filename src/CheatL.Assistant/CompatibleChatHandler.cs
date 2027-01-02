@@ -36,10 +36,20 @@ internal sealed class CompatibleChatHandler(HttpMessageHandler inner, bool strea
     {
         token.ThrowIfCancellationRequested();
         byte[] body = request.Content == null ? [] : await request.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+        bool paramDegraded = false;
         for (int attempt=0;;attempt++)
         {
             using var next = Copy(request,body);
             var response = await base.SendAsync(next,token).ConfigureAwait(false);
+            if (!paramDegraded && (int)response.StatusCode is 400 or 422
+                && VendorProtocolAdapters.TryBuildDegradedOpenAiBody(body, out byte[] degradedBody))
+            {
+                response.Dispose();
+                body = degradedBody;
+                paramDegraded = true;
+                attempt--;
+                continue;
+            }
             if (retry && RetryDelay(response,attempt) is { } wait)
             {
                 response.Dispose();

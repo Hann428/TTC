@@ -86,6 +86,7 @@
         <WrapPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" VerticalAlignment="Center">
          <CheckBox x:Name="Remember" Content="{local:UiText Assistant.RememberKey}" Foreground="{DynamicResource ThemeText}" VerticalAlignment="Center" Margin="0,0,12,4"/>
          <CheckBox x:Name="Streaming" Content="{local:UiText Assistant.Streaming}" Foreground="{DynamicResource ThemeText}" VerticalAlignment="Center" Margin="0,0,12,4" ToolTip="{local:UiText Assistant.StreamingHint}"/>
+         <Button x:Name="TestConnectionButton" Content="{local:UiText Assistant.TestConnection}" Click="TestConnection_Click" ToolTip="{local:UiText Assistant.TestConnectionHint}" Padding="10,4" MinHeight="28"/>
          <Button x:Name="SaveProfileButton" Style="{StaticResource PrimaryActionButton}" Content="{local:UiText Assistant.SaveProfile}" Click="Save_Click" Padding="12,4" MinHeight="28"/>
         </WrapPanel>
         <Expander x:Name="ConnectionAdvancedExpander" Grid.Row="2" Grid.ColumnSpan="4" Header="{local:UiText Assistant.AdvancedConnection}" Foreground="{DynamicResource ThemeMuted}" IsExpanded="False" Margin="0,4,0,0">
@@ -97,6 +98,9 @@
             <ComboBoxItem><TextBlock Text="{local:UiText Assistant.DeepSeekProtocol}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem>
             <ComboBoxItem><TextBlock Text="{local:UiText Assistant.GenericProtocol}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem>
             <ComboBoxItem><TextBlock Text="{local:UiText Assistant.EffortProtocol}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem>
+            <ComboBoxItem><TextBlock Text="{local:UiText Assistant.AnthropicProtocol}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem>
+            <ComboBoxItem><TextBlock Text="{local:UiText Assistant.GeminiProtocol}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem>
+            <ComboBoxItem><TextBlock Text="{local:UiText Assistant.AzureProtocol}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem>
            </ComboBox>
            <TextBlock Text="{local:UiText Assistant.Thinking}" VerticalAlignment="Center" Margin="0,0,8,4"/>
            <ComboBox x:Name="Thinking" AutomationProperties.Name="{local:UiText Assistant.ThinkingMode}" MinWidth="104" SelectedIndex="0" Foreground="{DynamicResource ThemeText}" SelectionChanged="SelectionSettings_Changed" Margin="0,0,12,4">

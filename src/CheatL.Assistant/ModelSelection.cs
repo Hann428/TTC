@@ -13,11 +13,11 @@ public static class ModelSelection
     public const int MaxCatalogModels = 4096;
 
     public static bool IsDeepSeek(AiConnection connection)=>connection.ParameterProtocol=="deepseek" || connection.ParameterProtocol=="auto" && Uri.TryCreate(connection.Endpoint,UriKind.Absolute,out var uri) && uri.Host.Equals("api.deepseek.com",StringComparison.OrdinalIgnoreCase);
-    public static bool SupportsReasoningEffort(AiConnection connection)=>IsDeepSeek(connection) || connection.ParameterProtocol=="openai_effort";
-    public static string Description(AiConnection c)=>$"请求模型：{c.Model}；思考：{(c.Thinking switch{"enabled"=>"开启","disabled"=>"关闭",_=>"服务默认"})}；推理档位：{(c.Thinking=="disabled"?"不适用":c.Effort switch{"low"=>"低","high"=>"高","max"=>"最高",_=>"服务默认"})}";
+    public static bool SupportsReasoningEffort(AiConnection connection)=>VendorProtocolAdapters.ResolveProtocol(connection) is AiWireProtocol.DeepSeek or AiWireProtocol.OpenAiEffort or AiWireProtocol.Anthropic or AiWireProtocol.Gemini or AiWireProtocol.AzureOpenAi;
+    public static string Description(AiConnection c)=>$"请求模型：{c.Model}；协议：{VendorProtocolAdapters.ProtocolDisplayName(VendorProtocolAdapters.ResolveProtocol(c))}；思考：{(c.Thinking switch{"enabled"=>"开启","disabled"=>"关闭",_=>"服务默认"})}；推理档位：{(c.Thinking=="disabled"?"不适用":c.Effort switch{"low"=>"低","high"=>"高","max"=>"最高",_=>"服务默认"})}";
     public static void Validate(AiConnection c)
     {
-        if(c.ParameterProtocol is not ("auto" or "generic" or "deepseek" or "openai_effort") || c.Thinking is not ("default" or "enabled" or "disabled") || c.Effort is not ("default" or "low" or "high" or "max"))throw new ArgumentException("模型参数选项不支持。");
+        if(c.ParameterProtocol is not ("auto" or "generic" or "deepseek" or "openai_effort" or "anthropic" or "gemini" or "azure") || c.Thinking is not ("default" or "enabled" or "disabled") || c.Effort is not ("default" or "low" or "high" or "max"))throw new ArgumentException("模型参数选项不支持。");
         if(!SupportsReasoningEffort(c) && (c.Thinking!="default" || c.Effort!="default"))throw new ArgumentException("此服务尚未确认思考参数协议；请使用服务默认，或明确选择兼容参数协议。");
         if(c.Thinking!="enabled" && c.Effort!="default")throw new ArgumentException("只有明确开启思考时才设置推理档位。");
     }
@@ -59,14 +59,30 @@ public static class ModelSelection
     public static async Task<AiModelCatalog> ListCatalogAsync(AiConnection connection,CancellationToken token,HttpMessageHandler? handler=null)
     {
         var endpoint=connection.Validate(requireModel:false);
+        var protocol=VendorProtocolAdapters.ResolveProtocol(connection);
         using var cancel=CancellationTokenSource.CreateLinkedTokenSource(token);cancel.CancelAfter(TimeSpan.FromSeconds(15));
+        if(protocol is AiWireProtocol.Anthropic or AiWireProtocol.Gemini or AiWireProtocol.AzureOpenAi)
+        {
+            try
+            {
+                return await VendorProtocolAdapters.ListNativeModelsAsync(protocol,connection,endpoint,cancel.Token,handler).ConfigureAwait(false);
+            }
+            catch(OperationCanceledException) when(!token.IsCancellationRequested){throw new AiFailure("AI-MODELS-TIMEOUT","模型列表读取超过15秒，可手动重试或手填模型。");}
+            catch(Exception ex) when(ex is HttpRequestException or IOException){throw new AiFailure("AI-MODELS-NETWORK","模型列表连接失败，请核对网络和证书；可继续手填模型。");}
+            catch(JsonException){throw new AiFailure("AI-MODELS-PROTOCOL","模型列表格式不支持；可继续手填模型。");}
+        }
         using var http=new HttpClient(new ResponseLimitHandler(handler??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseProxy=!AiConnection.IsLoopbackOrPrivateLan(endpoint)}, maxBytes: CatalogByteLimit)){Timeout=Timeout.InfiniteTimeSpan};
         using var request=new HttpRequestMessage(HttpMethod.Get,new Uri(endpoint,"models"));
         if(connection.Key.Length>0)request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",connection.Key);
         try
         {
             using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,cancel.Token);
-            if(!response.IsSuccessStatusCode)throw new AiFailure("AI-MODELS-HTTP-"+(int)response.StatusCode,"模型列表读取失败；请核对服务地址、密钥及/models支持情况，可继续手填模型。没有自动重试或切换服务。");
+            if(!response.IsSuccessStatusCode)
+            {
+                string errBody = await VendorProtocolAdapters.SafeReadShortErrorAsync(response, cancel.Token).ConfigureAwait(false);
+                throw new AiFailure("AI-MODELS-HTTP-"+(int)response.StatusCode,
+                    VendorProtocolAdapters.ClassifySafeHttpFailure((int)response.StatusCode, errBody) + "（仍可继续手填模型。）");
+            }
             using var stream=await response.Content.ReadAsStreamAsync(cancel.Token);using var json=await JsonDocument.ParseAsync(stream,new JsonDocumentOptions{MaxDepth=16},cancel.Token);
             if(json.RootElement.ValueKind!=JsonValueKind.Object || !AssistantProtocol.Unique(json.RootElement) || !json.RootElement.TryGetProperty("data",out var data) || data.ValueKind!=JsonValueKind.Array)throw new AiFailure("AI-MODELS-PROTOCOL","服务未返回可识别的模型列表，可继续手填模型。");
             var models=new List<AiModel>();
@@ -98,14 +114,16 @@ public static class ModelSelection
 
     static readonly (string Token, int Bonus)[] FlagshipChatTokens =
     [
-        ("deepseek-reasoner", 120), ("deepseek-r1", 118), ("deepseek-chat", 116), ("deepseek-v3", 114),
-        ("gpt-5", 118), ("gpt-4.1", 112), ("gpt-4o", 110), ("o4-mini", 108), ("o3", 106),
-        ("claude-opus-4", 116), ("claude-sonnet-4", 115), ("claude-3.7", 110), ("claude-3-7", 110), ("claude-3.5-sonnet", 106), ("claude-3-5-sonnet", 106),
-        ("gemini-2.5-pro", 114), ("gemini-2.5-flash", 112), ("gemini-2.0-flash", 102),
-        ("grok-4", 114), ("grok-3", 108),
-        ("qwen3", 112), ("qwen-max", 108), ("qwen-plus", 106), ("qwen2.5", 102),
-        ("glm-4", 104), ("doubao", 104), ("kimi", 104), ("moonshot", 100),
-        ("llama-4", 98), ("llama-3.3", 94), ("mistral-large", 92)
+        ("deepseek-v4-pro", 126), ("deepseek-v4.1-flash", 124), ("deepseek-flash", 122), ("deepseek-reasoner", 118), ("deepseek-r1", 116), ("deepseek-chat", 112), ("deepseek-v3", 110),
+        ("gpt-6.3", 126), ("gpt-6.2", 124), ("gpt-6-luna", 120), ("gpt-6", 118), ("gpt-5", 114), ("gpt-4.1", 108), ("gpt-4o", 106), ("o4-mini", 106), ("o3", 104),
+        ("claude-opus-4", 124), ("claude-sonnet-4", 122), ("claude-3.7", 110), ("claude-3-7", 110), ("claude-3.5-sonnet", 104),
+        ("gemini-4", 124), ("gemini-3.8", 120), ("gemini-3.5", 116), ("gemini-2.5-pro", 110), ("gemini-2.5-flash", 106),
+        ("grok-5", 124), ("grok-4.7", 122), ("grok-4.3", 118), ("grok-4", 114), ("grok-3", 104),
+        ("qwen4", 122), ("qwen3.8", 118), ("qwen3.5", 114), ("qwen3", 110), ("qwen-max", 106), ("qwen-plus", 104), ("qwen2.5", 100),
+        ("kimi-k3", 120), ("glm-5", 120), ("glm-4.7", 114), ("glm-4", 104),
+        ("doubao-seed-evolving", 120), ("doubao-seed-2", 118), ("doubao", 104),
+        ("minimax-m4", 116), ("minimax-m3", 112), ("step-5", 116), ("step-3.7", 112),
+        ("gemma-4", 108), ("gpt-oss-120b", 108), ("gpt-oss-20b", 104), ("llama-4", 104), ("mistral-large", 100)
     ];
 
     static readonly string[] NonChatUtilityTokens =

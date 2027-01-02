@@ -77,13 +77,16 @@ public sealed class AiConnection(string endpoint,string model,string key,bool st
     public Uri Validate(bool requireCredential=true,bool requireModel=true)
     {
         if(!Uri.TryCreate(Endpoint,UriKind.Absolute,out var uri) || uri.Scheme is not ("https" or "http")
-            || uri.Scheme=="http" && !IsLoopbackOrPrivateLan(uri) || uri.UserInfo.Length>0 || uri.Query.Length>0 || uri.Fragment.Length>0)
-            throw new ArgumentException("服务地址需为HTTPS基础地址；本机或局域网私网（192.168/10/172.16-31）允许HTTP，不含账号、查询参数或片段。");
+            || uri.Scheme=="http" && !IsLoopbackOrPrivateLan(uri) || uri.UserInfo.Length>0 || uri.Fragment.Length>0
+            || uri.Query.Length>0 && !VendorProtocolAdapters.IsAllowedAzureEndpoint(this, uri))
+            throw new ArgumentException("服务地址需为HTTPS基础地址；本机或局域网私网（192.168/10/172.16-31）允许HTTP，不含账号、非法查询参数或片段。");
         if(uri.AbsolutePath.TrimEnd('/').EndsWith("/chat/completions",StringComparison.OrdinalIgnoreCase) || uri.AbsolutePath.TrimEnd('/').EndsWith("/responses",StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("请填基础地址（通常以/v1结尾），不要填写/chat/completions或/responses。");
         if(requireModel && Model.Length==0 || Model.Length>160 || Model.Any(char.IsControl))throw new ArgumentException("请填写服务支持的模型标识（最多160字符）。");
         if(Key.Length>4096 || Key.Any(char.IsControl) || requireCredential && !IsLoopbackOrPrivateLan(uri) && Key.Length==0)throw new ArgumentException("请在本机密钥框填写API Key；本机或局域网免密服务可留空。");
-        ModelSelection.Validate(this);return new Uri(uri.AbsoluteUri.TrimEnd('/')+"/");
+        ModelSelection.Validate(this);
+        if(uri.Query.Length>0)return uri;
+        return new Uri(uri.AbsoluteUri.TrimEnd('/')+"/");
     }
     public override string ToString()=>"AI connection (credentials omitted)";
 }
@@ -183,6 +186,25 @@ public static class AssistantClient
         disambiguation?.ValidateDraft(draft);
         if(draft.Preview.Length>PreviewLimit)throw new ArgumentException("发送内容超出上限。");
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);deadline.CancelAfter(TimeSpan.FromSeconds(180));
+        int desiredOutputTokens = draft.TtcTableGeneration ? 16384 : 8192;
+        int effectiveOutputTokens = disambiguation != null ? CandidateDisambiguationReply.OutputTokens
+            : draft.StructuredCandidateReview ? CandidateReviewReply.OutputTokens
+            : Math.Min(desiredOutputTokens, Math.Max(2048, draft.ContextTokens / 4));
+        if (!structured && AssistantContextBudget.Estimate(draft.System,draft.User) + effectiveOutputTokens > draft.ContextTokens)
+            throw new ArgumentException("请求超出上下文令牌预算，请缩短输入或减少参考内容。");
+        var wireProtocol = VendorProtocolAdapters.ResolveProtocol(connection);
+        if (!structured && wireProtocol is AiWireProtocol.Anthropic or AiWireProtocol.Gemini or AiWireProtocol.AzureOpenAi)
+        {
+            try
+            {
+                return await VendorProtocolAdapters.SendNativeAsync(
+                    wireProtocol, connection, draft, endpoint, effectiveOutputTokens, progress, deadline.Token, handler).ConfigureAwait(false);
+            }
+            catch(OperationCanceledException) when(!token.IsCancellationRequested){throw new AiFailure("AI-TIMEOUT","请求已超过180秒并停止；可缩短输入后手动重试。服务侧可能已经计费。");}
+            catch(HttpRequestException){throw new AiFailure("AI-NETWORK","连接失败，请检查地址、网络及证书；未自动切换服务。");}
+            catch(Exception ex) when(ex is not (AiFailure or OperationCanceledException or ArgumentException))
+            {throw new AiFailure("AI-PROTOCOL","服务响应无法解析或超过大小上限；请检查兼容协议或关闭流式后重试。");}
+        }
         var terminal = new StreamTerminator();
         HttpMessageHandler bounded = new ResponseLimitHandler(handler??CreateTransport(endpoint, structured), terminal);
         var tools = new ToolResponse(draft.PriorCallIds,connection.Key);
@@ -193,14 +215,8 @@ public static class AssistantClient
         var options=new OpenAIClientOptions{Endpoint=endpoint,RetryPolicy=new ClientRetryPolicy(0),Transport=new HttpClientPipelineTransport(http)};
         using IChatClient client=new OpenAIClient(new ApiKeyCredential(connection.Key.Length==0?"local-no-key":connection.Key),options).GetChatClient(connection.Model).AsIChatClient();
         var messages=new[]{new ChatMessage(ChatRole.System,draft.System),new ChatMessage(ChatRole.User,draft.User)};
-        int desiredOutputTokens = draft.TtcTableGeneration ? 16384 : 8192;
-        int effectiveOutputTokens = disambiguation != null ? CandidateDisambiguationReply.OutputTokens
-            : draft.StructuredCandidateReview ? CandidateReviewReply.OutputTokens
-            : Math.Min(desiredOutputTokens, Math.Max(2048, draft.ContextTokens / 4));
         var chatOptions=new ChatOptions{MaxOutputTokens=effectiveOutputTokens,
             RawRepresentationFactory=_=>ModelSelection.ChatOptions(connection)};
-        if (!structured && AssistantContextBudget.Estimate(draft.System,draft.User) + chatOptions.MaxOutputTokens > draft.ContextTokens)
-            throw new ArgumentException("请求超出上下文令牌预算，请缩短输入或减少参考内容。");
         if(disambiguation != null)
         {
             chatOptions.ResponseFormat = disambiguation.Format;
@@ -267,11 +283,12 @@ public static class AssistantClient
             return new(AssistantProtocol.Redact(result,connection.Key,streaming:limited),limited,reportedModel);
         }
         catch(OperationCanceledException) when(!token.IsCancellationRequested){throw new AiFailure("AI-TIMEOUT","请求已超过180秒并停止；可缩短输入后手动重试。服务侧可能已经计费。");}
-        catch(ClientResultException ex){throw new AiFailure("AI-HTTP-"+ex.Status,ex.Status switch{
-            401=>"认证失败（401），请检查密钥与服务地址。",403=>"服务拒绝访问（403），请检查账户权限。",
-            404=>"服务地址或模型不存在（404），请核对基础地址及模型标识。",429=>"请求受限或额度不足（429），请稍后再试或核对服务额度。",
-            >=300 and <400=>"服务要求重定向，已停止；请直接填写最终服务地址。",>=500=>"服务端暂时异常，请稍后再试。",
-            _=>"服务返回错误，请检查协议、模型和参数；服务原始错误未写入日志。"});}
+        catch(ClientResultException ex)
+        {
+            string? rawErr = null;
+            try { rawErr = ex.GetRawResponse()?.Content?.ToString(); } catch { }
+            throw new AiFailure("AI-HTTP-"+ex.Status, VendorProtocolAdapters.ClassifySafeHttpFailure(ex.Status, rawErr));
+        }
         catch(HttpRequestException){throw new AiFailure("AI-NETWORK","连接失败，请检查地址、网络及证书；未自动切换服务。");}
         catch(Exception ex) when(ex is not (AiFailure or OperationCanceledException or ArgumentException))
         {throw new AiFailure("AI-PROTOCOL","服务响应无法解析或超过大小上限；请检查兼容协议或关闭流式后重试。");}

@@ -135,9 +135,24 @@ public partial class AssistantPanel
         store?.SaveWebCompanionPreference(recentWebSiteId, null, preset.Id);
         RefreshSmartOrderingForCurrentLocale();
         ApplyConnection(AiProviderPresets.CreateConnection(preset), preset.DisplayName);
+        if (preset.SuggestedModels.Count > 0)
+        {
+            bool prevLoading = loading;
+            loading = true;
+            try
+            {
+                Model.ItemsSource = preset.SuggestedModels;
+                Model.Text = preset.DefaultModel;
+            }
+            finally { loading = prevLoading; }
+        }
+        string regionTag = string.IsNullOrWhiteSpace(preset.RegionNote) ? "" : $" · {preset.RegionNote}";
+        string modelTip = preset.SuggestedModels.Count > 1
+            ? $"（下拉已预置高性价比/强推理模型：{string.Join(" / ", preset.SuggestedModels)}）"
+            : $"（{preset.DefaultModel}）";
         AiStatus.Text = preset.RequiresKey
-            ? $"已填入 {preset.DisplayName} 预设（{preset.Endpoint} · {preset.DefaultModel}）；已保存配置未改动。请粘贴你的 API Key，核对后点「保存当前配置」。"
-            : $"已填入 {preset.DisplayName} 预设（{preset.Endpoint} · {preset.DefaultModel}，本机/局域网免 API Key）；已保存配置未改动。可点「获取模型」拉取模型。";
+            ? $"已填入 {preset.DisplayName}{regionTag} {modelTip}；已保存配置未改动。粘贴 API Key 后可点「测试连接」或「保存当前配置」。"
+            : $"已填入 {preset.DisplayName}{regionTag} {modelTip}；已保存配置未改动。可点「测试连接」或「获取模型」。";
     }
 
     void CopyAndOpenWebAi_Click(object sender, RoutedEventArgs e) => RunWebCompanionCopy(openBrowser: true);
