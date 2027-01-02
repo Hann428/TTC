@@ -33,6 +33,8 @@
      <ComboBoxItem Content="1" Tag="1"/>
      <ComboBoxItem Content="2" Tag="2"/>
      <ComboBoxItem Content="3" Tag="3"/>
+     <ComboBoxItem Content="4" Tag="4"/>
+     <ComboBoxItem Content="5" Tag="5"/>
     </ComboBox>
     <TextBlock Text="{local:UiText PtrScan.OffsetLabel}" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center" Margin="0,0,6,4"/>
     <ComboBox x:Name="MaxOffsetBox" Width="88" SelectedIndex="1" Margin="0,0,10,4"
@@ -60,23 +62,26 @@
              AlternatingRowBackground="{DynamicResource ThemeRaised}" Foreground="{DynamicResource ThemeText}"
              BorderThickness="0" SelectionChanged="ResultsGrid_SelectionChanged" MouseDoubleClick="ResultsGrid_MouseDoubleClick">
     <DataGrid.Columns>
-     <DataGridTextColumn Header="{local:UiText PtrScan.ColDepth}" Binding="{Binding Depth}" Width="58"/>
-     <DataGridTextColumn Header="{local:UiText PtrScan.ColBase}" Binding="{Binding BaseExpression}" Width="1.2*" MinWidth="145"/>
-     <DataGridTextColumn Header="{local:UiText PtrScan.ColOffsets}" Binding="{Binding OffsetChainText}" Width="0.9*" MinWidth="105"/>
-     <DataGridTextColumn Header="{local:UiText PtrScan.ColExpr}" Binding="{Binding FullExpression}" Width="1.8*" MinWidth="200"/>
+     <DataGridTextColumn Header="{local:UiText PtrScan.ColDepth}" Binding="{Binding Depth}" Width="52"/>
+     <DataGridTextColumn Header="{local:UiText PtrScan.ColBase}" Binding="{Binding BaseExpression}" Width="1.2*" MinWidth="135"/>
+     <DataGridTextColumn Header="{local:UiText PtrScan.ColOffsets}" Binding="{Binding OffsetChainText}" Width="0.85*" MinWidth="96"/>
+     <DataGridTextColumn Header="{local:UiText PtrScan.ColCurrent}" Binding="{Binding LiveValue}" Width="0.65*" MinWidth="70"/>
+     <DataGridTextColumn Header="{local:UiText PtrScan.ColExpr}" Binding="{Binding FullExpression}" Width="1.6*" MinWidth="175"/>
     </DataGrid.Columns>
    </DataGrid>
   </Border>
 
   <WrapPanel Grid.Row="3" Margin="0,10,0,0">
-   <Button x:Name="AddToTtcButton" DockPanel.Dock="Left" Content="{local:UiText PtrScan.AddToTtc}"
-           Click="AddToTtc_Click" IsEnabled="False" Padding="14,5"
+   <Button x:Name="AddToTtcButton" Content="{local:UiText PtrScan.AddToTtc}"
+           Click="AddToTtc_Click" IsEnabled="False" Padding="12,5" Margin="0,0,6,4"
            Background="{DynamicResource ThemeRaised}" Foreground="{DynamicResource ThemeText}" BorderBrush="{DynamicResource ThemeAccent}" FontWeight="SemiBold"/>
    <Button x:Name="LoadPin" Content="{local:UiText Pin.Load}" ToolTip="{local:UiText Pin.LoadHint}"
-           Click="Pack_Click" Margin="6,0" Padding="8,5"/>
+           Click="Pack_Click" Margin="0,0,6,4" Padding="8,5"/>
    <Button x:Name="SavePin" Content="{local:UiText Pin.Save}" ToolTip="{local:UiText Pin.SaveHint}"
-           Click="Pack_Click" IsEnabled="False" Margin="0,0,6,0" Padding="8,5"/>
-   <Button Content="{local:UiText Trouble.Close}" IsCancel="True" Click="Close_Click" Padding="12,5"/>
+           Click="Pack_Click" IsEnabled="False" Margin="0,0,6,4" Padding="8,5"/>
+   <Button x:Name="SavePtrsButton" Content="{local:UiText PtrScan.SavePtrs}" Click="SavePtrs_Click" IsEnabled="False" Margin="0,0,6,4" Padding="8,5"/>
+   <Button x:Name="LoadPtrsButton" Content="{local:UiText PtrScan.LoadPtrs}" Click="LoadPtrs_Click" Margin="0,0,6,4" Padding="8,5"/>
+   <Button Content="{local:UiText Trouble.Close}" IsCancel="True" Click="Close_Click" Margin="0,0,0,4" Padding="12,5"/>
   </WrapPanel>
  </Grid>
 </Window>

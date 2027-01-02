@@ -34,13 +34,13 @@ internal static partial class XmlSaveReader
             foreach (var edit in changes.OrderBy(e=>e.Offset))
             {
                 if (edit.Offset < cursor || edit.Offset > data.Length-edit.Length ||
-                    result.Length + edit.Offset-cursor + edit.Replacement.Length > 16*1024*1024)
+                    result.Length + edit.Offset-cursor + edit.Replacement.Length > SaveFormatDetector.MaximumBytes)
                     throw Invalid("JSON 修改范围重叠或超限。");
                 result.Write(data.AsSpan(cursor,edit.Offset-cursor));
                 result.Write(edit.Replacement);
                 cursor = edit.Offset+edit.Length;
             }
-            if (result.Length + data.Length-cursor > 16*1024*1024) throw Invalid("输出超限。");
+            if (result.Length + data.Length-cursor > SaveFormatDetector.MaximumBytes) throw Invalid("输出超限。");
             result.Write(data.AsSpan(cursor));
             return result.ToArray();
         }
@@ -148,7 +148,7 @@ internal static partial class XmlSaveReader
         {
             var (start,end,cdata)=Content(e);
             byte[] data=SaveFormatDetector.Utf8.GetBytes(text);
-            if (data.Length > 1024*1024) throw Invalid("单个偏好项的 JSON 超限。");
+            if (data.Length > 8*1024*1024) throw Invalid("单个偏好项的 JSON 超限。");
             var json=JsonSaveReader.Read(data);
             if (json.Format != SaveFormat.Json || json.Fields.Count==0) throw Invalid("JSON 类型或结构不受支持。");
             var map = encoded ? null : Positions(text,start,end,cdata,data.Length);

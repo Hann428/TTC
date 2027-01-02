@@ -76,7 +76,35 @@
    <DataGrid Grid.Row="4" x:Name="CustomTableGrid" AutomationProperties.Name="{local:UiText Table.Title}"
              AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
              SelectionMode="Extended" SelectionUnit="FullRow" HeadersVisibility="Column" ColumnHeaderStyle="{StaticResource TableColumnHeader}"
-             GridLinesVisibility="Horizontal" Background="{DynamicResource ThemeSurface}" BorderThickness="0">
+             GridLinesVisibility="Horizontal" Background="{DynamicResource ThemeSurface}" BorderThickness="0"
+             PreviewKeyDown="CustomTableGrid_PreviewKeyDown">
+    <DataGrid.ContextMenu>
+     <ContextMenu Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeText}" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="1">
+      <MenuItem Tag="apply" Header="{local:UiText Table.CtxApply}" Click="ContextMenu_Click"/>
+      <MenuItem Tag="lock" Header="{local:UiText Table.CtxToggleLock}" Click="ContextMenu_Click"/>
+      <Separator/>
+      <MenuItem Header="{local:UiText Table.CtxChangeType}">
+       <MenuItem Tag="type:Byte" Header="Byte" Click="ContextMenu_Click"/>
+       <MenuItem Tag="type:Int16" Header="Int16" Click="ContextMenu_Click"/>
+       <MenuItem Tag="type:UInt16" Header="UInt16" Click="ContextMenu_Click"/>
+       <MenuItem Tag="type:Int32" Header="Int32" Click="ContextMenu_Click"/>
+       <MenuItem Tag="type:Int64" Header="Int64" Click="ContextMenu_Click"/>
+       <MenuItem Tag="type:Float32" Header="Float32" Click="ContextMenu_Click"/>
+       <MenuItem Tag="type:Float64" Header="Float64" Click="ContextMenu_Click"/>
+      </MenuItem>
+      <MenuItem Header="{local:UiText Table.CtxLockMode}">
+       <MenuItem Tag="lockmode:Fixed" Header="{local:UiText Ce.LockFixed}" Click="ContextMenu_Click"/>
+       <MenuItem Tag="lockmode:AllowIncrease" Header="{local:UiText Ce.LockAllowInc}" Click="ContextMenu_Click"/>
+       <MenuItem Tag="lockmode:AllowDecrease" Header="{local:UiText Ce.LockAllowDec}" Click="ContextMenu_Click"/>
+      </MenuItem>
+      <Separator/>
+      <MenuItem Tag="mem-preview" Header="{local:UiText Table.CtxMemPreview}" Click="ContextMenu_Click"/>
+      <MenuItem Tag="ptr-scan" Header="{local:UiText Table.CtxPtrScan}" Click="ContextMenu_Click"/>
+      <MenuItem Tag="copy-row" Header="{local:UiText Table.CtxCopyAddr}" Click="ContextMenu_Click"/>
+      <Separator/>
+      <MenuItem Tag="remove" Header="{local:UiText Table.CtxRemove}" Click="ContextMenu_Click"/>
+     </ContextMenu>
+    </DataGrid.ContextMenu>
     <DataGrid.RowStyle>
      <Style TargetType="DataGridRow">
       <Style.Triggers>
@@ -116,12 +144,13 @@
                  ToolTip="{Binding LockHint}" AutomationProperties.Name="{local:UiFormat Table.LockName, Label}"/>
       </DataTemplate></DataGridTemplateColumn.CellTemplate>
      </DataGridTemplateColumn>
-     <DataGridTextColumn Header="{local:UiText Table.CustomName}" Binding="{Binding Label}" Width="*" MinWidth="116">
+     <DataGridTextColumn Header="{local:UiText Table.CustomName}" Binding="{Binding Label}" Width="*" MinWidth="110">
       <DataGridTextColumn.EditingElementStyle><Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
        <Setter Property="MaxLength" Value="120"/>
       </Style></DataGridTextColumn.EditingElementStyle>
      </DataGridTextColumn>
-     <DataGridTextColumn Header="{local:UiText Table.Group}" Binding="{Binding Group}" Width="*" MinWidth="74">
+     <DataGridTextColumn Header="{local:UiText Table.Address}" Binding="{Binding AddressText, Mode=OneWay}" Width="*" MinWidth="96" IsReadOnly="True"/>
+     <DataGridTextColumn Header="{local:UiText Table.Group}" Binding="{Binding Group}" Width="0.75*" MinWidth="66">
       <DataGridTextColumn.EditingElementStyle><Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
        <Setter Property="MaxLength" Value="{x:Static core:CustomTablePack.MaximumGroupLength}"/>
       </Style></DataGridTextColumn.EditingElementStyle>

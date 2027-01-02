@@ -21,7 +21,7 @@ internal sealed class MultiSaveZip(byte[] source)
     {
         end=SingleSaveZip.FindEndRecord(source);
         int n=U16(source,end+10);
-        Check(n is >=2 and <=128 && U16(source,end+4)==0 && U16(source,end+6)==0 && U16(source,end+8)==n);
+        Check(n is >=2 and <=512 && U16(source,end+4)==0 && U16(source,end+6)==0 && U16(source,end+8)==n);
         int central=checked((int)U32(source,end+16));
         Check(central>=30 && central<end && U32(source,end+12)==end-central);
         members.EnsureCapacity(n);
@@ -90,22 +90,28 @@ internal sealed class MultiSaveZip(byte[] source)
                 Check(!plain.AsSpan().StartsWith("PK\x03\x04"u8) && !plain.AsSpan().StartsWith("RSCC"u8));
                 if (SaveFormatDetector.UnsupportedArchive(plain)!=null)
                     throw Invalid("存档里还有不支持的压缩包，只能查看。");
-                if (!Identify(plain,ext))
-                    layout=ParsePlain(plain,name);
-                else if (ext is "" or ".pickle" or ".pkl")
+                try
                 {
-                    layout=ZlibPickle(plain,ref total);
+                    if (!Identify(plain,ext))
+                        layout=ParsePlain(plain,name);
+                    else if (ext is "" or ".pickle" or ".pkl")
+                    {
+                        layout=ZlibPickle(plain,ref total);
+                    }
+                }
+                catch (InvalidDataException) when (!declared && !Path.GetFileName(name).Equals("log", StringComparison.OrdinalIgnoreCase))
+                {
+                    layout = null;
                 }
                 if (Path.GetFileName(name).Equals("log",StringComparison.OrdinalIgnoreCase) && layout?.Format!=SaveFormat.Pickle)
                     throw Invalid("无法核对进度内容，已保留原件。");
+                Check(!declared || (layout != null && layout.Slots.Count>0));
                 if (layout != null && layout.Slots.Count>0)
                 {
                     var prefix="/"+name;
                     var children=MountAll(layout.Fields,layout,prefix,members.Count);
                     fields.Add(tree.Branch(prefix,name,layout.Format.ToString(),children));
                 }
-                else if (declared)
-                    Check(layout is { Payload.Length: > 0 });
             }
             members.Add(new(name,local,stop,at,length,layout == null ? null : archive,layout));
         }

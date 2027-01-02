@@ -23,7 +23,7 @@ public sealed partial class Scanner
                 wasSearching = !disposed && exactSearching;
             }
             if (!wasSearching) return false;
-            await StopWorkerAsync();
+            await StopScanWorkerOnlyAsync();
             return true;
         }
         finally { lifecycle.Release(); }
@@ -37,6 +37,7 @@ public sealed partial class Scanner
         IReadOnlyList<MemoryRegion>? scope,
         List<ExactHit> found,
         List<ulong>? actualBits,
+        ref ExactHitSpillWriter? spillWriter,
         ref bool incompleteCoverage,
         ref long scannedBytes,
         ref long? totalBytes,
@@ -89,6 +90,8 @@ public sealed partial class Scanner
 
         var hitLock = new object();
         var merged = new List<(ExactHit Hit, ulong Bits)>(1024);
+        int previewCap = Math.Min(options.MaxCandidates, options.MaxTracked);
+        ExactHitSpillWriter? localSpill = spillWriter;
         int overflowFlag = 0;
         int incompleteFlag = 0;
         long scannedAtomic = 0;
@@ -106,7 +109,7 @@ public sealed partial class Scanner
                 exactProgress = new(totalScanned, planned, clock.Elapsed - started);
                 int matches = Volatile.Read(ref exactMatchCount);
                 if (!exactOverflow)
-                    status = $"全速查找中 · 已检查 {totalScanned / 1048576.0:F1} MiB · 匹配 {matches} · 可随时停止";
+                    status = $"全速查找中 · 已检查 {totalScanned / 1048576.0:F1} MiB · 匹配 {matches:N0} · 可随时停止";
             }
         }
 
@@ -116,22 +119,38 @@ public sealed partial class Scanner
             lock (hitLock)
             {
                 if (overflowFlag != 0) return false;
-                if (merged.Count + local.Count > ExactLimit)
+                if (localSpill == null && merged.Count + local.Count <= ExactLimit)
                 {
-                    int room = Math.Max(0, ExactLimit - merged.Count);
-                    for (int i = 0; i < room; i++) merged.Add(local[i]);
-                    Volatile.Write(ref overflowFlag, 1);
+                    merged.AddRange(local);
                     Volatile.Write(ref exactMatchCount, merged.Count);
-                    lock (gate)
-                    {
-                        exactOverflow = true;
-                        status = "匹配超过262144项，已停止；请换一个较少见的当前值再全范围查找";
-                    }
-                    scanCts.Cancel();
-                    return false;
+                    return true;
                 }
-                merged.AddRange(local);
-                Volatile.Write(ref exactMatchCount, merged.Count);
+                if (localSpill == null)
+                {
+                    localSpill = new ExactHitSpillWriter();
+                    for (int i = 0; i < merged.Count; i++)
+                        localSpill.Append(merged[i].Hit.Address, merged[i].Hit.Kind, merged[i].Bits);
+                    if (merged.Count > previewCap)
+                        merged.RemoveRange(previewCap, merged.Count - previewCap);
+                }
+                for (int i = 0; i < local.Count; i++)
+                {
+                    if (!localSpill.Append(local[i].Hit.Address, local[i].Hit.Kind, local[i].Bits))
+                    {
+                        Volatile.Write(ref overflowFlag, 1);
+                        Volatile.Write(ref exactMatchCount, (int)Math.Min(localSpill.Count, int.MaxValue));
+                        lock (gate)
+                        {
+                            exactOverflow = true;
+                            status = "匹配超过 6,400 万项安全上限，已停止；请换一个较少见的数值";
+                        }
+                        scanCts.Cancel();
+                        return false;
+                    }
+                    if (merged.Count < previewCap)
+                        merged.Add(local[i]);
+                }
+                Volatile.Write(ref exactMatchCount, (int)Math.Min(localSpill.Count, int.MaxValue));
                 return true;
             }
         }
@@ -180,11 +199,11 @@ public sealed partial class Scanner
                                 int32ExactNeedle,
                                 now,
                                 local,
-                                ExactLimit + 1,
+                                int.MaxValue,
                                 scanToken);
 
                             // Check 8-byte seam with immediate preceding contiguous region when applicable.
-                            if (local.Count <= ExactLimit && has8BytePattern && alignment == DefaultExactAlignment && idx > 0)
+                            if (has8BytePattern && alignment == DefaultExactAlignment && idx > 0)
                             {
                                 var prev = regions[idx - 1];
                                 if (prev.Length >= 4 && region.Length >= 4
@@ -313,6 +332,7 @@ public sealed partial class Scanner
             }
         }
 
+        spillWriter = localSpill;
         scannedBytes = Volatile.Read(ref scannedAtomic);
         if (incompleteFlag != 0) incompleteCoverage = true;
         if (overflowFlag != 0)

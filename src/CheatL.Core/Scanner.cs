@@ -15,6 +15,7 @@ public sealed partial class Scanner : IAsyncDisposable
     readonly PriorityQueue<Candidate, (int Tier, double RefreshOrder, int Evidence, int Pairs, int Score, int Order)> trackingQueue = new();
     readonly Stopwatch clock = Stopwatch.StartNew();
     CancellationTokenSource? cancellation;
+    CancellationTokenSource? lockCancellation;
     Task? worker;
     Task? lockWorker;
     bool disposed;
@@ -46,13 +47,13 @@ public sealed partial class Scanner : IAsyncDisposable
         try
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            await StopWorkerAsync();
+            await StopScanWorkerOnlyAsync();
             if (offset < 0) throw new ArgumentOutOfRangeException(nameof(offset));
             lock (gate)
             {
                 ClearUnknownSnapshotLocked();
                 exactUndoHistory.Clear();
-                trackingStarted=nextReadDue=clock.Elapsed.TotalSeconds;exactHits=null; exactActualBits=null; exactDisplayedIds=null; exactComplete=false; exactVisited=0; exactProgress=null; exactOverflow=false; exactMatchCount=0; ClearUnconfirmedCandidates(); suppressed.Clear(); snapshotBytes = readBytes = failures = 0; windowOffset = offset; running = discoveryOpen = true; status = "正在建立轮换观察基线…"; }
+                trackingStarted=nextReadDue=clock.Elapsed.TotalSeconds;exactHits=null; exactActualBits=null; exactDisplayedIds=null; exactComplete=false; exactVisited=0; exactProgress=null; exactOverflow=false; exactTruncated=false; exactQueryKind=ExactQueryKind.None; exactMatchCount=0; ClearUnconfirmedCandidates(); suppressed.Clear(); snapshotBytes = readBytes = failures = 0; windowOffset = offset; running = discoveryOpen = true; status = "正在建立轮换观察基线…"; }
             StartWorker(token => RunAsync(scope, token));
         }
         finally { lifecycle.Release(); }
@@ -65,7 +66,18 @@ public sealed partial class Scanner : IAsyncDisposable
         cancellation = new();
         var token = cancellation.Token;
         worker = Task.Run(() => run(token));
-        lockWorker = Task.Run(() => RunLockPulseAsync(token));
+        lock (gate) EnsureLockWorkerRunningLocked();
+    }
+
+    void EnsureLockWorkerRunningLocked()
+    {
+        if (disposed || !memory.IsAlive) return;
+        if (lockWorker != null && !lockWorker.IsCompleted && lockCancellation != null && !lockCancellation.IsCancellationRequested)
+            return;
+        lockCancellation?.Dispose();
+        lockCancellation = new();
+        var lockToken = lockCancellation.Token;
+        lockWorker = Task.Run(() => RunLockPulseAsync(lockToken));
     }
 
     public async Task StopAsync()
@@ -89,7 +101,7 @@ public sealed partial class Scanner : IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             if (running && firstWindowReady) return;
-            await StopWorkerAsync();
+            await StopScanWorkerOnlyAsync();
             lock (gate)
             {
                 trackingStarted = nextReadDue = clock.Elapsed.TotalSeconds;
@@ -149,9 +161,44 @@ public sealed partial class Scanner : IAsyncDisposable
         catch (OperationCanceledException) { }
     }
 
+    async Task StopScanWorkerOnlyAsync()
+    {
+        cancellation?.Cancel();
+        Exception? firstFailure = null;
+        try
+        {
+            if (worker != null)
+            {
+                try { await worker; }
+                catch (OperationCanceledException) { }
+                catch (Exception ex) { firstFailure = ex; }
+            }
+        }
+        finally
+        {
+            cancellation?.Dispose();
+            cancellation = null;
+            worker = null;
+            lock (gate)
+            {
+                running = firstWindowReady = false;
+                exactSearching = false;
+                bisectFrozenBytes.Clear();
+                if (!memory.IsAlive || disposed)
+                {
+                    foreach (var candidate in candidates.Values)
+                        candidate.LockedBytes = null;
+                }
+            }
+        }
+        if (firstFailure != null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(firstFailure).Throw();
+    }
+
     async Task StopWorkerAsync()
     {
         cancellation?.Cancel();
+        lockCancellation?.Cancel();
         Exception? firstFailure = null;
         try
         {
@@ -172,6 +219,8 @@ public sealed partial class Scanner : IAsyncDisposable
         {
             cancellation?.Dispose();
             cancellation = null;
+            lockCancellation?.Dispose();
+            lockCancellation = null;
             worker = null;
             lockWorker = null;
             lock (gate)
@@ -421,8 +470,15 @@ public sealed partial class Scanner : IAsyncDisposable
             {
                 running = false;
                 bisectFrozenBytes.Clear();
-                if (targetExited && !token.IsCancellationRequested) status = "进程已退出 · 已停止写入";
-                foreach (var c in candidates.Values) c.LockedBytes = null;
+                if (targetExited && !token.IsCancellationRequested)
+                {
+                    status = "进程已退出 · 已停止写入";
+                    foreach (var c in candidates.Values) c.LockedBytes = null;
+                }
+                else if (!memory.IsAlive || disposed)
+                {
+                    foreach (var c in candidates.Values) c.LockedBytes = null;
+                }
             }
             blocks.Clear(); Interlocked.Exchange(ref snapshotBytes, 0);
             if (!ReferenceEquals(active,regions)) active.Dispose();
@@ -543,7 +599,7 @@ public sealed partial class Scanner : IAsyncDisposable
                 bool hasPendingWork;
                 lock (gate)
                 {
-                    if (!running) break;
+                    if (disposed) break;
                     hasPendingWork = bisectFrozenBytes.Count > 0 || candidates.Values.Any(c => c.LockedBytes != null);
                 }
                 if (!hasPendingWork)
@@ -558,11 +614,28 @@ public sealed partial class Scanner : IAsyncDisposable
                 bool alive;
                 lock (gate)
                 {
-                    if (!running) break;
+                    if (disposed) break;
                     alive = PulseLockedCandidatesLocked(buffer, clock.Elapsed.TotalSeconds, pulseModules, out hasAnyLocked);
                 }
                 if (!alive) break;
                 await Task.Delay(hasAnyLocked ? 2 : 50, token);
+            }
+            if (!memory.IsAlive || disposed)
+            {
+                lock (gate)
+                {
+                    if (!memory.IsAlive && !disposed)
+                    {
+                        RetireExactSearch();
+                        running = false;
+                        firstWindowReady = false;
+                        exactSearching = false;
+                        status = "进程已退出 · 已停止写入";
+                    }
+                    bisectFrozenBytes.Clear();
+                    foreach (var c in candidates.Values) c.LockedBytes = null;
+                }
+                try { cancellation?.Cancel(); } catch (ObjectDisposedException) { }
             }
         }
         catch (OperationCanceledException) { }
@@ -861,8 +934,18 @@ public sealed partial class Scanner : IAsyncDisposable
         return true;
     }
     public static string Key(ulong address, NumberKind kind) => $"{address:X}:{kind}";
+    public int CountHiddenByNoise(bool groupTypes = false, bool includeLowPriority = true,
+        ScanCandidateFilter? filter = null, HudNumericEvidence? hud = null)
+    {
+        if (filter == null || !filter.HideNoise) return 0;
+        var withoutNoise = filter with { HideNoise = false };
+        int shown = Views(groupTypes, null, includeLowPriority, filter, hud, maxRows: 4096).Count;
+        int unhidden = Views(groupTypes, null, includeLowPriority, withoutNoise, hud, maxRows: 4096).Count;
+        return Math.Max(0, unhidden - shown);
+    }
+
     public IReadOnlyList<CandidateView> Views(bool groupTypes=false, string? preferredId=null, bool includeLowPriority=true,
-        ScanCandidateFilter? filter=null, HudNumericEvidence? hud=null)
+        ScanCandidateFilter? filter=null, HudNumericEvidence? hud=null, int maxRows = 128)
     {
         lock (gate)
         {
@@ -896,24 +979,40 @@ public sealed partial class Scanner : IAsyncDisposable
                         || (fresh && Numbers.Format(c.LastBytes, c.Kind).Contains(keyword, StringComparison.OrdinalIgnoreCase)));
             }
 
+            int takeLimit = Math.Max(1, maxRows);
             return groups.Where(group => includeLowPriority || group.Any(c => c.Preferred || Hud(c) != null))
                 .Select(group => (Group: group, Match: group.FirstOrDefault(MatchesFilter)))
-                .Where(row => row.Match != null).Take(128).Select(row =>
+                .Where(row => row.Match != null).Take(takeLimit).Select(row =>
             {
                 // Presentation filters must not erase alternate interpretations of a grouped value.
                 var group = row.Group;
                 var c = group.FirstOrDefault(x => x.Id == preferredId
                     && (filter?.RequiresCurrentSample != true || MatchesFilter(x))) ?? row.Match!;
                 var anchor = Hud(c);
+                string loc = MemoryContextInspector.FormatLocation(memory, c.Address);
+                bool isStatic = loc.Contains("+0x", StringComparison.Ordinal);
+                bool justChanged = c.LastChange is { } lc && (now - lc.After.Time) <= 1.5;
+                string firstVal = c.History.All().FirstOrDefault()?.Text ?? (c.LastBytes.Length > 0 ? Numbers.Format(c.LastBytes, c.Kind) : "—");
+                string prevVal = c.LastChange?.Before.Text ?? firstVal;
                 return new CandidateView(
                 c.Id, c.Name, Before(c,3), Before(c,1), !HasFreshRead(c, now) ? "— 采样过期" : Numbers.Format(c.LastBytes, c.Kind),
-                c.Invalid ? "失效" : c.RequiresReconfirmation ? "读数已恢复 · 待重新确认" : c.LockedBytes != null ? "锁定中（高频 16ms）" : c.Verified ? "效果已确认" : c.TrialWritten ? "待确认实际效果" : c.Confirmed ? "已确认数值 · 可应用" : "候选",
+                c.Invalid ? "失效" : c.RequiresReconfirmation ? "读数已恢复 · 待重新确认" : c.LockedBytes != null ? "锁定中（高频 2ms）" : c.Verified ? "效果已确认" : c.TrialWritten ? "已写入" : c.Confirmed ? "已加入 · 可直接应用/锁定" : "候选",
                 (anchor == null ? "" : HudNumericEvidence.Describe(anchor) + " · ") + c.Evidence
                     + (!c.Confirmed && arithmeticNoise.Contains(c.Address) ? " · 疑似等差/帧坐标序列（已自动降权）" : "")
-                    +(group.Length>1?"；同地址存在多种类型解释，应用前需选择类型":""), $"{string.Join(" / ",group.Select(x=>x.Kind))} · 0x{c.Address:X} · 本次地址", c.Score,
+                    +(group.Length>1?"；同地址存在多种类型解释，默认使用主类型":""), $"{string.Join(" / ",group.Select(x=>x.Kind))} · {loc}", c.Score,
                 c.LastChange is {} change ? $"{change.Before.Text} → {change.After.Text}（{now-change.After.Time:F1}s前采到）" : "— 尚无变化",
                 group.Select(x => new CandidateType(x.Id, x.RequiresReconfirmation ? $"{x.Kind} · 待重新确认" : x.Kind.ToString())).ToArray())
-                { RequiresReconfirmation = c.RequiresReconfirmation, HudPriority = anchor?.ConfidenceWeight ?? 0, HudToken = anchor?.DisplayToken };
+                {
+                    RequiresReconfirmation = c.RequiresReconfirmation,
+                    HudPriority = anchor?.ConfidenceWeight ?? 0,
+                    HudToken = anchor?.DisplayToken,
+                    Address = c.Address,
+                    Location = loc,
+                    IsStaticAddress = isStatic,
+                    ValueJustChanged = justChanged,
+                    PreviousValue = prevVal,
+                    FirstValue = firstVal
+                };
             }).ToArray();
         }
     }
@@ -1527,11 +1626,11 @@ public sealed partial class Scanner : IAsyncDisposable
             throw new InvalidOperationException("数值已变化，请等待下一次刷新后重试。");
         var priorBytes = readback.ToArray();
 
+        if (!memory.Write(liveAddress, target))
+            throw new InvalidOperationException("写入失败；可能需要以管理员身份重新运行工具。");
         candidate.LockedBytes = null;
         if (!candidate.AdaptivePromoted)
             candidate.Verified = candidate.TrialWritten = false;
-        if (!memory.Write(liveAddress, target))
-            throw new InvalidOperationException("写入失败；可能需要以管理员身份重新运行工具。");
         int mirrorsWritten = SyncMirrorAddressesLocked(candidate, liveAddress, priorBytes, target, isLockPulse: false);
         if (!memory.Read(liveAddress, readback, readback.Length))
         {
@@ -1594,6 +1693,176 @@ public sealed partial class Scanner : IAsyncDisposable
         }
         return writtenCount;
     }
+    /// <summary>
+    /// Direct CE-style explicit manual write: reads live pre-write value for audit, writes target immediately
+    /// without rejecting normal in-game tick drift or requiring prior Confirm/Verify clicks, and reports honest readback.
+    /// Does not forge Verified export status.
+    /// </summary>
+    public DirectWriteResult WriteManualDirect(string id, string value)
+    {
+        lock (gate)
+        {
+            EnsureWritePermittedLocked();
+            var candidate = Get(id);
+            if (!memory.IsAlive)
+                throw new InvalidOperationException("游戏进程已退出，未执行写入。");
+            if (!TryResolveCandidateAddress(candidate, out ulong liveAddress))
+            {
+                candidate.DynamicUnavailable = true;
+                throw new InvalidOperationException("当前目标地址暂不可用，未执行写入。");
+            }
+            candidate.DynamicUnavailable = false;
+            var target = Numbers.Encode(value, candidate.Kind);
+            EnsureNoOverlappingLock(candidate, liveAddress);
+            var priorBytes = new byte[target.Length];
+            if (!memory.Read(liveAddress, priorBytes, priorBytes.Length))
+            {
+                if (candidate.DynamicResolver != null)
+                {
+                    candidate.DynamicUnavailable = true;
+                    throw new InvalidOperationException("当前目标不可读；未执行写入。");
+                }
+                InvalidateCandidateRead(candidate);
+                throw new InvalidOperationException("目标地址当前不可读，未执行写入。");
+            }
+            if (!candidate.Confirmed)
+                ConfirmCandidate(candidate);
+            string priorText = Numbers.Format(priorBytes, candidate.Kind);
+            if (!memory.Write(liveAddress, target))
+                throw new InvalidOperationException("写入失败；可能需要以管理员身份重新运行工具。");
+
+            int mirrorsWritten = SyncMirrorAddressesLocked(candidate, liveAddress, priorBytes, target, isLockPulse: false);
+            var readback = new byte[target.Length];
+            if (!memory.Read(liveAddress, readback, readback.Length))
+            {
+                InvalidateCandidateRead(candidate);
+                candidate.Evidence = "已发出写入，回读失败。";
+                throw new InvalidOperationException(candidate.Evidence);
+            }
+            if (mirrorsWritten > 0 && !readback.AsSpan().SequenceEqual(target))
+            {
+                if (memory.Write(liveAddress, target))
+                    memory.Read(liveAddress, readback, readback.Length);
+            }
+            Observe(candidate, readback, clock.Elapsed.TotalSeconds);
+            bool matched = readback.AsSpan().SequenceEqual(target);
+            if (candidate.LockedBytes != null)
+                candidate.LockedBytes = target;
+            candidate.TrialWritten = true;
+            string targetText = Numbers.Format(target, candidate.Kind);
+            string readbackText = Numbers.Format(readback, candidate.Kind);
+            candidate.Evidence = matched
+                ? (mirrorsWritten > 0 ? $"已写入 {targetText}（同步 {mirrorsWritten} 处镜像，回读一致）" : $"已写入 {targetText}（回读一致）")
+                : $"已写入 {targetText}，当前回读为 {readbackText}（游戏可能动态覆盖，可尝试直接锁定）";
+            return new DirectWriteResult(priorText, targetText, readbackText, matched);
+        }
+    }
+
+    /// <summary>
+    /// Direct CE-style explicit manual freeze/unfreeze: immediately toggles lock without requiring prior Apply or Verify.
+    /// When targetValue is null/whitespace, freezes the live value currently in memory (just like CE Space key).
+    /// </summary>
+    public bool ToggleManualDirectLock(string id, string? targetValue = null, ScalarLockMode mode = ScalarLockMode.Fixed)
+    {
+        lock (gate)
+        {
+            var candidate = Get(id);
+            if (candidate.LockedBytes != null)
+            {
+                candidate.LockedBytes = null;
+                return false;
+            }
+            EnsureWritePermittedLocked();
+            if (!memory.IsAlive)
+                throw new InvalidOperationException("游戏进程已退出，无法锁定。");
+            if (!TryResolveCandidateAddress(candidate, out ulong liveAddress))
+            {
+                candidate.DynamicUnavailable = true;
+                throw new InvalidOperationException("当前目标地址暂不可用，无法锁定。");
+            }
+            candidate.DynamicUnavailable = false;
+            EnsureNoOverlappingLock(candidate, liveAddress);
+            int lockLimit = Math.Max(128, options.MaxTracked);
+            if (candidates.Values.Count(field => field.LockedBytes != null) >= lockLimit)
+                throw new InvalidOperationException($"当前最多同时锁定 {lockLimit} 项。");
+
+            int size = Numbers.Size(candidate.Kind);
+            var liveBytes = new byte[size];
+            if (!memory.Read(liveAddress, liveBytes, size))
+            {
+                InvalidateCandidateRead(candidate);
+                throw new InvalidOperationException("锁定前无法读取目标地址。");
+            }
+            byte[] target = string.IsNullOrWhiteSpace(targetValue)
+                ? liveBytes.ToArray()
+                : Numbers.Encode(targetValue, candidate.Kind);
+            if (!candidate.Confirmed)
+                ConfirmCandidate(candidate);
+            if (!target.AsSpan().SequenceEqual(liveBytes))
+            {
+                if (!memory.Write(liveAddress, target))
+                    throw new InvalidOperationException("锁定写入失败；可能需要以管理员身份重新运行工具。");
+                int mirrors = SyncMirrorAddressesLocked(candidate, liveAddress, liveBytes, target, isLockPulse: false);
+                var verify = new byte[size];
+                if (memory.Read(liveAddress, verify, size))
+                {
+                    if (mirrors > 0 && !verify.AsSpan().SequenceEqual(target) && memory.Write(liveAddress, target))
+                        memory.Read(liveAddress, verify, size);
+                    Observe(candidate, verify, clock.Elapsed.TotalSeconds);
+                }
+            }
+            else
+            {
+                Observe(candidate, liveBytes, clock.Elapsed.TotalSeconds);
+                SyncMirrorAddressesLocked(candidate, liveAddress, liveBytes, target, isLockPulse: true);
+            }
+            candidate.LockMode = mode;
+            candidate.LockedBytes = target;
+            candidate.TrialWritten = true;
+            candidate.Evidence = $"已直接锁定目标 {Numbers.Format(target, candidate.Kind)}（高频 2ms 保活）";
+            EnsureLockWorkerRunningLocked();
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Reinterprets a manual address-table candidate at the same live address under a new NumberKind (CE Change Type).
+    /// </summary>
+    public string ChangeCandidateKind(string id, NumberKind newKind)
+    {
+        lock (gate)
+        {
+            var old = Get(id);
+            if (old.Kind == newKind) return id;
+            if (!memory.IsAlive) throw new InvalidOperationException("游戏进程已退出。");
+            ulong addr = TryResolveCandidateAddress(old, out ulong live) ? live : old.Address;
+            string newId = Key(addr, newKind);
+            int size = Numbers.Size(newKind);
+            var buf = new byte[size];
+            if (!memory.Read(addr, buf, size))
+                throw new InvalidOperationException($"地址 0x{addr:X} 无法按 {newKind} 读取。");
+            if (!candidates.TryGetValue(newId, out var created))
+            {
+                created = new Candidate
+                {
+                    Id = newId,
+                    Address = old.Address,
+                    Kind = newKind,
+                    Name = old.Name,
+                    Evidence = $"已切换类型为 {newKind}",
+                    DynamicResolver = old.DynamicResolver,
+                    EditScale = old.EditScale
+                };
+                candidates.Add(newId, created);
+            }
+            old.LockedBytes = null;
+            ConfirmCandidate(created);
+            Observe(created, buf, clock.Elapsed.TotalSeconds);
+            exactDisplayedIds?.Add(newId);
+            return newId;
+        }
+    }
+
     public void Verify(string id) { lock(gate) { var c=Get(id); if(!running || !HasFreshRead(c, clock.Elapsed.TotalSeconds) || !c.TrialWritten) throw new InvalidOperationException("请先应用并检查实际效果，保持观察运行。"); c.Verified=true; } }
     public void ToggleLock(string id, string value) => ToggleLock(id, value, ScalarLockMode.Fixed);
 
@@ -2702,7 +2971,12 @@ public sealed partial class Scanner : IAsyncDisposable
             catch { }
             finally
             {
-                lock (gate) ClearUnknownSnapshotLocked();
+                lock (gate)
+                {
+                    ClearUnknownSnapshotLocked();
+                    ClearExactSpillLocked();
+                    ClearUndoHistoryLocked();
+                }
                 memory.Dispose();
             }
         }

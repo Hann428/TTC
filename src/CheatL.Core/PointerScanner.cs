@@ -76,10 +76,10 @@ public static class PointerScanner
     {
         ArgumentNullException.ThrowIfNull(memory);
         var opt = options ?? new PointerScanOptions();
-        int maxDepth = Math.Clamp(opt.MaxDepth, 1, 3);
-        int maxOffset = Math.Clamp(opt.MaxOffset, 0, 0x10000);
-        int maxResults = Math.Clamp(opt.MaxResults, 1, 2048);
-        int maxIndexedPointers = Math.Clamp(opt.MaxIndexedPointers, 1, 4_000_000);
+        int maxDepth = Math.Clamp(opt.MaxDepth, 1, 5);
+        int maxOffset = Math.Clamp(opt.MaxOffset, 0, 0x20000);
+        int maxResults = Math.Clamp(opt.MaxResults, 1, 8192);
+        int maxIndexedPointers = Math.Clamp(opt.MaxIndexedPointers, 1, 12_000_000);
         int maxFrontierPerLevel = Math.Clamp(opt.MaxFrontierPerLevel, 1, 65_536);
         int ptrWidth = NativeStructureClusterer.DetectPointerSize(memory, targetAddress);
         int align = Math.Max(1, Math.Min(ptrWidth, opt.Alignment));

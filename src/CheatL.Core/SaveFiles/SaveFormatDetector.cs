@@ -64,18 +64,18 @@ internal sealed record SaveLayout(SaveFormat Format, string ClassName, string Re
 
 internal sealed class SaveTree(SaveFormat format, byte[] payload)
 {
-    internal const int MaximumNodes = 16000;
-    internal const int LargeNodeLimit = 65536;
-    internal const int LargeLuaLimit = 100_000;
-    internal const int LargeDocumentLimit = 160_000;
+    internal const int MaximumNodes = 200_000;
+    internal const int LargeNodeLimit = 250_000;
+    internal const int LargeLuaLimit = 250_000;
+    internal const int LargeDocumentLimit = 250_000;
     internal const int LargeOdinLimit = 524_288;
     readonly int nodeLimit = format is SaveFormat.OdinBinary or SaveFormat.StructuredBinary ? LargeOdinLimit :
         format is SaveFormat.Bson or SaveFormat.MessagePack or SaveFormat.Cbor ? LargeDocumentLimit :
         format == SaveFormat.LuaTable ? LargeLuaLimit :
         format is SaveFormat.Csv or SaveFormat.Tsv ? 300_000 : format is SaveFormat.Json or SaveFormat.JsonLines or SaveFormat.EasySave3
-        or SaveFormat.UnrealGvas or SaveFormat.UnrealGvasModern
+        or SaveFormat.UnrealGvas or SaveFormat.UnrealGvasModern or SaveFormat.Xml or SaveFormat.Plist
         ? LargeNodeLimit : MaximumNodes;
-    readonly long maxPathCharacters = format is SaveFormat.OdinBinary or SaveFormat.Cbor or SaveFormat.Bson or SaveFormat.MessagePack or SaveFormat.StructuredBinary ? 33_554_432L : 16_777_216L;
+    readonly long maxPathCharacters = 67_108_864L;
     const int MaximumPathLength = 768;
     int nodes;
     long pathCharacters;
@@ -120,7 +120,7 @@ internal sealed class SaveTree(SaveFormat format, byte[] payload)
 
 public static class SaveFormatDetector
 {
-    public const int MaximumBytes = 8 * 1024 * 1024;
+    public const int MaximumBytes = 32 * 1024 * 1024;
     internal static readonly UTF8Encoding Utf8 = new(false, true);
     internal static readonly byte[] Utf8Bom = [0xEF, 0xBB, 0xBF];
     internal const int MaximumTargetLength = 4096;

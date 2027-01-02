@@ -13,8 +13,12 @@ public enum ScanCompareMode
     Changed = 4,
     Unchanged = 5,
     IncreasedBy = 6,
-    DecreasedBy = 7
+    DecreasedBy = 7,
+    GreaterThan = 8,
+    LessThan = 9
 }
+
+public enum FloatMatchMode { Exact = 0, Rounded = 1, Truncated = 2 }
 
 public sealed record ManualAddressPreview(
     bool Valid,
@@ -243,6 +247,10 @@ public sealed class Candidate
     public int Score => EventMatches * 200 + (Confirmed ? 10000 : 0) + NumericShapeScore;
 }
 
+public enum ExactQueryKind { None, Numeric, UnknownInitial, Aob, Utf8String, Utf16String }
+
+public sealed record DirectWriteResult(string PriorValue, string TargetValue, string ReadbackValue, bool ReadbackMatched);
+
 public record CandidateView(string Id, string Name, string ThreeSeconds, string OneSecond, string Current,
     string State, string Evidence, string Storage, int Score, string LastChange = "— 尚无变化",
     IReadOnlyList<CandidateType>? Types = null)
@@ -259,6 +267,18 @@ public record CandidateView(string Id, string Name, string ThreeSeconds, string 
     public bool IsStarred { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public string StarGlyph => IsStarred ? "★" : "☆";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ulong Address { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Location { get; init; } = "";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsStaticAddress { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool ValueJustChanged { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string PreviousValue { get; init; } = "—";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string FirstValue { get; init; } = "—";
 }
 public record CandidateType(string Id, string Label);
 public sealed record ConfirmedNumber(string Id, string Name, NumberKind Kind, string Value, string Evidence,
@@ -283,7 +303,7 @@ public record ScanOptions(int SnapshotMiB = 16, int ReadMiBPerSecond = 8, int Ma
 
     public void Validate()
     {
-        if (SnapshotMiB is < 1 or > 64 || ReadMiBPerSecond is < 1 or > 32 || MaxCandidates is < 1 or > 4096 || MaxTracked is < 1 or > 256 || WindowSeconds is < 1 or > 60)
+        if (SnapshotMiB is < 1 or > 64 || ReadMiBPerSecond is < 1 or > 32 || MaxCandidates is < 1 or > 65536 || MaxTracked is < 1 or > 4096 || WindowSeconds is < 1 or > 60)
             throw new ArgumentOutOfRangeException(nameof(ScanOptions));
     }
 }

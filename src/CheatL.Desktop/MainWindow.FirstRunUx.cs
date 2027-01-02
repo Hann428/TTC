@@ -257,7 +257,11 @@ public partial class MainWindow
         if (!ShortcutFocus.PlainEnter(e, allowControl: true)) return;
         e.Handled = true;
         bool forceNew = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-        bool canRefine = !forceNew && scanner is { } active
+        string? selectedTag = (ExactNumberType?.SelectedItem as ComboBoxItem)?.Tag as string;
+        bool patternModeSelected = selectedTag is "Aob" or "Utf8" or "Utf16";
+        bool activeIsPattern = scanner is { } current
+            && current.ExactState.QueryKind is ExactQueryKind.Aob or ExactQueryKind.Utf8String or ExactQueryKind.Utf16String;
+        bool canRefine = !forceNew && !patternModeSelected && !activeIsPattern && scanner is { } active
             && (active.HasActiveScanForCompareRefine || active.ExactState.Complete);
         if (canRefine) Filter_Click(sender, new RoutedEventArgs());
         else Exact_Click(sender, new RoutedEventArgs());

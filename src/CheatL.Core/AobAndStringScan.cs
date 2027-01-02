@@ -161,7 +161,7 @@ public static class MemoryContextInspector
         return result;
     }
 
-    internal static string FormatLocation(IMemorySource memory, ulong address)
+    public static string FormatLocation(IMemorySource memory, ulong address)
     {
         foreach (var mod in memory.Modules)
         {
@@ -339,8 +339,12 @@ public sealed partial class Scanner
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             lock (gate) { RequireExactSearchReady(refine: false); }
-            await StopWorkerAsync();
+            await StopScanWorkerOnlyAsync();
             startCancellation.ThrowIfCancellationRequested();
+
+            var queryKind = labelPrefix.Contains("文本", StringComparison.Ordinal)
+                ? (utf16 ? ExactQueryKind.Utf16String : ExactQueryKind.Utf8String)
+                : ExactQueryKind.Aob;
 
             lock (gate)
             {
@@ -352,6 +356,8 @@ public sealed partial class Scanner
                 exactActualBits = [];
                 exactKind = null;
                 exactRawValue = queryLabel;
+                exactQueryKind = queryKind;
+                exactTruncated = false;
                 exactSearching = true;
                 exactComplete = false;
                 exactOverflow = false;
@@ -378,7 +384,7 @@ public sealed partial class Scanner
         IReadOnlyList<MemoryRegion>? scope,
         CancellationToken token)
     {
-        const int MaxPatternResults = 512;
+        const int MaxPatternResults = 8192;
         var started = clock.Elapsed;
         long scanned = 0;
         var hits = new List<(ulong Addr, ulong Block, int BlockLen, byte[] Sample)>();
@@ -610,17 +616,22 @@ public sealed partial class Scanner
                 exactHits = exactList;
                 exactActualBits = bitsList;
                 exactMatchCount = hits.Count;
+                exactTruncated = hits.Count >= MaxPatternResults;
                 exactProgress = new(scanned, totalBytes, clock.Elapsed - started);
                 exactComplete = true;
                 exactSearching = false;
                 published = true;
-                status = $"{labelPrefix}扫描完成：命中 {hits.Count} 处（已扫 {scanned / 1048576.0:F1} MiB）；选中可打开十六进制/反汇编预览或加入 TTC 表。";
+                status = exactTruncated
+                    ? $"{labelPrefix}命中已达上限，仅显示前 {hits.Count:N0} 处（未覆盖全区，已扫 {scanned / 1048576.0:F1} MiB）；请缩小特征或重新查找。"
+                    : $"{labelPrefix}扫描完成：命中 {hits.Count:N0} 处（已扫 {scanned / 1048576.0:F1} MiB）；选中可打开十六进制/反汇编预览或加入 TTC 表。";
             }
 
+            var pref = TrackingPriority.ExactConfirmed;
             while (!token.IsCancellationRequested)
             {
-                lock (gate) { if (!Track(clock.Elapsed.TotalSeconds, TrackingPriority.ExactConfirmed)) break; }
-                await Task.Delay(500, token);
+                lock (gate) { if (!Track(clock.Elapsed.TotalSeconds, pref)) break; }
+                pref = pref == TrackingPriority.ExactConfirmed ? TrackingPriority.ExactMatches : TrackingPriority.ExactConfirmed;
+                await Task.Delay(250, token);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -640,8 +651,11 @@ public sealed partial class Scanner
                 running = false;
                 exactSearching = false;
                 bisectFrozenBytes.Clear();
-                foreach (var c in candidates.Values) c.LockedBytes = null;
-                if (!memory.IsAlive) RetireExactSearch();
+                if (!memory.IsAlive || disposed)
+                {
+                    foreach (var c in candidates.Values) c.LockedBytes = null;
+                    if (!memory.IsAlive) RetireExactSearch();
+                }
             }
         }
     }

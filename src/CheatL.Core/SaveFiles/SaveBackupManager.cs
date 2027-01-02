@@ -127,10 +127,12 @@ public sealed class SaveBackupManager
     {
         innerChecksumSummary = null;
         bool isWrapped = !ReferenceEquals(layout.Payload, originalSnapshotBytes);
-        int maxPayloadBytes = isWrapped ? 16 * 1024 * 1024 : SaveFormatDetector.MaximumBytes;
+        int maxPayloadBytes = isWrapped ? 64 * 1024 * 1024 : SaveFormatDetector.MaximumBytes;
         long length = (long)layout.Payload.Length + changes.Sum(change => (long)change.Replacement.Length - change.Length);
         if (length < 0 || length > maxPayloadBytes)
-            throw new InvalidDataException(isWrapped ? "修改后内层解压存档超过 16 MiB 上限。" : "修改后存档超过 8 MiB 上限。");
+            throw new InvalidDataException(isWrapped
+                ? "修改后内层解压存档超过 64 MiB 上限。"
+                : $"修改后存档超过 {SaveFormatDetector.MaximumBytes / (1024 * 1024)} MiB 上限。");
         var result = new byte[(int)length];
         int read = 0, written = 0;
         foreach (var change in changes.OrderBy(change => change.Offset))
@@ -256,6 +258,105 @@ public sealed class SaveBackupManager
             if (SaveFileSnapshot.Hash(data) != snapshot.Sha256)
                 throw new InvalidDataException("恢复临时文件与备份内容不一致。");
         },snapshot.Journal);
+    }
+
+    /// <summary>
+    /// Verifies a historical backup independently of whether the current save file is parseable, damaged, empty, or missing.
+    /// </summary>
+    public string VerifyBackupForRescueSha256(string targetFilePath, SaveBackupInfo backup)
+        => VerifyBackupForRescue(targetFilePath, backup).Sha256;
+
+    internal SaveFileSnapshot VerifyBackupForRescue(string targetFilePath, SaveBackupInfo backup)
+    {
+        string normalizedTarget = SavePaths.Normalize(targetFilePath);
+        CheckDestination(normalizedTarget);
+        string path = SavePaths.Normalize(backup.BackupPath);
+        if (!string.Equals(Path.GetDirectoryName(path), backupDirectory, SavePaths.Comparison))
+            throw new InvalidDataException("备份不在当前独立备份目录内。");
+        var (actual, length) = ReadManifest(path + ManifestExtension, SaveFormatDetector.MaximumBytes);
+        if (actual != backup || !actual.FilePath.Equals(normalizedTarget, SavePaths.Comparison))
+            throw new InvalidDataException("备份清单未与目标路径和所选备份匹配。");
+        var snapshot = SaveFormatDetector.ReadSnapshot(path, SaveFormatDetector.MaximumBytes);
+        if (snapshot.Bytes.Length != length || snapshot.Sha256 != actual.Sha256)
+            throw new InvalidDataException("备份文件长度或 SHA-256 核验失败，可能已损坏。");
+        if (actual.JournalHashes != null)
+        {
+            var journal = new SqliteJournal(
+                SaveFormatDetector.ReadSnapshot(path + SqliteJournal.LogCopy, SaveFormatDetector.MaximumBytes),
+                SaveFormatDetector.ReadSnapshot(path + SqliteJournal.IndexCopy, SaveFormatDetector.MaximumBytes));
+            if (journal.Wal.Sha256 + journal.Shm.Sha256 != actual.JournalHashes)
+                throw SqliteJournal.Bad();
+            snapshot = snapshot with { Journal = journal };
+        }
+        return snapshot;
+    }
+
+    /// <summary>
+    /// Exports a SHA-256 verified backup to a separate user-selected safe file path without touching the current save file.
+    /// </summary>
+    public string ExportVerifiedBackupCopy(string targetFilePath, SaveBackupInfo backup, string destinationPath)
+    {
+        string dest = SavePaths.Normalize(destinationPath);
+        CheckDestination(dest);
+        var snapshot = VerifyBackupForRescue(targetFilePath, backup);
+        string? dir = Path.GetDirectoryName(dest);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        DurableWrite(dest, snapshot.Bytes);
+        var written = SaveFormatDetector.ReadSnapshot(dest, SaveFormatDetector.MaximumBytes);
+        if (written.Sha256 != snapshot.Sha256)
+            throw new IOException("另存备份副本后 SHA-256 核对失败。");
+        return dest;
+    }
+
+    /// <summary>
+    /// Controlled corrupt-save rescue: restores a SHA-256 verified backup over a damaged, empty, missing, or read-only-parsed save file.
+    /// Always preserves any existing file into the backup directory before atomic replacement.
+    /// </summary>
+    public SaveWriteReceipt RescueBackup(string targetFilePath, SaveBackupInfo backup)
+    {
+        string path = SavePaths.Normalize(targetFilePath);
+        CheckDestination(path);
+        var verified = VerifyBackupForRescue(path, backup);
+        int gateIndex = (int)((uint)SavePathComparer.GetHashCode(path) % (uint)WriteGates.Length);
+        lock (WriteGates[gateIndex])
+        {
+            string folder = Path.GetDirectoryName(path) ?? throw new InvalidDataException("无效的目标路径。");
+            Directory.CreateDirectory(folder);
+            if (!File.Exists(path))
+            {
+                string tmpNew = Path.Combine(folder, $".cheatl-rescue-{Guid.NewGuid():N}.tmp");
+                try
+                {
+                    DurableWrite(tmpNew, verified.Bytes);
+                    if (SaveFormatDetector.ReadSnapshot(tmpNew, SaveFormatDetector.MaximumBytes).Sha256 != verified.Sha256)
+                        throw new IOException("救援临时文件 SHA-256 核对失败。");
+                    File.Move(tmpNew, path, overwrite: false);
+                    if (SaveFormatDetector.ReadSnapshot(path, SaveFormatDetector.MaximumBytes).Sha256 != verified.Sha256)
+                        throw new IOException("救援恢复后文件 SHA-256 核对失败。");
+                    return new SaveWriteReceipt(path, verified.Sha256, backup);
+                }
+                finally { _ = DeleteIfPossible(tmpNew); }
+            }
+
+            if ((File.GetAttributes(path) & FileAttributes.ReadOnly) != 0)
+                throw new InvalidDataException("目标文件已设为系统只读，请先取消只读属性或改用「另存安全副本」。");
+            var existingSnapshot = SaveFormatDetector.ReadSnapshot(path, SaveFormatDetector.MaximumBytes);
+            var preRescueBackup = CreateBackup(path, existingSnapshot);
+            string temporary = Path.Combine(folder, $".cheatl-rescue-{Guid.NewGuid():N}.tmp");
+            string displaced = Path.Combine(folder, $".cheatl-displaced-{Guid.NewGuid():N}.bak");
+            try
+            {
+                DurableWrite(temporary, verified.Bytes);
+                if (SaveFormatDetector.ReadSnapshot(temporary, SaveFormatDetector.MaximumBytes).Sha256 != verified.Sha256)
+                    throw new IOException("救援临时文件 SHA-256 核对失败，原文件未动。");
+                File.Replace(temporary, path, displaced, ignoreMetadataErrors: false);
+                if (SaveFormatDetector.ReadSnapshot(path, SaveFormatDetector.MaximumBytes).Sha256 != verified.Sha256)
+                    throw new IOException($"救援替换后 SHA-256 核对失败；已保留原文件备份：{preRescueBackup.BackupPath}");
+                var receipt = new SaveWriteReceipt(path, verified.Sha256, preRescueBackup);
+                return DeleteIfPossible(displaced) ? receipt : receipt with { RetainedDisplacedPath = displaced };
+            }
+            finally { _ = DeleteIfPossible(temporary); }
+        }
     }
 
     internal SaveLayout ReadBackupForReview(SaveDocument current, SaveBackupInfo backup)

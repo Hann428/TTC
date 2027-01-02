@@ -5,6 +5,8 @@ namespace CheatL.Core;
 public record ExactSearchState(bool Searching, bool Complete, int Matches, long VisitedBytes, bool Overflow)
 {
     public ExactScanProgress? Progress { get; init; }
+    public ExactQueryKind QueryKind { get; init; }
+    public bool Truncated { get; init; }
 }
 
 // Each requested range counts once. Retry and adjacent-window reads remain in VisitedBytes.
@@ -49,13 +51,14 @@ public sealed partial class Scanner
     sealed record ExactQuery(Dictionary<NumberKind, ExactPattern> Patterns, string Raw, string Evidence, bool CaptureBits,
         (NumberKind Kind, ExactPattern Pattern)? Packed16 = null, ExactPattern? Range16 = null);
     sealed record ExactBaseline(List<ExactHit> Hits, List<ulong>? ActualBits, string Raw, long VisitedBytes, long ReadBytes, long Failures,
-        HashSet<string> DisplayedIds, Candidate[] UnconfirmedCandidates, ExactScanProgress? Progress);
+        HashSet<string> DisplayedIds, Candidate[] UnconfirmedCandidates, ExactScanProgress? Progress, ExactHitSpillFile? SpillFile = null);
     const int MaxUndoScanDepth = 8;
     readonly List<ExactBaseline> exactUndoHistory = [];
     List<ExactHit>? exactHits;
     List<ulong>? exactActualBits;
     HashSet<string>? exactDisplayedIds;
-    bool exactSearching,exactComplete,exactOverflow;
+    bool exactSearching,exactComplete,exactOverflow,exactTruncated;
+    ExactQueryKind exactQueryKind = ExactQueryKind.None;
     long exactVisited;
     ExactScanProgress? exactProgress;
     int exactMatchCount;
@@ -64,24 +67,82 @@ public sealed partial class Scanner
     Guid exactRequestOwner;
     public ExactSearchState ExactState
     {
-        get { lock (gate) return new(exactSearching, exactComplete, Volatile.Read(ref exactMatchCount), exactVisited, exactOverflow) { Progress = exactProgress }; }
+        get { lock (gate) return new(exactSearching, exactComplete, Volatile.Read(ref exactMatchCount), exactVisited, exactOverflow) { Progress = exactProgress, QueryKind = exactQueryKind, Truncated = exactTruncated }; }
     }
     public bool CanUndoScan { get { lock (gate) return !exactSearching && exactUndoHistory.Count > 0; } }
     public int UndoScanDepth { get { lock (gate) return exactUndoHistory.Count; } }
 
-    public void ValidateExactSearch(string text, bool refine = false, NumberKind? kind = null, bool roundUp = false)
+    public void ValidateExactSearch(string text, bool refine = false, NumberKind? kind = null, bool roundUp = false,
+        FloatMatchMode floatMode = FloatMatchMode.Exact, int? alignmentOverride = null, bool hexInput = false)
     {
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             RequireExactSearchReady(refine);
-            ReadExactQuery(text, ResolveExactKind(refine, kind), roundUp);
+            ReadExactQuery(text, ResolveExactKind(refine, kind), roundUp, floatMode, hexInput);
         }
     }
 
-    static ExactQuery ReadExactQuery(string text, NumberKind? kind, bool roundUp)
+    static string NormalizeHexText(string text)
+    {
+        static string ParseHexToken(string token)
+        {
+            string s = token.Trim();
+            bool neg = s.StartsWith('-');
+            if (neg) s = s[1..];
+            if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) s = s[2..];
+            if (!ulong.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong v))
+                throw new FormatException("请输入有效的十六进制整数。");
+            if (neg) return v > (ulong)long.MaxValue + 1 ? throw new FormatException("十六进制数值越界。") : (-unchecked((long)v)).ToString(CultureInfo.InvariantCulture);
+            return v <= long.MaxValue ? ((long)v).ToString(CultureInfo.InvariantCulture) : v.ToString(CultureInfo.InvariantCulture);
+        }
+
+        string trimmed = text.Trim();
+        if (trimmed.StartsWith('>') || trimmed.StartsWith('<'))
+            return trimmed[0] + ParseHexToken(trimmed[1..]);
+        if (trimmed.Contains("..", StringComparison.Ordinal))
+        {
+            var parts = trimmed.Split("..", 2, StringSplitOptions.TrimEntries);
+            return $"{ParseHexToken(parts[0])}..{ParseHexToken(parts[1])}";
+        }
+        return ParseHexToken(trimmed);
+    }
+
+    static (double Lower, double Upper, bool InclusiveLower) BuildFloatInterval(string raw, FloatMatchMode floatMode)
+    {
+        double val = double.Parse(raw, NumberStyles.Float, CultureInfo.InvariantCulture);
+        if (!double.IsFinite(val)) throw new FormatException("请输入有限浮点数。");
+        if (floatMode == FloatMatchMode.Truncated)
+        {
+            return val >= 0 ? (val, val + 1.0 - 1e-6, true) : (val - 1.0 + 1e-6, val, true);
+        }
+        // CE 7.5 Rounded (default): precision from user's decimal digits (e.g. "100" => [99.5, 100.5), "12.3" => [12.25, 12.35))
+        int dot = raw.IndexOf('.');
+        int exp = raw.IndexOfAny(['e', 'E']);
+        int decimals = dot >= 0 && exp < 0 ? raw.Length - dot - 1 : 0;
+        double half = 0.5 * Math.Pow(10.0, -Math.Clamp(decimals, 0, 6));
+        return (val - half, val + half - 1e-7, true);
+    }
+
+    static ExactQuery ReadExactQuery(string text, NumberKind? kind, bool roundUp,
+        FloatMatchMode floatMode = FloatMatchMode.Exact, bool hexInput = false)
     {
         text = text.Trim();
+        if (hexInput && text.Length > 0)
+            text = NormalizeHexText(text);
+        if (!roundUp && (text.StartsWith('>') || text.StartsWith('<')) && text.Length > 1
+            && double.TryParse(text[1..].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double boundVal)
+            && double.IsFinite(boundVal))
+        {
+            bool gt = text[0] == '>';
+            (double Lower, double Upper) range = gt ? (boundVal, double.MaxValue) : (-double.MaxValue, boundVal);
+            var boundBytes = ReadExactPatterns("0", kind);
+            var boundPatterns = new Dictionary<NumberKind, ExactPattern>(boundBytes.Count);
+            foreach (var (type, value) in boundBytes)
+                boundPatterns.Add(type, new(value, range, false, InclusiveLower: !gt));
+            ExactPattern? bound16 = kind is null ? new ExactPattern(new byte[2], range, false, InclusiveLower: !gt) : null;
+            return new(boundPatterns, text, gt ? $"大于 > {boundVal:G15}" : $"小于 < {boundVal:G15}", true, Packed16: null, Range16: bound16);
+        }
         if (!roundUp && TryParseRangeBounds(text, out double rangeLow, out double rangeHigh))
         {
             var rangeBytes = ReadExactPatterns("0", kind);
@@ -114,7 +175,10 @@ public sealed partial class Scanner
         else
         {
             displayed = ReadDisplayedInteger(text, roundUp);
-            evidence = roundUp ? $"按画面取整匹配 {text}" : $"全范围数值匹配 {text}";
+            evidence = roundUp ? $"按画面取整匹配 {text}"
+                : floatMode == FloatMatchMode.Rounded ? $"四舍五入匹配 {text}"
+                : floatMode == FloatMatchMode.Truncated ? $"截断匹配 {text}"
+                : $"全范围数值匹配 {text}";
         }
 
         // An interval decodes the sample, so zero supplies only the supported storage widths.
@@ -123,9 +187,17 @@ public sealed partial class Scanner
         foreach (var (type, value) in bytes)
         {
             (double Lower, double Upper)? interval = percentRange?.RoundedInterval(type);
+            bool inclusiveLower = false;
             if (displayed is { } upper && type is (NumberKind.Float32 or NumberKind.Float64))
                 interval = (upper - 1.0, upper);
-            patterns.Add(type, new(value, interval, percentRange.HasValue));
+            else if (!roundUp && !percentRange.HasValue && floatMode != FloatMatchMode.Exact
+                && type is (NumberKind.Float32 or NumberKind.Float64))
+            {
+                var fi = BuildFloatInterval(raw, floatMode);
+                interval = (fi.Lower, fi.Upper);
+                inclusiveLower = fi.InclusiveLower;
+            }
+            patterns.Add(type, new(value, interval, percentRange.HasValue, InclusiveLower: inclusiveLower));
         }
         (NumberKind Kind, ExactPattern Pattern)? packed16 = null;
         if (kind is null && !roundUp && !percentRange.HasValue
@@ -136,7 +208,7 @@ public sealed partial class Scanner
             else if (i16Candidate is > short.MaxValue and <= ushort.MaxValue)
                 packed16 = (NumberKind.UInt16, new(BitConverter.GetBytes((ushort)i16Candidate), null, false));
         }
-        return new(patterns, raw, evidence, displayed.HasValue || percentRange.HasValue, packed16);
+        return new(patterns, raw, evidence, displayed.HasValue || percentRange.HasValue || floatMode != FloatMatchMode.Exact, packed16);
     }
 
     static bool TryResolveRefinePattern(ExactQuery query, NumberKind hitKind, out ExactPattern pattern, out NumberKind effectiveKind)
@@ -250,24 +322,25 @@ public sealed partial class Scanner
             throw new InvalidOperationException(status);
         }
         if(exactSearching)throw new InvalidOperationException("正在查找；可点暂停中止后重查。");
-        if(candidates.Values.Any(candidate => candidate.LockedBytes != null))
-            throw new InvalidOperationException("请先解除现有数值锁定，再开始新的查找。");
-        if(refine && (!exactComplete || exactHits==null || exactOverflow))throw new InvalidOperationException("请先完成一次全范围查找，再输入变化后的数值缩小结果。");
+        if(refine && (!exactComplete || (exactHits==null && exactSpill==null) || exactOverflow))throw new InvalidOperationException("请先完成一次全范围查找，再输入变化后的数值缩小结果。");
     }
 
     void RetireExactSearch()
     {
         ClearUnknownSnapshotLocked();
-        exactUndoHistory.Clear();
+        ClearExactSpillLocked();
+        ClearUndoHistoryLocked();
         exactHits = null;
         exactActualBits = null;
-        exactComplete = exactOverflow = false;
+        exactComplete = exactOverflow = exactTruncated = false;
+        exactQueryKind = ExactQueryKind.None;
         status = "游戏进程已退出 · 请重新连接。";
     }
 
-    // One bounded streaming pass: keep compact addresses, never a process-sized snapshot.
+    // One bounded streaming pass: small hit sets stay in RAM; >262K seamlessly spills to compact disk segments.
     public async Task StartExactAsync(string text, bool refine = false, IReadOnlyList<MemoryRegion>? scope = null,
-        NumberKind? kind = null, bool roundUp = false, Guid requestOwner = default, CancellationToken startCancellation = default)
+        NumberKind? kind = null, bool roundUp = false, Guid requestOwner = default, CancellationToken startCancellation = default,
+        FloatMatchMode floatMode = FloatMatchMode.Exact, int? alignmentOverride = null, bool hexInput = false)
     {
         await lifecycle.WaitAsync(startCancellation);
         try
@@ -282,9 +355,9 @@ public sealed partial class Scanner
                     throw new InvalidOperationException("画面辅助查找只在正在观察且没有待复核、已应用或锁定项时可用。");
                 RequireExactSearchReady(refine);
                 selected = ResolveExactKind(refine, kind);
-                query = ReadExactQuery(text, selected, roundUp);
+                query = ReadExactQuery(text, selected, roundUp, floatMode, hexInput);
             }
-            await StopWorkerAsync();
+            await StopScanWorkerOnlyAsync();
             startCancellation.ThrowIfCancellationRequested();
             lock(gate)
             {
@@ -293,20 +366,32 @@ public sealed partial class Scanner
                 if (!refine)
                 {
                     ClearUnknownSnapshotLocked();
-                    exactUndoHistory.Clear();
+                    ClearExactSpillLocked();
+                    ClearUndoHistoryLocked();
                 }
-                baseline = refine ? new(exactHits!, exactActualBits, exactRawValue, exactVisited, readBytes, failures, exactDisplayedIds!,
-                    candidates.Values.Where(c => !c.Confirmed && exactDisplayedIds!.Contains(c.Id)).ToArray(), exactProgress) : null;
+                if (refine)
+                {
+                    exactSpill?.AddRef();
+                    baseline = new(exactHits ?? [], exactActualBits, exactRawValue, exactVisited, readBytes, failures, exactDisplayedIds ?? [],
+                        candidates.Values.Where(c => !c.Confirmed && (exactDisplayedIds?.Contains(c.Id) == true)).ToArray(), exactProgress, exactSpill);
+                    ClearExactSpillLocked();
+                }
+                else
+                {
+                    baseline = null;
+                }
                 ClearUnconfirmedCandidates();
-                exactHits=null;exactActualBits=null;exactDisplayedIds=[];exactComplete=false;exactOverflow=false;exactVisited=0;exactMatchCount=0;
+                exactHits=null;exactActualBits=null;exactDisplayedIds=[];exactComplete=false;exactOverflow=false;exactTruncated=false;exactQueryKind=ExactQueryKind.Numeric;exactVisited=0;exactMatchCount=0;
                 exactProgress = new(0, null, TimeSpan.Zero);
                 exactKind = selected;
                 trackingStarted=nextReadDue=clock.Elapsed.TotalSeconds;readBytes=failures=snapshotBytes=0;running=true;discoveryOpen=false;exactSearching=true;
                 status=refine?"正在按新数值缩小全部结果…":"全速多线程查找中 · 可随时点「停止扫描」中止";
             }
-            int alignment = selected is { } kindOverride
-                ? Math.Min(Numbers.Size(kindOverride), DefaultExactAlignment)
-                : DefaultExactAlignment;
+            int alignment = alignmentOverride is 1 or 2 or 4 or 8
+                ? alignmentOverride.Value
+                : selected is { } kindOverride
+                    ? Math.Min(Numbers.Size(kindOverride), DefaultExactAlignment)
+                    : DefaultExactAlignment;
             StartWorker(token => RunExact(query, alignment, baseline, scope, requestOwner != Guid.Empty, token));
         }
         finally { lifecycle.Release(); }
@@ -324,7 +409,7 @@ public sealed partial class Scanner
                 if (disposed || !exactSearching || exactRequestOwner != requestOwner) return;
                 cancellation?.Cancel();
             }
-            await StopWorkerAsync();
+            await StopScanWorkerOnlyAsync();
         }
         finally { lifecycle.Release(); }
     }
@@ -333,23 +418,57 @@ public sealed partial class Scanner
     {
         var patterns = query.Patterns;
         var previous = baseline?.Hits;
+        var prevSpill = baseline?.SpillFile;
         var found=new List<ExactHit>();var buffer=new byte[ExactChunkSize];
         List<ulong>? actualBits = [];
+        ExactHitSpillWriter? spillWriter = null;
+        int previewCap = Math.Min(options.MaxCandidates, options.MaxTracked);
         bool incompleteCoverage = false;
         TimeSpan started = clock.Elapsed, lastPublication = started;
         long scannedBytes = 0;
         long? totalBytes = null;
         bool Add(ExactHit hit, ReadOnlySpan<byte> sample)
         {
-            if(found.Count>=ExactLimit){lock(gate){exactOverflow=true;status="匹配超过262144项，已停止；请换一个较少见的当前值再全范围查找";}return false;}
-            found.Add(hit);
-            actualBits?.Add(sample.Length switch
+            ulong bits = sample.Length switch
             {
                 sizeof(byte) => sample[0],
                 sizeof(short) => BitConverter.ToUInt16(sample),
                 sizeof(int) => BitConverter.ToUInt32(sample),
                 _ => BitConverter.ToUInt64(sample)
-            });
+            };
+            if (spillWriter != null)
+            {
+                if (!spillWriter.Append(hit.Address, hit.Kind, bits))
+                {
+                    lock(gate){exactOverflow=true;status="匹配超过 6,400 万项安全上限，已停止；请换一个较少见的数值";}
+                    return false;
+                }
+                if (found.Count < previewCap)
+                {
+                    found.Add(hit);
+                    actualBits?.Add(bits);
+                }
+                return true;
+            }
+            if (found.Count >= ExactLimit)
+            {
+                spillWriter = new ExactHitSpillWriter();
+                for (int i = 0; i < found.Count; i++)
+                {
+                    ulong b = actualBits != null && i < actualBits.Count ? actualBits[i] : 0UL;
+                    spillWriter.Append(found[i].Address, found[i].Kind, b);
+                }
+                if (found.Count > previewCap)
+                {
+                    found.RemoveRange(previewCap, found.Count - previewCap);
+                    if (actualBits != null && actualBits.Count > previewCap)
+                        actualBits.RemoveRange(previewCap, actualBits.Count - previewCap);
+                }
+                spillWriter.Append(hit.Address, hit.Kind, bits);
+                return true;
+            }
+            found.Add(hit);
+            actualBits?.Add(bits);
             return true;
         }
 
@@ -418,11 +537,17 @@ public sealed partial class Scanner
         }
         try
         {
-            if (ShouldUseFastExactScan())
+            if (prevSpill != null)
+            {
+                RunSpilledExactRefine(prevSpill, query, found, actualBits, ref spillWriter,
+                    ref scannedBytes, ref totalBytes, started, force => PublishProgress(0, force), token);
+                if (exactOverflow) return;
+            }
+            else if (ShouldUseFastExactScan())
             {
                 if (previous == null)
                 {
-                    RunFastFirstScan(query, alignment, scope, found, actualBits,
+                    RunFastFirstScan(query, alignment, scope, found, actualBits, ref spillWriter,
                         ref incompleteCoverage, ref scannedBytes, ref totalBytes,
                         started, force => PublishProgress(0, force), token);
                     if (exactOverflow) return;
@@ -621,8 +746,11 @@ public sealed partial class Scanner
             {
                 token.ThrowIfCancellationRequested();
                 exactProgress = new(scannedBytes, totalBytes ?? scannedBytes, clock.Elapsed - started);
-                if (automatic && baseline != null && found.Count == 0)
+                long totalMatched = spillWriter != null ? spillWriter.Count : found.Count;
+                if (automatic && baseline != null && totalMatched == 0)
                 {
+                    spillWriter?.Dispose();
+                    spillWriter = null;
                     RestoreExactBaseline(baseline);
                     status = "画面新读数与原候选没有交集，已保留上一次结果。请核对单位或手动筛选。";
                     return;
@@ -630,9 +758,21 @@ public sealed partial class Scanner
                 if (baseline != null)
                 {
                     exactUndoHistory.Add(baseline);
-                    if (exactUndoHistory.Count > MaxUndoScanDepth) exactUndoHistory.RemoveAt(0);
+                    if (exactUndoHistory.Count > MaxUndoScanDepth)
+                    {
+                        exactUndoHistory[0].SpillFile?.Release();
+                        exactUndoHistory.RemoveAt(0);
+                    }
                 }
-                exactHits=found;exactActualBits=actualBits;exactRawValue=query.Raw;exactComplete=true;exactSearching=false;exactMatchCount=found.Count;
+                var sealedSpill = spillWriter?.Seal();
+                spillWriter = null;
+                ClearExactSpillLocked();
+                exactSpill = sealedSpill;
+                exactHits = sealedSpill == null ? found : null;
+                exactActualBits = sealedSpill == null ? actualBits : null;
+                exactRawValue=query.Raw;exactComplete=true;exactSearching=false;
+                exactMatchCount=(int)Math.Min(totalMatched, int.MaxValue);
+                double publishNow = clock.Elapsed.TotalSeconds;
                 int remaining = options.MaxCandidates - candidates.Count;
                 int visibleCount = Math.Min(found.Count, Math.Min(options.MaxCandidates, options.MaxTracked));
                 for (int index = 0; index < visibleCount; index++)
@@ -674,10 +814,12 @@ public sealed partial class Scanner
                         candidate.History.Add(new(previousHit.Time,beforeText,Numbers.Decode(before,hit.Kind)));
                         candidate.Evidence=$"两次实际采样：{beforeText} → {Numbers.Format(actual, hit.Kind)}；仍需验证游戏效果";
                     }
-                    Observe(candidate,actual,hit.Time);candidates.Add(id,candidate);
+                    Observe(candidate,actual,publishNow);candidates.Add(id,candidate);
                     exactDisplayedIds!.Add(id);
                 }
-                status=$"数值查找完成：{found.Count} 项（展示 {exactDisplayedIds!.Count} 项）；再变化一次后填新值，点缩小结果";
+                status = exactSpill != null
+                    ? $"数值查找完成：共命中 {exactSpill.Count:N0} 项（已流式保存全部命中，展示前 {exactDisplayedIds!.Count} 项）；变化后填新值即可直接缩小"
+                    : $"数值查找完成：{found.Count:N0} 项（展示 {exactDisplayedIds!.Count} 项）；再变化一次后填新值，点缩小结果";
                 if (incompleteCoverage) status += " · 部分扫描范围未读到";
             }
             lock (gate)
@@ -695,7 +837,7 @@ public sealed partial class Scanner
                 }
                 preference = preference == TrackingPriority.ExactConfirmed
                     ? TrackingPriority.ExactMatches : TrackingPriority.ExactConfirmed;
-                await Task.Delay(500,token);
+                await Task.Delay(250,token);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -721,13 +863,19 @@ public sealed partial class Scanner
         catch(Exception ex){lock(gate){exactComplete=false;status="数值查找停止："+ex.Message;}}
         finally
         {
+            spillWriter?.Dispose();
             lock(gate)
             {
-                if (!memory.IsAlive) RetireExactSearch();
+                if (!exactComplete && baseline != null)
+                    baseline.SpillFile?.Release();
+                if (!memory.IsAlive || disposed)
+                {
+                    if (!memory.IsAlive) RetireExactSearch();
+                    foreach (var c in candidates.Values) c.LockedBytes = null;
+                }
                 running = false;
                 exactSearching = false;
                 bisectFrozenBytes.Clear();
-                foreach (var c in candidates.Values) c.LockedBytes = null;
             }
         }
     }
@@ -739,11 +887,15 @@ public sealed partial class Scanner
             if (candidates.Count >= options.MaxCandidates) break;
             candidates.TryAdd(candidate.Id, candidate);
         }
-        exactHits = baseline.Hits;
-        exactActualBits = baseline.ActualBits;
+        ClearExactSpillLocked();
+        exactSpill = baseline.SpillFile;
+        exactHits = baseline.SpillFile == null ? baseline.Hits : null;
+        exactActualBits = baseline.SpillFile == null ? baseline.ActualBits : null;
         exactRawValue = baseline.Raw;
         exactDisplayedIds = baseline.DisplayedIds;
-        exactMatchCount = baseline.Hits.Count;
+        exactMatchCount = baseline.SpillFile != null
+            ? (int)Math.Min(baseline.SpillFile.Count, int.MaxValue)
+            : baseline.Hits.Count;
         exactComplete = true;
         exactSearching = false;
     }

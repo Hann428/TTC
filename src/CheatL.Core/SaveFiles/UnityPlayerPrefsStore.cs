@@ -194,6 +194,34 @@ public sealed class UnityPlayerPrefsStore
         return results.OrderByDescending(info => info.CreatedUtc).ThenBy(info => info.BackupPath, StringComparer.Ordinal).Take(100).ToArray();
     }
 
+    /// <summary>
+    /// Lists all historical backups belonging to the same Unity (Company, Product) target,
+    /// including backups taken before the game updated playtime/other keys.
+    /// </summary>
+    public IReadOnlyList<(UnityPlayerPrefsBackup Backup, bool ExactHashMatch)> ListAllTargetBackups(UnityPlayerPrefsDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        SavePaths.CheckLinks(backupDirectory);
+        if (!Directory.Exists(backupDirectory)) return [];
+        var results = new List<(UnityPlayerPrefsBackup Backup, bool ExactHashMatch)>();
+        foreach (string path in Directory.EnumerateFiles(backupDirectory, $"{BackupPrefix}*.json"))
+        {
+            try
+            {
+                var (backup, info) = ReadBackup(path);
+                if (SameTarget(backup.Target, document.Target))
+                    results.Add((info, backup.ExpectedHash == document.Sha256));
+            }
+            catch (Exception error) when (IsStorageError(error)) { }
+        }
+        return results
+            .OrderByDescending(x => x.ExactHashMatch)
+            .ThenByDescending(x => x.Backup.CreatedUtc)
+            .ThenBy(x => x.Backup.BackupPath, StringComparer.Ordinal)
+            .Take(200)
+            .ToArray();
+    }
+
     public UnityPlayerPrefsBackup Restore(UnityPlayerPrefsDocument document, UnityPlayerPrefsBackup backup)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -201,6 +229,20 @@ public sealed class UnityPlayerPrefsStore
         var (saved, actual) = ReadBackup(backup.BackupPath);
         if (actual != backup || !SameTarget(saved.Target, document.Target) || saved.ExpectedHash != document.Sha256)
             throw new InvalidDataException("该备份与当前 PlayerPrefs 位置、摘要或版本不符。请先重新读取。");
+        return Change(document, saved.Before);
+    }
+
+    /// <summary>
+    /// Restores any verified historical backup for the same (Company, Product) target,
+    /// even if the game has updated unrelated keys since the backup was taken.
+    /// </summary>
+    public UnityPlayerPrefsBackup RestoreHistorical(UnityPlayerPrefsDocument document, UnityPlayerPrefsBackup backup)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(backup);
+        var (saved, actual) = ReadBackup(backup.BackupPath);
+        if (actual != backup || !SameTarget(saved.Target, document.Target))
+            throw new InvalidDataException("该历史备份校验失败或不属于当前 Unity PlayerPrefs 目标。");
         return Change(document, saved.Before);
     }
 

@@ -85,7 +85,7 @@ public sealed partial class Scanner
 
     public bool HasActiveScanForCompareRefine
     {
-        get { lock (gate) return !exactSearching && (unknownSnapshot != null || (exactComplete && exactHits != null && !exactOverflow)); }
+        get { lock (gate) return !exactSearching && (unknownSnapshot != null || (exactComplete && (exactHits != null || exactSpill != null) && !exactOverflow)); }
     }
 
     void ClearUnknownSnapshotLocked()
@@ -187,7 +187,7 @@ public sealed partial class Scanner
             {
                 RequireExactSearchReady(refine: false);
             }
-            await StopWorkerAsync();
+            await StopScanWorkerOnlyAsync();
             startCancellation.ThrowIfCancellationRequested();
 
             lock (gate)
@@ -201,6 +201,8 @@ public sealed partial class Scanner
                 exactDisplayedIds = [];
                 exactComplete = false;
                 exactOverflow = false;
+                exactTruncated = false;
+                exactQueryKind = ExactQueryKind.UnknownInitial;
                 exactVisited = 0;
                 exactMatchCount = 0;
                 exactKind = kind;
@@ -357,10 +359,12 @@ public sealed partial class Scanner
                 status = $"全进程未知初值已就绪（{kind} · {totalWritten / 1048576.0:F1} MiB）· 回游戏让数值变化后点「变大 ↑ / 变小 ↓ / 已变动 / 未变 =」";
             }
 
+            var pref = TrackingPriority.ExactConfirmed;
             while (!token.IsCancellationRequested)
             {
-                lock (gate) { if (!Track(clock.Elapsed.TotalSeconds, TrackingPriority.ExactConfirmed)) break; }
-                await Task.Delay(500, token);
+                lock (gate) { if (!Track(clock.Elapsed.TotalSeconds, pref)) break; }
+                pref = pref == TrackingPriority.ExactConfirmed ? TrackingPriority.ExactMatches : TrackingPriority.ExactConfirmed;
+                await Task.Delay(250, token);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -386,8 +390,11 @@ public sealed partial class Scanner
                 running = false;
                 exactSearching = false;
                 bisectFrozenBytes.Clear();
-                foreach (var c in candidates.Values) c.LockedBytes = null;
-                if (!memory.IsAlive) RetireExactSearch();
+                if (!memory.IsAlive || disposed)
+                {
+                    foreach (var c in candidates.Values) c.LockedBytes = null;
+                    if (!memory.IsAlive) RetireExactSearch();
+                }
             }
         }
     }
@@ -417,22 +424,22 @@ public sealed partial class Scanner
             {
                 if (!memory.IsAlive) { RetireExactSearch(); throw new InvalidOperationException(status); }
                 if (exactSearching) throw new InvalidOperationException("正在查找；请等待结束或先停止扫描。");
-                if (candidates.Values.Any(c => c.LockedBytes != null))
-                    throw new InvalidOperationException("请先解除现有数值锁定，再继续缩窄扫描。");
 
                 before = exactProgress;
                 fromUnknown = unknownSnapshot != null;
-                if (!fromUnknown && (!exactComplete || exactHits == null || exactOverflow))
+                if (!fromUnknown && (!exactComplete || (exactHits == null && exactSpill == null) || exactOverflow))
                     throw new InvalidOperationException("请先执行一次「新建查找」或「全进程未知初值」，再按条件缩窄。");
 
                 if (!fromUnknown)
                 {
-                    baseline = new(exactHits!, exactActualBits, exactRawValue, exactVisited, readBytes, failures, exactDisplayedIds!,
-                        candidates.Values.Where(c => !c.Confirmed && exactDisplayedIds!.Contains(c.Id)).ToArray(), exactProgress);
+                    exactSpill?.AddRef();
+                    baseline = new(exactHits ?? [], exactActualBits, exactRawValue, exactVisited, readBytes, failures, exactDisplayedIds ?? [],
+                        candidates.Values.Where(c => !c.Confirmed && (exactDisplayedIds?.Contains(c.Id) == true)).ToArray(), exactProgress, exactSpill);
+                    ClearExactSpillLocked();
                 }
             }
 
-            await StopWorkerAsync();
+            await StopScanWorkerOnlyAsync();
             startCancellation.ThrowIfCancellationRequested();
 
             lock (gate)
@@ -703,10 +710,12 @@ public sealed partial class Scanner
             }
 
 
+            var pref = TrackingPriority.ExactConfirmed;
             while (!token.IsCancellationRequested)
             {
-                lock (gate) { if (!Track(clock.Elapsed.TotalSeconds, TrackingPriority.ExactConfirmed)) break; }
-                await Task.Delay(500, token);
+                lock (gate) { if (!Track(clock.Elapsed.TotalSeconds, pref)) break; }
+                pref = pref == TrackingPriority.ExactConfirmed ? TrackingPriority.ExactMatches : TrackingPriority.ExactConfirmed;
+                await Task.Delay(250, token);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -728,8 +737,11 @@ public sealed partial class Scanner
                 running = false;
                 exactSearching = false;
                 bisectFrozenBytes.Clear();
-                foreach (var c in candidates.Values) c.LockedBytes = null;
-                if (!memory.IsAlive) RetireExactSearch();
+                if (!memory.IsAlive || disposed)
+                {
+                    foreach (var c in candidates.Values) c.LockedBytes = null;
+                    if (!memory.IsAlive) RetireExactSearch();
+                }
             }
         }
     }
@@ -738,18 +750,29 @@ public sealed partial class Scanner
     {
         var previous = baseline.Hits;
         var prevBits = baseline.ActualBits;
-        var found = new List<ExactHit>(Math.Min(previous.Count, 16384));
-        var actualBits = new List<ulong>(Math.Min(previous.Count, 16384));
+        var prevSpill = baseline.SpillFile;
+        var found = new List<ExactHit>(Math.Min(Math.Max(previous.Count, 1024), 16384));
+        var actualBits = new List<ulong>(Math.Min(Math.Max(previous.Count, 1024), 16384));
+        ExactHitSpillWriter? nextSpill = null;
         var started = clock.Elapsed;
         long scanned = 0;
+        long totalBytes = 0;
         bool published = false;
 
         try
         {
+            if (prevSpill != null)
+            {
+                totalBytes = prevSpill.Count * 4L;
+                RunSpilledCompareRefine(prevSpill, mode, arg1, arg2, found, actualBits, ref nextSpill, ref scanned, started, token);
+                if (exactOverflow) return;
+            }
+            else
+            {
             var groups = Enumerable.Range(0, previous.Count)
                 .GroupBy(idx => (previous[idx].Block, previous[idx].Length))
                 .ToArray();
-            long totalBytes = groups.Sum(g => (long)g.Key.Length);
+            totalBytes = groups.Sum(g => (long)g.Key.Length);
             var buf = new byte[Math.Max(FastExactChunkSize, 65536)];
             var currArr = new byte[8];
 
@@ -785,14 +808,10 @@ public sealed partial class Scanner
                         : EncodeExactValue(baseline.Raw, hit.Kind);
 
                     if (!MatchesCompare(prevSpan, currSpan, hit.Kind, mode, arg1, arg2)) continue;
-                    if (found.Count >= ExactLimit)
-                    {
-                        lock (gate) { exactOverflow = true; status = "匹配超过 262144 项，已停止。"; }
-                        return;
-                    }
                     found.Add(hit with { Time = readTime, PreviousIndex = idx });
                     actualBits.Add(PackSampleBits(currSpan));
                 }
+            }
             }
 
             lock (gate)
@@ -802,23 +821,32 @@ public sealed partial class Scanner
                 exactUndoHistory.Add(baseline);
                 TrimStepsLocked();
                 ClearUnconfirmedCandidates();
+                var sealedSpill = nextSpill?.Seal();
+                nextSpill = null;
+                ClearExactSpillLocked();
+                exactSpill = sealedSpill;
                 exactDisplayedIds = [];
-                exactHits = found;
-                exactActualBits = actualBits;
+                exactHits = sealedSpill == null ? found : null;
+                exactActualBits = sealedSpill == null ? actualBits : null;
                 exactRawValue = FormatCompareModeLabel(mode);
                 exactComplete = true;
                 exactSearching = false;
                 published = true;
-                exactMatchCount = found.Count;
+                long totalCount = sealedSpill != null ? sealedSpill.Count : found.Count;
+                exactMatchCount = (int)Math.Min(totalCount, int.MaxValue);
                 exactProgress = new(scanned, totalBytes, clock.Elapsed - started);
-                PopulateExactCandidatesLocked(found, actualBits, baseline, $"条件缩窄（{FormatCompareModeLabel(mode)}）");
-                status = $"缩窄完成（{FormatCompareModeLabel(mode)}）：{found.Count} 项（展示 {exactDisplayedIds.Count} 项）· 失误可点「撤销缩窄」";
+                PopulateExactCandidatesLocked(found, actualBits, prevSpill == null ? baseline : null, $"条件缩窄（{FormatCompareModeLabel(mode)}）");
+                status = sealedSpill != null
+                    ? $"缩窄完成（{FormatCompareModeLabel(mode)}）：剩余 {sealedSpill.Count:N0} 项（展示前 {exactDisplayedIds.Count} 项）· 失误可点「撤销缩窄」"
+                    : $"缩窄完成（{FormatCompareModeLabel(mode)}）：{found.Count:N0} 项（展示 {exactDisplayedIds.Count} 项）· 失误可点「撤销缩窄」";
             }
 
+            var pref = TrackingPriority.ExactConfirmed;
             while (!token.IsCancellationRequested)
             {
-                lock (gate) { if (!Track(clock.Elapsed.TotalSeconds, TrackingPriority.ExactConfirmed)) break; }
-                await Task.Delay(500, token);
+                lock (gate) { if (!Track(clock.Elapsed.TotalSeconds, pref)) break; }
+                pref = pref == TrackingPriority.ExactConfirmed ? TrackingPriority.ExactMatches : TrackingPriority.ExactConfirmed;
+                await Task.Delay(250, token);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -843,19 +871,24 @@ public sealed partial class Scanner
         }
         finally
         {
+            nextSpill?.Dispose();
             lock (gate)
             {
                 running = false;
                 exactSearching = false;
                 bisectFrozenBytes.Clear();
-                foreach (var c in candidates.Values) c.LockedBytes = null;
-                if (!memory.IsAlive) RetireExactSearch();
+                if (!memory.IsAlive || disposed)
+                {
+                    foreach (var c in candidates.Values) c.LockedBytes = null;
+                    if (!memory.IsAlive) RetireExactSearch();
+                }
             }
         }
     }
 
     void PopulateExactCandidatesLocked(List<ExactHit> found, List<ulong> actualBits, ExactBaseline? baseline, string evidenceLabel)
     {
+        double publishNow = clock.Elapsed.TotalSeconds;
         int remaining = options.MaxCandidates - candidates.Count;
         int visibleCount = Math.Min(found.Count, Math.Min(options.MaxCandidates, options.MaxTracked));
         for (int i = 0; i < visibleCount; i++)
@@ -889,7 +922,7 @@ public sealed partial class Scanner
                 candidate.History.Add(new(prevHit.Time, beforeText, Numbers.Decode(before, hit.Kind)));
                 candidate.Evidence = $"两次采样：{beforeText} → {Numbers.Format(actual, hit.Kind)}；仍需验证游戏效果";
             }
-            Observe(candidate, actual, hit.Time);
+            Observe(candidate, actual, publishNow);
             candidates.Add(id, candidate);
             exactDisplayedIds!.Add(id);
         }
@@ -1015,8 +1048,8 @@ public sealed partial class Scanner
                 alreadyRunning = running;
             }
             if (alreadyRunning) return;
-            // Ensure any previous worker/lockWorker/CTS has completely stopped before spawning a new pair.
-            await StopWorkerAsync();
+            // Stop only any prior scan worker while keeping active user locks alive.
+            await StopScanWorkerOnlyAsync();
             lock (gate)
             {
                 if (disposed || !memory.IsAlive || running) return;
@@ -1048,8 +1081,11 @@ public sealed partial class Scanner
                     {
                         running = false;
                         bisectFrozenBytes.Clear();
-                        foreach (var c in candidates.Values) c.LockedBytes = null;
-                        if (!memory.IsAlive) RetireExactSearch();
+                        if (!memory.IsAlive || disposed)
+                        {
+                            foreach (var c in candidates.Values) c.LockedBytes = null;
+                            if (!memory.IsAlive) RetireExactSearch();
+                        }
                     }
                 }
             });
@@ -1160,11 +1196,18 @@ public sealed partial class Scanner
             case ScanCompareMode.Exact:
             case ScanCompareMode.IncreasedBy:
             case ScanCompareMode.DecreasedBy:
+            case ScanCompareMode.GreaterThan:
+            case ScanCompareMode.LessThan:
                 if (string.IsNullOrWhiteSpace(arg1)
                     || !double.TryParse(arg1.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out p1)
                     || !double.IsFinite(p1))
                     throw new FormatException("请输入有效的数字参数。");
-                if (mode is ScanCompareMode.IncreasedBy or ScanCompareMode.DecreasedBy) p1 = Math.Abs(p1);
+                if (mode is ScanCompareMode.IncreasedBy or ScanCompareMode.DecreasedBy)
+                {
+                    p1 = Math.Abs(p1);
+                    if (p1 == 0)
+                        throw new FormatException("增减差值须大于 0；查找未变数值请使用「未变 =」。");
+                }
                 return;
             case ScanCompareMode.Between:
                 if (string.IsNullOrWhiteSpace(arg2) && !string.IsNullOrWhiteSpace(arg1) && TryParseRangeBounds(arg1.Trim(), out p1, out p2))
@@ -1190,6 +1233,16 @@ public sealed partial class Scanner
             long currI64 = BitConverter.ToInt64(currSpan);
             if (mode == ScanCompareMode.Increased) return currI64 > prevI64;
             if (mode == ScanCompareMode.Decreased) return currI64 < prevI64;
+            if (mode == ScanCompareMode.GreaterThan && arg1 is >= long.MinValue and <= long.MaxValue) return currI64 > (long)Math.Floor(arg1);
+            if (mode == ScanCompareMode.LessThan && arg1 is >= long.MinValue and <= long.MaxValue) return currI64 < (long)Math.Ceiling(arg1);
+            if (mode == ScanCompareMode.Exact && arg1 is >= long.MinValue and <= long.MaxValue && Math.Truncate(arg1) == arg1)
+                return currI64 == (long)arg1;
+            if (mode == ScanCompareMode.Between && arg1 is >= long.MinValue and <= long.MaxValue && arg2 is >= long.MinValue and <= long.MaxValue)
+                return currI64 >= (long)Math.Ceiling(arg1) && currI64 <= (long)Math.Floor(arg2);
+            if (mode == ScanCompareMode.IncreasedBy && arg1 is > 0 and <= long.MaxValue && Math.Truncate(arg1) == arg1)
+                return currI64 > prevI64 && unchecked((ulong)(currI64 - prevI64)) == (ulong)(long)arg1;
+            if (mode == ScanCompareMode.DecreasedBy && arg1 is > 0 and <= long.MaxValue && Math.Truncate(arg1) == arg1)
+                return currI64 < prevI64 && unchecked((ulong)(prevI64 - currI64)) == (ulong)(long)arg1;
         }
 
         double prev = Numbers.Decode(prevSpan, kind);
@@ -1201,8 +1254,10 @@ public sealed partial class Scanner
         {
             ScanCompareMode.Exact => Math.Abs(curr - arg1) <= eps,
             ScanCompareMode.Between => curr >= arg1 - eps && curr <= arg2 + eps,
-            ScanCompareMode.Increased => double.IsFinite(prev) && curr > prev + eps,
-            ScanCompareMode.Decreased => double.IsFinite(prev) && curr < prev - eps,
+            ScanCompareMode.GreaterThan => curr > arg1,
+            ScanCompareMode.LessThan => curr < arg1,
+            ScanCompareMode.Increased => double.IsFinite(prev) && curr > prev,
+            ScanCompareMode.Decreased => double.IsFinite(prev) && curr < prev,
             ScanCompareMode.IncreasedBy => double.IsFinite(prev) && Math.Abs((curr - prev) - arg1) <= eps,
             ScanCompareMode.DecreasedBy => double.IsFinite(prev) && Math.Abs((prev - curr) - arg1) <= eps,
             _ => false
@@ -1319,6 +1374,8 @@ public sealed partial class Scanner
         ScanCompareMode.Unchanged => "数值未变 =",
         ScanCompareMode.IncreasedBy => "增加了",
         ScanCompareMode.DecreasedBy => "减少了",
+        ScanCompareMode.GreaterThan => "大于 >",
+        ScanCompareMode.LessThan => "小于 <",
         _ => mode.ToString()
     };
 }

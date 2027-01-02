@@ -121,8 +121,8 @@ internal sealed class SingleSaveZip(byte[] source, string name, int method, int 
         while (!extra.IsEmpty)
         {
             if (extra.Length < 4 || U16(extra, 2) > extra.Length - 4) throw Bad();
-            if (U16(extra, 0) is 0x0001 or 0x9901 or 0x7075)
-                throw Invalid("ZIP64、AES 或替代成员路径扩展不受支持。");
+            if (U16(extra, 0) is 0x0001 or 0x9901)
+                throw Invalid("ZIP64 或 AES 加密扩展不受支持。");
             extra = extra[(4 + U16(extra, 2))..];
         }
     }

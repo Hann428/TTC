@@ -70,7 +70,9 @@ internal static partial class GvasSaveReader
         _ = input.UInt32(); // Changelist
         _ = input.String(); // Branch
         bool modern = saveVersion == 3 && major == 5 && ue4 == FinalUe4PackageVersion
-            && (minor, ue5) is (4, Ue54PackageVersion) or (5, Ue55PackageVersion);
+            && (minor == 4 && ue5 == Ue54PackageVersion
+                || minor == 5 && ue5 == Ue55PackageVersion
+                || minor is >= 6 and <= 8 && ue5 is >= 1014 and <= 1024);
         bool legacy = saveVersion == 2 && major == 4 && minor is >= 14 and <= 27
             || saveVersion == 3 && major == 5 && minor <= 3 && ue5 is >= 1000 and <= LastLegacyUe5PackageVersion;
         if (ue4 is < PropertyGuidVersion or > FinalUe4PackageVersion || !(modern || legacy) || patch > 999)
@@ -116,6 +118,7 @@ internal static partial class GvasSaveReader
             case "SetProperty":
             case "EnumProperty":
             case "ArrayProperty":
+            case "ByteProperty":
                 innerType = input.Name();
                 break;
             case "BoolProperty":
@@ -124,7 +127,7 @@ internal static partial class GvasSaveReader
                 if (boolValue > 1 || length != 0)
                     throw new InvalidDataException("只读（GVAS 布尔标头无效）。");
                 break;
-            case "IntProperty" or "Int64Property" or "UInt32Property" or "Int16Property" or "UInt16Property" or "UInt64Property" or "FloatProperty" or "DoubleProperty" or "StrProperty" or "NameProperty":
+            case "IntProperty" or "Int64Property" or "UInt32Property" or "Int16Property" or "UInt16Property" or "UInt64Property" or "Int8Property" or "FloatProperty" or "DoubleProperty" or "StrProperty" or "NameProperty" or "TextProperty" or "ObjectProperty" or "SoftObjectProperty" or "LazyObjectProperty" or "WeakObjectProperty":
                 break;
             default:
                 throw new InvalidDataException($"只读（GVAS 属性类型 {type} 的布局未支持）。");
@@ -152,12 +155,23 @@ internal static partial class GvasSaveReader
             var payload = input.Section(tag.Length);
             var field = tag.Type switch
             {
+                "StructProperty" when IsOpaqueCoreStruct(tag.InnerType)
+                    && (!modern || (tag.Flags & ModernFlags.HasBinaryOrNativeSerialize) != 0) =>
+                    ReadOpaqueTag(payload, tree, path, key, tag.InnerType!),
                 "StructProperty" => tree.Branch(path, key, tag.InnerType!, ReadProperties(payload, tree, path, depth + 1, modern)),
                 "MapProperty" => tree.Branch(path, key, "Map", ReadMap(payload, tree, path, tag, depth, modern)),
                 "SetProperty" => tree.Branch(path, key, "Set", ReadSet(payload, tree, path, tag)),
                 "ArrayProperty" => tree.Branch(path, key, "Array", ReadArray(payload, tree, path, tag, depth, modern)),
                 "BoolProperty" => tree.Leaf(path, key, "Bool", tag.BoolValue == 0 ? "false" : "true",
                     modern ? target => EncodeModernBool(target, tag.Flags) : Boolean, tag.BoolOffset, 1),
+                "ByteProperty" when tag.InnerType is null or "None" && payload.Remaining == 1 =>
+                    ReadByteProperty(payload, tree, path, key),
+                "ByteProperty" when tag.InnerType is not (null or "None") =>
+                    ReadScalar(payload, tree, path, key, "EnumProperty", depth > 0),
+                "Int8Property" when payload.Remaining == 1 =>
+                    ReadInt8Property(payload, tree, path, key),
+                "TextProperty" or "ObjectProperty" or "SoftObjectProperty" or "LazyObjectProperty" or "WeakObjectProperty" =>
+                    ReadOpaqueTag(payload, tree, path, key, tag.Type),
                 _ => ReadScalar(payload, tree, path, key, tag.Type, depth > 0)
             };
             if (payload.Remaining != 0)

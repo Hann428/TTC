@@ -9,13 +9,13 @@ namespace CheatL.Core.SaveFiles;
 
 internal static class SqliteSaveReader
 {
-    const int MaximumTables = 32;
-    const int MaximumColumns = 64;
-    const int MaximumRows = 128;
-    const int MaximumCells = 4096;
+    const int MaximumTables = 64;
+    const int MaximumColumns = 128;
+    const int MaximumRows = 2048;
+    const int MaximumCells = 32768;
     const int NativeProgressInterval = 1000;
-    const int NativeProgressAllowance = 4000;
-    static readonly TimeSpan NativeQueryTimeout = TimeSpan.FromSeconds(3);
+    const int NativeProgressAllowance = 12000;
+    static readonly TimeSpan NativeQueryTimeout = TimeSpan.FromSeconds(5);
     const string ReadOnlySchema = "此数据库包含触发器、外键、生成列或其它无法保证单格更新的结构。";
     static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
@@ -97,7 +97,7 @@ internal static class SqliteSaveReader
             SELECT name, wr, type FROM pragma_table_list
             WHERE schema = 'main' AND type IN ('table','virtual','shadow')
               AND substr(lower(name), 1, 7) <> 'sqlite_'
-            ORDER BY name LIMIT 33
+            ORDER BY name LIMIT 65
             """))
         using (var result = query.ExecuteReader())
         {
@@ -163,14 +163,35 @@ internal static class SqliteSaveReader
                         ? "主键只读，允许修改普通标量列。" : "";
                     if (kind == ScalarKind.Json)
                     {
-                        if (reader.GetValue(i + shift) is string text && text.AsSpan().TrimStart().StartsWith("{"))
+                        var rawObj = reader.GetValue(i + shift);
+                        if (rawObj is string text)
                         {
-                            var cell = new Cell(locator, column.Name, kind, text);
-                            if (ExpandJson(tree, path, cell, targets, reason, ref cells) is { } json)
-                                columnsForRow.Add(json);
+                            if (text.AsSpan().TrimStart().StartsWith("{"))
+                            {
+                                var cell = new Cell(locator, column.Name, kind, text);
+                                if (ExpandJson(tree, path, cell, targets, reason, ref cells) is { } json)
+                                {
+                                    columnsForRow.Add(json);
+                                    continue;
+                                }
+                            }
+                            if (Numeric(text))
+                            {
+                                kind = ScalarKind.NumericText;
+                            }
+                            else
+                            {
+                                // Expose bounded plain TEXT label columns read-only so players can tell which item/hero each row belongs to.
+                                string displayText = text.Length <= 160 ? text : text[..160] + "…";
+                                if (displayText.Length > 0 && !displayText.Any(c => char.IsControl(c) && c is not ('\r' or '\n' or '\t')))
+                                {
+                                    columnsForRow.Add(tree.Leaf(path, column.Name, "Text", displayText, reason: "普通文本列仅供辨认条目（只读）。"));
+                                    cells++;
+                                }
+                                continue;
+                            }
                         }
-                        if (!Numeric(reader.GetValue(i + shift))) continue;
-                        kind = ScalarKind.NumericText;
+                        else continue;
                     }
                     if (!TryDecode(reader.GetValue(i + shift), kind, out string value)) continue;
                     if (reason.Length == 0)
@@ -251,7 +272,7 @@ internal static class SqliteSaveReader
     static List<Column> ReadColumns(SqliteConnection db, string table)
     {
         var columns = new List<Column>();
-        using var query = Command(db, "SELECT name, type, pk, hidden FROM pragma_table_xinfo($table, 'main') ORDER BY cid LIMIT 65");
+        using var query = Command(db, "SELECT name, type, pk, hidden FROM pragma_table_xinfo($table, 'main') ORDER BY cid LIMIT 129");
         query.Parameters.AddWithValue("$table", table);
         using var rows = query.ExecuteReader();
         while (rows.Read())

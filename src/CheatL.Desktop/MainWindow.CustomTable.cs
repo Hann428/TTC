@@ -43,6 +43,25 @@ public partial class MainWindow
                 Changed(nameof(AwaitingSessionBinding));
                 Changed(nameof(CanEditTarget));
                 Changed(nameof(Source));
+                Changed(nameof(AddressText));
+            }
+        }
+        public string AddressText
+        {
+            get
+            {
+                if (!Entry.SessionOnly)
+                    return string.IsNullOrWhiteSpace(Entry.EngineField) ? "—" : Entry.EngineField;
+                if (NumericLink is { } link && !string.IsNullOrWhiteSpace(link.Field))
+                {
+                    int sep = link.Field.IndexOf(':');
+                    string hex = sep > 0 ? link.Field[..sep] : link.Field;
+                    if (ulong.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong addr)
+                        && link.Scanner.Memory.IsAlive)
+                        return MemoryContextInspector.FormatLocation(link.Scanner.Memory, addr);
+                    return "0x" + hex;
+                }
+                return "—";
             }
         }
         public bool AwaitingSessionBinding => Entry.SessionOnly && NumericLink is null;
@@ -443,15 +462,20 @@ public partial class MainWindow
     void AddNumericToCustomTable()
     {
         var connected = Connected();
-        string field = Selected();
-        if (CandidateGrid.SelectedItem is not CandidateView shown || shown.Id != field)
+        if (CandidateGrid.SelectedItem is not CandidateView shown)
             throw new InvalidOperationException(PanelLanguage.Current["Ttc.SelectAgain"]);
+        // Automatically choose primary interpretation when double-clicking a multi-type candidate (CE style)
+        string field = selectedId ?? shown.Id;
+        if (shown.Id != field && shown.Types?.Any(t => t.Id == field) != true)
+            field = shown.Id;
+        if (selectedId == null) selectedId = field;
+        var effectiveShown = shown.Id == field ? shown : shown with { Id = field };
         var replacement = customTablePanel.CustomTableGrid.SelectedItem as CustomTableRow;
         if (replacement?.Entry.SessionOnly != true || replacement.NumericLink != null
             || !field.EndsWith(":" + replacement.Entry.ValueType, StringComparison.Ordinal))
             replacement = null;
 
-        var (entry, result) = RecordNumericCandidate(connected, shown, NameValue.Text, replacement);
+        var (entry, result) = RecordNumericCandidate(connected, effectiveShown, NameValue.Text, replacement);
         customTablePanel.CustomTableGrid.SelectedItem = entry;
         TellTable(result switch
         {
@@ -672,9 +696,9 @@ public partial class MainWindow
                     continue;
                 }
                 bool locked = reading.LockedValue != null;
-                row.Display(new(reading.Value, locked ? PanelLanguage.Current["Ttc.Locked"] : reading.CanApply ? PanelLanguage.Current["Ttc.Read"] : PanelLanguage.Current["Ttc.Recheck"],
-                    !busy && reading.CanApply && !locked, !busy && reading.CanLock, locked,
-                    !busy && reading.CanConfirmEffect, PanelLanguage.Current["Ttc.Verify"]));
+                row.Display(new(reading.Value, locked ? PanelLanguage.Current["Ttc.Locked"] : PanelLanguage.Current["Ttc.Read"],
+                    !busy, !busy, locked,
+                    !busy && reading.CanConfirmEffect, PanelLanguage.Current["Table.CtxToggleLock"]));
                 continue;
             }
             var field = ResolveTableEngine(row, engine);
@@ -766,6 +790,48 @@ public partial class MainWindow
             case "apply": ApplyCustomTableRow(row, "apply"); break;
             case "confirm": ApplyCustomTableRow(row, "confirm"); break;
             case "lock": ApplyCustomTableRow(row, row.IsLocked ? "unlock" : "lock"); break;
+            case "copy-row":
+                try
+                {
+                    Clipboard.SetText($"{row.Label}\t{row.AddressText}\t{row.Current}");
+                    TellTable($"已复制：{row.Label} ({row.AddressText}) = {row.Current}");
+                }
+                catch (System.Runtime.InteropServices.ExternalException) { TellTable("剪贴板暂不可用。"); }
+                break;
+            case "mem-preview":
+                if (row.NumericLink is { } memLink && memLink.Scanner.TryGetCandidateTarget(memLink.Field, out ulong memAddr, out _, out _))
+                {
+                    var win = new MemoryPreviewWindow(() => !closing && scanner is { } live && live.Memory.IsAlive ? live : null, memAddr, focusDisasm: false) { Owner = this };
+                    win.Show();
+                }
+                else TellTable("当前条目暂无活动内存地址。");
+                break;
+            case "ptr-scan":
+                if (row.NumericLink is { } ptrLink && ptrLink.Scanner.TryGetCandidateTarget(ptrLink.Field, out ulong ptrAddr, out NumberKind ptrKind, out _))
+                    OpenPointerScanForTarget(ptrAddr, ptrKind, row.Label);
+                else TellTable("当前条目暂无活动内存地址。");
+                break;
+            default:
+                if (command.StartsWith("type:", StringComparison.Ordinal)
+                    && Enum.TryParse<NumberKind>(command["type:".Length..], out var newKind)
+                    && row.NumericLink is { } typeLink)
+                {
+                    string newId = typeLink.Scanner.ChangeCandidateKind(typeLink.Field, newKind);
+                    var (_, nums) = typeLink.Scanner.ReadConfirmedNumbers();
+                    var updated = nums.FirstOrDefault(n => n.Id == newId);
+                    row.Entry = row.Entry with { ValueType = newKind.ToString() };
+                    row.NumericLink = new(typeLink.Scanner, newId, updated?.StorageBinding ?? typeLink.Storage);
+                    RefreshCustomTable();
+                    TellTable($"已将「{row.Label}」切换为 {newKind}（当前读数 {updated?.Value ?? "—"}）。");
+                }
+                else if (command.StartsWith("lockmode:", StringComparison.Ordinal)
+                    && Enum.TryParse<ScalarLockMode>(command["lockmode:".Length..], out var newMode)
+                    && row.NumericLink is { } modeLink)
+                {
+                    modeLink.Scanner.SetLockMode(modeLink.Field, newMode);
+                    TellTable($"已切换「{row.Label}」锁定模式为 {newMode}。");
+                }
+                break;
         }
     });
 
@@ -836,26 +902,29 @@ public partial class MainWindow
         if (busy) throw new InvalidOperationException(PanelLanguage.Current["Ttc.Prev"]);
         if (row.Entry.SessionOnly)
         {
-            var current = ResolveTableNumber(row);
-            if (current == null || !current.CanApply || current.Value != row.Current || current.LockedValue != null)
-                throw new InvalidOperationException(PanelLanguage.Current["Ttc.ChangedLock"]);
-            var numericLink = row.NumericLink!;
-            string storage = !string.IsNullOrWhiteSpace(numericLink.Storage)
-                ? numericLink.Storage
-                : throw new InvalidOperationException(PanelLanguage.Current["Ttc.Invalid"]);
+            var numericLink = row.NumericLink
+                ?? throw new InvalidOperationException(PanelLanguage.Current["Ttc.Invalid"]);
             var connected = numericLink.Scanner;
+            if (!CurrentTableScanner(numericLink))
+                throw new InvalidOperationException(PanelLanguage.Current["Ttc.OldLink"]);
             switch (action)
             {
                 case "apply":
-                    connected.WriteValue(current.Id, row.Target, current.Value, storage);
-                    TellTable(PanelLanguage.Current["Ttc.AppliedOne"]);
+                    if (string.IsNullOrWhiteSpace(row.Target))
+                        throw new InvalidOperationException("请先填写目标值。");
+                    var res = connected.WriteManualDirect(numericLink.Field, row.Target);
+                    TellTable(res.ReadbackMatched
+                        ? $"已写入「{row.Label}」= {res.TargetValue}（原值 {res.PriorValue} → 回读一致）。"
+                        : $"已写入「{row.Label}」= {res.TargetValue}，当前回读 {res.ReadbackValue}（游戏可能动态覆盖，可直接勾选锁定）。");
                     break;
                 case "confirm":
-                    connected.Verify(current.Id);
+                    connected.Verify(numericLink.Field);
                     TellTable(PanelLanguage.Current["Ttc.Verified"]);
                     break;
                 case "lock":
-                    connected.ToggleLock(current.Id, row.Target, storage);
+                    string? lockTarget = string.IsNullOrWhiteSpace(row.Target) ? null : row.Target;
+                    var mode = connected.GetLockMode(numericLink.Field);
+                    connected.ToggleManualDirectLock(numericLink.Field, lockTarget, mode);
                     TellTable(PanelLanguage.Current["Ttc.LockedOne"]);
                     break;
             }

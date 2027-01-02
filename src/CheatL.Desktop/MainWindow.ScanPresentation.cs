@@ -936,7 +936,7 @@ public partial class MainWindow
         var exact = connected.ExactState;
         bool includeOther = ShowOther.IsChecked == true || exact.Searching || exact.Complete || exact.Overflow;
         var filter = CandidateDisplayFilter();
-        var rows = connected.Views(true, selectedId, includeOther, filter, CurrentHudFrame(connected));
+        var rows = connected.Views(true, selectedId, includeOther, filter, CurrentHudFrame(connected), maxRows: 2000);
         DisplayNumericCandidates(rows, includeOther, connected.Stats, exact.Progress, exact.Searching, filter);
     }
 
@@ -955,10 +955,18 @@ public partial class MainWindow
         AddNumericBatch.IsEnabled = !exactSearching && CandidateGrid.SelectedItems.Count > 1;
         EmptyText.Visibility = CandidateGrid.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         var displayFilter = filter ?? CandidateDisplayFilter();
+        int hiddenNoise = displayFilter.HideNoise && !exactSearching && scanner is { } activeScanner
+            ? activeScanner.CountHiddenByNoise(true, includeOther, displayFilter, CurrentHudFrame(activeScanner))
+            : 0;
         bool filtering = displayFilter.Types != ScanCandidateTypes.All || displayFilter.Nonnegative
+            || (displayFilter.HideNoise && hiddenNoise > 0)
             || !string.IsNullOrEmpty(displayFilter.Keyword) || displayFilter.Range.IsActive || displayFilter.ChangedOnly;
         PanelLanguage.Bind(EmptyText,TextBlock.TextProperty,
             EmptyScanHint(stats.Searching || exactSearching,filtering,includeOther,scanner?.ExactState));
+        if (hiddenNoise > 0 && CandidateGrid.Items.Count == 0 && !exactSearching)
+        {
+            EmptyText.Text = $"{EmptyText.Text}（当前有 {hiddenNoise} 项被「隐藏噪声」过滤，取消勾选即可查看全部）";
+        }
         RenderNumericProgress(stats, scanProgress);
         if (observation is not null && CurrentNeighborhood(scanner) is null) ClearNeighborhoodUi();
         if (MainViewIsVisible) TryAutoInspectConvergedCandidate(scanner, views, exactSearching, stats);

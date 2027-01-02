@@ -717,8 +717,28 @@ public static class SaveFieldTranslator
             ?? GameplayVocabulary.Lookup(field.DisplayKey, lang)
             ?? GameplayVocabulary.Lookup(CleanTechnicalKey(field.DisplayKey), lang);
         if (StructuredLabel(field,lang,title,entityNames) is { } contextual) return contextual;
-        if (title == null) return lang == "zh-TW" && !IsUnresolvedLabel(original)
-            ? TrainerFieldLocalization.ToTraditionalChinese(original) : original;
+        if (title == null)
+        {
+            if (lang == "zh-TW" && !IsUnresolvedLabel(original))
+                return TrainerFieldLocalization.ToTraditionalChinese(original);
+            // Never leak Chinese "推测：" prefix into non-Chinese locales.
+            if (original.StartsWith("推测：", StringComparison.Ordinal))
+            {
+                string rest = original["推测：".Length..].Trim();
+                string prefix = lang switch
+                {
+                    "zh-TW" => "推測：",
+                    "ja-JP" => "推定：",
+                    "ko-KR" => "추정: ",
+                    "ru-RU" => "Предп.: ",
+                    "es-ES" => "Inferido: ",
+                    _ => "Inferred: "
+                };
+                if (lang == "zh-TW") return prefix + TrainerFieldLocalization.ToTraditionalChinese(rest);
+                return prefix + (rest.Any(c => c >= '\u4E00' && c <= '\u9FFF') ? CleanTechnicalKey(field.DisplayKey) : rest);
+            }
+            return original;
+        }
         // Preserve the actual sibling/entity name when several save objects share a key.
         string? parent = ParentPathOf(field.Path);
         if (parent != null && entityNames != null && entityNames.TryGetValue(parent, out string? owner))

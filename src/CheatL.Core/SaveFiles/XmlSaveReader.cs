@@ -7,7 +7,7 @@ namespace CheatL.Core.SaveFiles;
 internal static partial class XmlSaveReader
 {
     const int MaxDepth = 64;
-    const int MaxNodes = 16_000;
+    const int MaxNodes = 200_000;
     const string AppleDoctype = """<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">""";
 
     sealed record Attribute(string Name, string Value, int Start, int End);
@@ -60,8 +60,14 @@ internal static partial class XmlSaveReader
         SaveFieldNode Scalar(string path, string key, Element element, string? forcedType = null)
         {
             string value = element.Text.ToString();
-            if ((forcedType is "String" || forcedType == null && !plist && element.Name is "json" or "JSON" or "pref" or "data" or "value")
-                && LooksJson(value)) return preferences.Json(element,path,key,value);
+            if (forcedType is "String" && LooksJson(value))
+                return preferences.Json(element, path, key, value);
+            if (forcedType == null && !plist && element.Name is "json" or "JSON" or "pref" or "data" or "value"
+                && LooksJson(value))
+            {
+                try { return preferences.Json(element, path, key, value); }
+                catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException) { }
+            }
             string type = forcedType ?? Classify(value) ?? "未支持";
             bool valid = type != "未支持" && IsSameType(value, type, forcedType != null);
             return Leaf(path, key, type, value, element.ContentStart, element.ContentEnd,

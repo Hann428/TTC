@@ -11,10 +11,11 @@ public static partial class SaveFileLocator
     const int MaximumEntries = 12000;
     const int MaximumDepth = 5;
     const int MaximumMatchedDepth = 10;
-    static readonly TimeSpan TimeBudget = TimeSpan.FromSeconds(2);
+    static readonly TimeSpan TimeBudget = TimeSpan.FromSeconds(3.5);
     static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".sjson", ".jsonc", ".res", ".scn", ".asset", ".unity", ".prefab", ".pb", ".pbdata", ".protobuf", ".es3", ".sol", ".ndjson", ".jsonl", ".pkl", ".pickle", ".properties", ".json", ".ini", ".cfg", ".save", ".sav", ".gvas", ".tres", ".tscn", ".godot", ".dat",
+        ".bin", ".br", ".sl2", ".lsv",
         ".xml", ".plist", ".rpgsave", ".rmmzsave", ".sqlite", ".sqlite3", ".db", ".s3db", ".b64", ".base64",
         ".zip", ".gz", ".gzip", ".zlib", ".deflate", ".zst", ".zstd", ".lz4", ".flz", ".fastlz", ".6pk", ".lz4b", ".odin", ".odin8", ".cs",
         ".msgpack", ".mpack", ".mpk", ".bson", ".cbor", ".nbt", ".nrbf", ".variant",
@@ -87,8 +88,13 @@ public static partial class SaveFileLocator
             queue.Enqueue((root, 0, rootScoped, steamInstallRoot != null || SaveDirectories.Contains(name), MediaDirectories.Contains(name), trimmedRoot.Length), 1);
         }
         if (directory == null && steamInstallRoot == null && Continue())
+        {
             foreach (string root in SteamSaveRoots.Find(term, null, Continue))
                 queue.Enqueue((root, 0, true, true, false, Path.TrimEndingDirectorySeparator(root).Length), 0);
+            if (term.Length > 0 && Continue())
+                foreach (string cloudRoot in SteamSaveRoots.FindCloudRootsForExecutable("", [term], null, Continue))
+                    queue.Enqueue((cloudRoot, 0, true, true, false, Path.TrimEndingDirectorySeparator(cloudRoot).Length), 0);
+        }
         int folders = 0, entries = 0;
         while (queue.TryDequeue(out var item, out _))
         {
@@ -141,13 +147,15 @@ public static partial class SaveFileLocator
     {
         string documents = folderPath(Environment.SpecialFolder.MyDocuments);
         string profile = folderPath(Environment.SpecialFolder.UserProfile);
+        string roaming = folderPath(Environment.SpecialFolder.ApplicationData);
         string[] candidates =
         [
             !OperatingSystem.IsWindows() || profile.Length == 0 ? "" : Path.Combine(profile, "AppData", "LocalLow"),
             profile.Length == 0 ? "" : Path.Combine(profile, "Saved Games"),
             documents.Length == 0 ? "" : Path.Combine(documents, "My Games"),
             documents.Length == 0 || !SteamSaveRoots.IsLeafName(term) ? "" : Path.Combine(documents, term),
-            folderPath(Environment.SpecialFolder.ApplicationData),
+            roaming.Length == 0 ? "" : Path.Combine(roaming, "RenPy"),
+            roaming,
             folderPath(Environment.SpecialFolder.LocalApplicationData)
         ];
         var roots = new List<string>();

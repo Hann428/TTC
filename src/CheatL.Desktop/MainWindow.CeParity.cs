@@ -21,11 +21,37 @@ public partial class MainWindow
     ScanCompareMode SelectedScanCompareMode() => (ScanCompareChoice?.SelectedItem as ComboBoxItem)?.Tag switch
     {
         "Between" => ScanCompareMode.Between,
+        "GreaterThan" => ScanCompareMode.GreaterThan,
+        "LessThan" => ScanCompareMode.LessThan,
         "IncreasedBy" => ScanCompareMode.IncreasedBy,
         "DecreasedBy" => ScanCompareMode.DecreasedBy,
         "Changed" => ScanCompareMode.Changed,
         _ => ScanCompareMode.Exact
     };
+
+    FloatMatchMode SelectedFloatMatchMode() => (FloatRoundingChoice?.SelectedItem as ComboBoxItem)?.Tag switch
+    {
+        "Rounded" => FloatMatchMode.Rounded,
+        "Truncated" => FloatMatchMode.Truncated,
+        _ => FloatMatchMode.Exact
+    };
+
+    int? SelectedScanAlignment() => (ScanAlignmentChoice?.SelectedItem as ComboBoxItem)?.Tag switch
+    {
+        "1" => 1,
+        "8" => 8,
+        _ => null
+    };
+
+    bool IsHexScanInput() => ScanHexInput?.IsChecked == true;
+
+    void ScanCompareChoice_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (FilterValueMax == null) return;
+        FilterValueMax.Visibility = SelectedScanCompareMode() == ScanCompareMode.Between
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
 
     ScalarLockMode SelectedScalarLockMode() => (ScalarLockModeChoice?.SelectedItem as ComboBoxItem)?.Tag switch
     {
@@ -74,8 +100,16 @@ public partial class MainWindow
     string NormalizeNewScanInput(string raw)
     {
         string trimmed = raw.Trim();
-        if (SelectedScanCompareMode() != ScanCompareMode.Between || trimmed.Length == 0)
+        var mode = SelectedScanCompareMode();
+        if (mode == ScanCompareMode.GreaterThan && trimmed.Length > 0 && !trimmed.StartsWith('>'))
+            return ">" + trimmed;
+        if (mode == ScanCompareMode.LessThan && trimmed.Length > 0 && !trimmed.StartsWith('<'))
+            return "<" + trimmed;
+        if (mode != ScanCompareMode.Between || trimmed.Length == 0)
             return trimmed;
+        string maxPart = (FilterValueMax?.Text ?? "").Trim();
+        if (maxPart.Length > 0 && !trimmed.Contains("..", StringComparison.Ordinal) && !trimmed.Contains('~') && !trimmed.Contains('～'))
+            return $"{trimmed}..{maxPart}";
         if (trimmed.Contains("..", StringComparison.Ordinal) || trimmed.Contains('~') || trimmed.Contains('～'))
             return trimmed;
         var parts = trimmed.Split([',', ';', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -94,10 +128,18 @@ public partial class MainWindow
         string? arg1 = null, arg2 = null;
         if (mode == ScanCompareMode.Between)
         {
-            string normalized = NormalizeNewScanInput(rawValue);
-            arg1 = normalized;
+            string maxPart = (FilterValueMax?.Text ?? "").Trim();
+            if (maxPart.Length > 0)
+            {
+                arg1 = rawValue.Trim();
+                arg2 = maxPart;
+            }
+            else
+            {
+                arg1 = NormalizeNewScanInput(rawValue);
+            }
         }
-        else if (mode is ScanCompareMode.Exact or ScanCompareMode.IncreasedBy or ScanCompareMode.DecreasedBy)
+        else if (mode is ScanCompareMode.Exact or ScanCompareMode.GreaterThan or ScanCompareMode.LessThan or ScanCompareMode.IncreasedBy or ScanCompareMode.DecreasedBy)
         {
             arg1 = rawValue.Trim();
         }
@@ -220,14 +262,24 @@ public partial class MainWindow
             targetKind = kind;
             targetLabel = name;
         }
-        var win = new PointerScanWindow(connected, targetAddr, targetKind, targetLabel,
-            (chain, kindChoice, label) => AddPointerChainToCustomTableAsync(connected, chain, kindChoice, label),
-            () => ReferenceEquals(scanner, connected) && connected.Memory.IsAlive ? currentGameFingerprintId : null)
+        OpenPointerScanForTarget(targetAddr, targetKind, targetLabel);
+    });
+
+    void OpenPointerScanForTarget(ulong targetAddr, NumberKind targetKind, string targetLabel)
+    {
+        var connected = Connected();
+        var win = new PointerScanWindow(
+            () => !closing && scanner is { } live && live.Memory.IsAlive ? live : null,
+            targetAddr,
+            targetKind,
+            targetLabel,
+            (liveScanner, chain, kindChoice, label) => AddPointerChainToCustomTableAsync(liveScanner, chain, kindChoice, label),
+            () => !closing && scanner is { } live && live.Memory.IsAlive ? currentGameFingerprintId : null)
         {
             Owner = this
         };
         win.Show();
-    });
+    }
 
     async Task<(bool Ok, string Status)> AddPointerChainToCustomTableAsync(Scanner connected, PointerChainResult chain, NumberKind kind, string label)
     {
@@ -281,18 +333,21 @@ public partial class MainWindow
     {
         var connected = Connected();
         ulong addr = 0;
-        bool focusDisasm = false;
         if (!string.IsNullOrWhiteSpace(selectedId)
             && connected.TryGetCandidateTarget(selectedId, out ulong candAddr, out _, out _))
         {
             addr = candAddr;
         }
-        else if (lastCodePatchStatus?.CapturedWriter is { InstructionAddress: >= 0x10000UL } writer)
-        {
-            addr = writer.InstructionAddress;
-            focusDisasm = true;
-        }
-        var win = new MemoryPreviewWindow(connected, addr, focusDisasm) { Owner = this };
+        var win = new MemoryPreviewWindow(() => !closing && scanner is { } live && live.Memory.IsAlive ? live : null, addr, focusDisasm: false) { Owner = this };
+        win.Show();
+    });
+
+    void OpenCapturedInstructionPreview_Click(object sender, RoutedEventArgs e) => Action(() =>
+    {
+        _ = Connected();
+        if (lastCodePatchStatus?.CapturedWriter is not { InstructionAddress: >= 0x10000UL } writer)
+            throw new InvalidOperationException("尚未捕获到写入/访问指令；请先执行「捕获是谁改写」或「查找谁访问」。");
+        var win = new MemoryPreviewWindow(() => !closing && scanner is { } live && live.Memory.IsAlive ? live : null, writer.InstructionAddress, focusDisasm: true) { Owner = this };
         win.Show();
     });
 }

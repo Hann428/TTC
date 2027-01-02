@@ -457,7 +457,7 @@ public partial class MainWindow : Window
     void AttachInspectedConnection(IMemorySource source, string engine)
     {
         ClearFieldNameHints();
-        scanner = new(source);
+        scanner = new(source, new ScanOptions(MaxCandidates: 8192, MaxTracked: 1024));
         connectionInspection = (source, engine);
         var engineLabel = engine.StartsWith("引擎未知", StringComparison.Ordinal) ? "引擎未识别" : engine;
         EngineText.Text = $"已连接 {Path.GetFileName(source.ExecutablePath)} · PID {source.ProcessId}  |  {engineLabel}";
@@ -620,6 +620,17 @@ public partial class MainWindow : Window
     async Task<(string Status, bool ResetPage)> FilterNumericCandidates(Scanner connected, string value, bool roundUp)
     {
         hudObservation?.Sequence.Interrupt();
+        string? selectedTag = (ExactNumberType?.SelectedItem as ComboBoxItem)?.Tag as string;
+        if (selectedTag is "Aob" or "Utf8" or "Utf16"
+            || connected.ExactState.QueryKind is ExactQueryKind.Aob or ExactQueryKind.Utf8String or ExactQueryKind.Utf16String)
+        {
+            if (selectedTag is "Aob" or "Utf8" or "Utf16")
+            {
+                await TryStartPatternOrStringScanAsync();
+                return (connected.Stats.Status, true);
+            }
+            throw new InvalidOperationException("当前结果来自 AOB / 文本扫描，不支持按数值条件缩窄；请点击「新建查找」重新搜索。");
+        }
         var (compareHandled, compareStatus, compareReset) = await TryFilterByCompareModeAsync(connected, value);
         if (compareHandled) return (compareStatus, compareReset);
         var exactState = connected.ExactState;
@@ -646,11 +657,15 @@ public partial class MainWindow : Window
         var connected = Connected();
         await EndAutomaticHudSearch(connected, stopSearching: !refine);
         bool roundUp = rounded ?? (RoundObservedValues.IsChecked == true);
-        connected.ValidateExactSearch(value, refine, kind, roundUp);
+        var floatMode = roundUp ? FloatMatchMode.Exact : SelectedFloatMatchMode();
+        int? align = SelectedScanAlignment();
+        bool hex = IsHexScanInput();
+        connected.ValidateExactSearch(value, refine, kind, roundUp, floatMode, align, hex);
         await StopEngine();
         ModeTabs.SelectedIndex = 1;
         noticeUntil = DateTime.MinValue;
-        await StartNumericScan(connected, () => connected.StartExactAsync(value, refine, scope, kind, roundUp), preserveCandidateSelection: refine);
+        await StartNumericScan(connected, () => connected.StartExactAsync(value, refine, scope, kind, roundUp,
+            floatMode: floatMode, alignmentOverride: align, hexInput: hex), preserveCandidateSelection: refine);
     }
     async void Exact_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
@@ -677,21 +692,32 @@ public partial class MainWindow : Window
     });
     void Write_Click(object sender, RoutedEventArgs e) => Action(() =>
     {
-        string id = Selected();
-        if (CandidateGrid.SelectedItem is not CandidateView shown || shown.Id != id)
-            throw new InvalidOperationException("请重新选择当前数值后再应用。");
+        string id = SelectedOrPrimary();
         var connected = Connected();
-        connected.WriteValue(id, WriteValue.Text, shown.Current);
+        var result = connected.WriteManualDirect(id, WriteValue.Text);
         if (ReferenceEquals(connected, numericTrainer))
         {
             var (_, numbers) = connected.ReadConfirmedNumbers();
             if (numbers.FirstOrDefault(n => n.Id == id) is { } updated)
-                NotifyNumericReadback(connected, updated.Id, updated.Kind.ToString(), updated.StorageBinding, shown.Current, updated.Value);
+                NotifyNumericReadback(connected, updated.Id, updated.Kind.ToString(), updated.StorageBinding, result.PriorValue, updated.Value);
         }
-        Tell("写入回读一致；请查看游戏里的实际效果，再点效果正确。");
+        Tell(result.ReadbackMatched
+            ? $"已直接写入 {result.TargetValue}（原值 {result.PriorValue} → 回读一致）；可直接锁定或继续查其他值。"
+            : $"已写入 {result.TargetValue}（原值 {result.PriorValue}），当前回读 {result.ReadbackValue}（游戏可能动态覆盖，可直接点锁定）。");
     });
-    void Verify_Click(object sender, RoutedEventArgs e) => Action(() => { Connected().Verify(Selected()); Tell("已记录你的效果确认。现在可锁定当前值或保存方案。"); });
-    void Lock_Click(object sender, RoutedEventArgs e) => Action(() => Connected().ToggleLock(Selected(), WriteValue.Text, SelectedScalarLockMode()));
+    void Verify_Click(object sender, RoutedEventArgs e) => Action(() => { Connected().Verify(SelectedOrPrimary()); Tell("已记录你的效果确认，可用于导出已验证方案。"); });
+    void Lock_Click(object sender, RoutedEventArgs e) => Action(() =>
+    {
+        string id = SelectedOrPrimary();
+        bool locked = Connected().ToggleManualDirectLock(id, WriteValue.Text, SelectedScalarLockMode());
+        Tell(locked ? "已直接开启高频锁定（2ms 保活，锁定期间可继续扫描其他数值）。" : "已解除该项锁定。");
+    });
+    string SelectedOrPrimary()
+    {
+        if (selectedId != null) return selectedId;
+        if (CandidateGrid.SelectedItem is CandidateView row) return row.Id;
+        throw new InvalidOperationException("请先选择一条候选。");
+    }
     void Reject_Click(object sender, RoutedEventArgs e) => Action(() => { Connected().Reject(Selected()); selectedId = null; });
     async void Save_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
@@ -723,6 +749,7 @@ public partial class MainWindow : Window
         _ = CheckLiveProcessExitAsync();
         PollForegroundHud();
         RefreshCustomTable();
+        CheckSaveDiskChanged();
         if (fieldNameHintConnection is { } hintOwner && (!ReferenceEquals(scanner, hintOwner)
             || !hintOwner.Memory.IsAlive || fieldNameHintIdentity != (hintOwner.Memory.ProcessId, hintOwner.Memory.StartTicks)))
             ClearFieldNameHints();
@@ -771,7 +798,7 @@ public partial class MainWindow : Window
             if (showNumeric)
             {
                 var filter = CandidateDisplayFilter();
-                var displayed = connected.Views(true, selectedId, includeOther, filter, CurrentHudFrame(connected));
+                var displayed = connected.Views(true, selectedId, includeOther, filter, CurrentHudFrame(connected), maxRows: 2000);
                 DisplayNumericCandidates(displayed, includeOther, stats, exact.Progress, exact.Searching, filter);
                 UpdateScanReadyHint(displayed.Count);
                 groups = $" · 显示 {displayed.Count} 组";
@@ -780,7 +807,7 @@ public partial class MainWindow : Window
             {
                 try
                 {
-                    var views = connected.Views(true, selectedId, includeOther);
+                    var views = connected.Views(true, selectedId, includeOther, maxRows: 2000);
                     File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new
                     {
                         Time = DateTimeOffset.Now,
@@ -797,9 +824,9 @@ public partial class MainWindow : Window
         if (!visible || engineTab) return;
         StatusText.Text = !exact.Searching && DateTime.Now < noticeUntil ? notice : "";
         string snapshot = stats.SnapshotBytes < 1048576 ? $"{stats.SnapshotBytes / 1024} KiB" : $"{stats.SnapshotBytes / 1048576.0:F1} MiB";
-        ResourceText.Text = $"快照 {snapshot} / 16 MiB  ·  类型候选 {stats.Candidates} / 2048{groups}  ·  锁定 {stats.Locks} / 16  ·  累计读取 {stats.ReadBytes / 1048576.0:F1} MiB  ·  读取失败 {stats.Failures}  ·  范围起点 {stats.WindowOffset / 1048576} MiB";
+        ResourceText.Text = $"快照 {snapshot} / 16 MiB  ·  类型候选 {stats.Candidates:N0}  ·  {groups.TrimStart(' ', '·', ' ')}  ·  锁定 {stats.Locks}  ·  累计读取 {stats.ReadBytes / 1048576.0:F1} MiB  ·  读取失败 {stats.Failures}  ·  范围起点 {stats.WindowOffset / 1048576} MiB";
         if (exact.Searching || exact.Complete || exact.Overflow)
-            ResourceText.Text = $"辅助数值模式 · 检查 {exact.VisitedBytes / 1048576.0:F1} MiB · 类型匹配 {exact.Matches} / 262144{groups} · 缩小检查全部匹配 · 读取失败 {stats.Failures} · 锁定 {stats.Locks}";
+            ResourceText.Text = $"CE 扫描 · 检查 {exact.VisitedBytes / 1048576.0:F1} MiB · 命中 {exact.Matches:N0}{(exact.Truncated ? "（已达预览上限）" : "")}{groups} · 缩小检查全部命中 · 读取失败 {stats.Failures} · 锁定 {stats.Locks}";
     }
     void ShowOther_Changed(object sender, RoutedEventArgs e)
     {

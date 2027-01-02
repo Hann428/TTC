@@ -59,6 +59,14 @@ public static class SaveSlotDiffer
         return result;
     }
 
+    public static IReadOnlyList<SlotDifference> Compare(SaveDocument before, SaveDocument after)
+    {
+        if (after.Format != before.Format || before.Format == SaveFormat.Unknown ||
+            before.ClassName != after.ClassName || after.Fields.Count == 0 || before.Fields.Count == 0)
+            throw new InvalidDataException("两份存档快照的格式、结构或存档类不一致，无法对比。");
+        return Compare(before.Fields, after.Fields);
+    }
+
     public static IReadOnlyList<SlotDifference> Compare(SaveDocument current,string peer)
     {
         if (!current.Snapshot.Matches(SaveFormatDetector.ReadSnapshot(current.FilePath)))

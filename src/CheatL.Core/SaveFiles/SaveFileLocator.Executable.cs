@@ -270,6 +270,7 @@ public static partial class SaveFileLocator
         string roamingDir = folderPath(Environment.SpecialFolder.ApplicationData);
         string oneDriveDocs = profileDir.Length == 0 ? "" : Path.Combine(profileDir, "OneDrive", "Documents");
         string godotUserData = roamingDir.Length == 0 ? "" : Path.Combine(roamingDir, "Godot", "app_userdata");
+        string renpyUserData = roamingDir.Length == 0 ? "" : Path.Combine(roamingDir, "RenPy");
         var normalizedNames = names
             .Select(GameMakerDataWinInspector.NormalizeFolderMatchKey)
             .Where(k => k.Length >= 4)
@@ -281,6 +282,7 @@ public static partial class SaveFileLocator
             localLowDir,
             localAppDataDir,
             roamingDir,
+            renpyUserData,
             docsDir,
             docsDir.Length == 0 ? "" : Path.Combine(docsDir, "My Games"),
             oneDriveDocs,

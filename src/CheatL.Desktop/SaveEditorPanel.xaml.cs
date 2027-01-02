@@ -100,12 +100,36 @@ public partial class SaveEditorPanel : UserControl
     internal event Action<string>? Command;
     internal event Action<string, string>? BatchRequested;
     internal event Action<object>? ApplyRow;
+    internal event Action<string>? FileDropped;
+
+    void SaveEditor_DragOver(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop))
+            e.Effects = DragDropEffects.Copy;
+        else
+            e.Effects = DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    void SaveEditor_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } paths && !string.IsNullOrWhiteSpace(paths[0]))
+        {
+            e.Handled = true;
+            FileDropped?.Invoke(paths[0]);
+        }
+    }
 
     internal bool HandleSaveKey(Key key, ModifierKeys modifiers, object source, bool repeat)
     {
         if (!IsEnabled || SaveEditorMode.IsDropDownOpen || SaveFieldStatus.IsDropDownOpen) return false;
         bool table = SaveEditorMode.SelectedIndex == 1;
         var search = table ? DataTableSearch : SaveFieldFilter;
+        if (modifiers == ModifierKeys.None && key == Key.F5 && !repeat && !table)
+        {
+            Command?.Invoke("reload");
+            return true;
+        }
         if (modifiers == ModifierKeys.Control && key is Key.Z or Key.Y && source is not TextBoxBase)
         {
             var button = key == Key.Z ? UndoDraft : RedoDraft;
@@ -474,7 +498,7 @@ public partial class SaveEditorPanel : UserControl
         if (key != null) PanelLanguage.Bind(SaveHelpText, TextBlock.TextProperty, key);
     }
 
-    internal void SetFieldEditState(int editable, int pending, int readOnly, bool busy)
+    internal void SetFieldEditState(int editable, int pending, int readOnly, bool busy, int hiddenPending = 0, string? activeTargetLabel = null)
     {
         if (fieldTotals is not { } last || last.Editable != editable || last.ReadOnly != readOnly)
         {
@@ -493,7 +517,16 @@ public partial class SaveEditorPanel : UserControl
         SaveStickyWriteButton.IsEnabled = hasPending;
         if (pending > 0)
         {
-            PanelLanguage.Bind(SavePendingBannerText, TextBlock.TextProperty, "Save.PendingBannerCount", pending);
+            if (hiddenPending > 0 || !string.IsNullOrWhiteSpace(activeTargetLabel))
+            {
+                string targetPart = string.IsNullOrWhiteSpace(activeTargetLabel) ? "" : $"{activeTargetLabel} · ";
+                string hiddenPart = hiddenPending > 0 ? $"（含 {hiddenPending} 项被当前筛选隐藏）" : "";
+                SavePendingBannerText.Text = $"{targetPart}{PanelLanguage.Message("Save.PendingBannerCount", pending)}{hiddenPart}";
+            }
+            else
+            {
+                PanelLanguage.Bind(SavePendingBannerText, TextBlock.TextProperty, "Save.PendingBannerCount", pending);
+            }
             PanelLanguage.Bind(SaveQuickWriteButton, Button.ContentProperty, "Save.QuickWriteCount", pending);
             PanelLanguage.Bind(SaveStickyWriteButton, Button.ContentProperty, "Save.QuickWriteCount", pending);
             SaveQuickWriteButton.BorderThickness = new Thickness(2);

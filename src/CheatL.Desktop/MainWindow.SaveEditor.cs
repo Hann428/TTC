@@ -63,13 +63,17 @@ public partial class MainWindow
         }
     }
 
-    sealed record PlayerPrefsBackupChoice(UnityPlayerPrefsBackup Backup)
+    sealed record PlayerPrefsBackupChoice(UnityPlayerPrefsBackup Backup, bool ExactHashMatch = true)
     {
         public string Created => $"{Backup.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}";
         public string Fingerprint => Backup.Sha256;
         public string BackupPath => Backup.BackupPath;
-        public string Label => $"{Created} · {Fingerprint[..8]}";
-        public string Verification => PanelLanguage.Current["SaveUi.CheckAtRestore"];
+        public string Label => ExactHashMatch
+            ? $"{Created} · {Fingerprint[..8]}"
+            : $"{Created} · {Fingerprint[..8]} (历史版本)";
+        public string Verification => ExactHashMatch
+            ? PanelLanguage.Current["SaveUi.CheckAtRestore"]
+            : "版本与当前不同（可历史还原）";
     }
 
     sealed record SaveDiffRow(string Field, string Path, string Before, string After,
@@ -154,6 +158,18 @@ public partial class MainWindow
                 Notify(nameof(IsEdited));
             }
         }
+        public bool IsBooleanField => CanEdit && ValueType.Equals("Boolean", StringComparison.OrdinalIgnoreCase)
+            || (CanEdit && ValueType.Equals("Bool", StringComparison.OrdinalIgnoreCase));
+        public bool BoolTarget
+        {
+            get => Target.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) || Target.Trim() == "1";
+            set
+            {
+                if (!CanEdit) return;
+                bool useDigit = RawValue is "0" or "1";
+                Target = useDigit ? (value ? "1" : "0") : (value ? "true" : "false");
+            }
+        }
         public string Target
         {
             get => target;
@@ -163,6 +179,7 @@ public partial class MainWindow
                 target = value;
                 Included = target != RawValue;
                 Notify();
+                Notify(nameof(BoolTarget));
                 Notify(nameof(HasDraft));
                 Notify(nameof(IsEdited));
             }
@@ -207,6 +224,18 @@ public partial class MainWindow
         SaveEditor.SaveFields.SelectionChanged += (_, _) => RefreshSaveLocator();
         SaveEditor.BackupSelected += SelectSaveBackup;
         SaveEditor.Command += SaveCommandRequested;
+        SaveEditor.FileDropped += async droppedPath =>
+        {
+            if (closing) return;
+            try
+            {
+                if (Directory.Exists(droppedPath))
+                    await RunSaveCommand("folder", droppedPath);
+                else if (File.Exists(droppedPath))
+                    await RunSaveCommand("open", droppedPath);
+            }
+            catch (Exception ex) { if (!closing) SaveEditor.SaveStatus.Text = ex.Message; }
+        };
         SaveEditor.BatchRequested += async (operation, value) => await RunSaveCommand("batch-" + operation, value);
         SaveEditor.ApplyRow += async item =>
         {
@@ -532,6 +561,39 @@ public partial class MainWindow
                 case "discover":
                     await DiscoverSaveCandidates(null);
                     break;
+                case "reload":
+                    SaveEditor.SaveDiskChangedBanner.Visibility = Visibility.Collapsed;
+                    if (saveDocument is { } reloadDoc)
+                        await OpenSaveDocument(reloadDoc.FilePath, decryptionOptions: activeSaveDecryptionOptions);
+                    else if (playerPrefsDocument is { } reloadPrefs)
+                        await OpenPlayerPrefs(reloadPrefs.Target);
+                    break;
+                case "open-folder":
+                    {
+                        string? openTarget = saveDocument?.FilePath;
+                        string? folderPath = !string.IsNullOrWhiteSpace(openTarget) && File.Exists(openTarget)
+                            ? openTarget
+                            : !string.IsNullOrWhiteSpace(SaveEditor.SaveDirectoryPath.Text) && Directory.Exists(SaveEditor.SaveDirectoryPath.Text)
+                                ? SaveEditor.SaveDirectoryPath.Text
+                                : null;
+                        if (folderPath == null)
+                        {
+                            SaveEditor.SaveStatus.Text = "当前尚未打开存档或定位到有效目录。";
+                            break;
+                        }
+                        if (File.Exists(folderPath))
+                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{folderPath}\"") { UseShellExecute = true });
+                        else
+                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{folderPath}\"") { UseShellExecute = true });
+                    }
+                    break;
+                case "snapshot-diff":
+                    if (saveDocument is { Fields.Count: > 0 } snapSource)
+                        await CompareSameFileWithDisk(snapSource);
+                    break;
+                case "rescue-backup":
+                    await RescueSaveBackupInteractive();
+                    break;
                 case "candidate":
                     if (SaveEditor.SaveCandidates.SelectedItem is SaveCandidateChoice candidate)
                         await ReadSelectedSave(candidate.Path);
@@ -609,8 +671,47 @@ public partial class MainWindow
                     break;
                 case "write-row":
                 case "quick-write":
-                    var parked = saveDrafts.DraftRows().Where(r => singleRow == null ? !r.Included : r != singleRow).ToArray();
-                    await PreviewSaveEdits(singleRow);
+                    SaveEditRow[]? quickScopeRows = null;
+                    if (singleRow == null && saveDrafts.SelectedCount > 0)
+                    {
+                        ReadSaveFilter();
+                        var allSelected = saveDrafts.DraftRows().Where(r => r.Included).ToArray();
+                        var visibleSelected = allSelected.Where(MatchesSaveFilter).ToArray();
+                        int hiddenCount = allSelected.Length - visibleSelected.Length;
+                        if (hiddenCount > 0 && !trainerOffline)
+                        {
+                            string activeName = saveDocument != null ? Path.GetFileName(saveDocument.FilePath)
+                                : playerPrefsDocument?.Target.DisplayPath ?? "当前存档";
+                            var ask = MessageBox.Show(this,
+                                $"正在写入「{activeName}」。\n当前共勾选了 {allSelected.Length} 项改动，其中有 {hiddenCount} 项被当前筛选条件隐藏在屏幕外。\n\n"
+                                + $"· 点「是」：仅写入当前可见的 {visibleSelected.Length} 项（保留其余隐藏草稿）\n"
+                                + $"· 点「否」：写入全部 {allSelected.Length} 项\n"
+                                + "· 点「取消」：先查看完整差异预览",
+                                "写入范围确认",
+                                MessageBoxButton.YesNoCancel,
+                                MessageBoxImage.Question);
+                            if (ask == MessageBoxResult.Cancel)
+                            {
+                                await PreviewSaveEdits();
+                                break;
+                            }
+                            if (ask == MessageBoxResult.Yes)
+                            {
+                                if (visibleSelected.Length == 0)
+                                {
+                                    SaveEditor.SaveStatus.Text = "当前筛选下没有可见的已勾选改动，已取消写入。";
+                                    break;
+                                }
+                                quickScopeRows = visibleSelected;
+                            }
+                        }
+                    }
+                    var parked = singleRow != null
+                        ? saveDrafts.DraftRows().Where(r => r != singleRow).ToArray()
+                        : quickScopeRows != null
+                            ? saveDrafts.DraftRows().Where(r => !quickScopeRows.Contains(r)).ToArray()
+                            : saveDrafts.DraftRows().Where(r => !r.Included).ToArray();
+                    await PreviewSaveEdits(singleRow, quickScopeRows);
                     if (singleRow != null)
                     {
                         var one = savePreview?.Changes ?? playerPrefsPreview?.Changes;
@@ -678,7 +779,9 @@ public partial class MainWindow
                         && restoreFrom is PlayerPrefsBackupChoice registryBackup)
                     {
                         InvalidateSavePreview();
-                        var backup = await Task.Run(() => PlayerPrefsStore.Restore(currentPrefs, registryBackup.Backup));
+                        var backup = await Task.Run(() => registryBackup.ExactHashMatch
+                            ? PlayerPrefsStore.Restore(currentPrefs, registryBackup.Backup)
+                            : PlayerPrefsStore.RestoreHistorical(currentPrefs, registryBackup.Backup));
                         completedChange = PanelLanguage.Message("SaveUi.PrefsRestored", backup.BackupPath);
                         await OpenPlayerPrefs(currentPrefs.Target, completedChange);
                     }
@@ -1088,7 +1191,13 @@ public partial class MainWindow
             ?? (string.Equals(activeSaveDecryptionFilePath, file, StringComparison.OrdinalIgnoreCase)
                 ? activeSaveDecryptionOptions : null);
         string schemaDir = LocalSaveSchemaPath();
-        var (document, backups, priors, schemaApplied, matchedSchema, appliedEphemeral) = await Task.Run(() =>
+        var existingPriors = trainerRankingPriors;
+        var cachedLoc = ActiveGameLocalization();
+        string? connectedExePath = scanner?.Memory.ExecutablePath;
+        var cachedAiTranslator = trainerTranslator;
+        Func<string, string?>? nativeResolver = null;
+        try { nativeResolver = NativeStructMatcher().ResolveFieldZhLabel; } catch { }
+        var (document, backups, priors, schemaApplied, matchedSchema, appliedEphemeral, preBuiltRows) = await Task.Run(() =>
         {
             var opened = SaveFormatDetector.Open(file, effectiveDecryption);
             OnSaveFileRead(file);
@@ -1131,7 +1240,17 @@ public partial class MainWindow
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException
                     or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException) { }
             }
-            return (opened, history, localPriors, appliedSchema, resolvedSchema, isEphemeral);
+            string docEngine = opened.Format switch
+            {
+                SaveFormat.UnrealGvas or SaveFormat.UnrealGvasModern => "unreal",
+                SaveFormat.GodotText => "godot",
+                _ => "generic"
+            };
+            var builtRows = BuildSaveRowList(
+                SaveLeafFields(opened.Fields), opened.Fields, opened.FilePath,
+                docEngine, existingPriors ?? localPriors, !appliedSchema,
+                cachedLoc, connectedExePath, cachedAiTranslator, nativeResolver);
+            return (opened, history, localPriors, appliedSchema, resolvedSchema, isEphemeral, builtRows);
         });
         if (closing) return;
         if (readingSelectedSave && (queuedSavePath != null || HasPendingSaveEditorDraft)) return;
@@ -1166,20 +1285,23 @@ public partial class MainWindow
         SaveEditor.SaveFormatBadge.Text = schemaApplied ? PanelLanguage.Current["SaveUi.Template"]
             : SaveDocumentLabel(document);
         SaveEditor.ShowStructure(document);
+        SaveEditor.SaveDiskChangedBanner.Visibility = Visibility.Collapsed;
+        lastSaveDiskCheckTick = Environment.TickCount64;
+        try
+        {
+            var openedInfo = new FileInfo(document.FilePath);
+            openedSaveLength = openedInfo.Exists ? openedInfo.Length : -1;
+            openedSaveLastWriteUtc = openedInfo.Exists ? openedInfo.LastWriteTimeUtc : DateTime.MinValue;
+        }
+        catch { openedSaveLength = -1; openedSaveLastWriteUtc = DateTime.MinValue; }
         string name = Path.GetFileName(document.FilePath);
         string? dir = Path.GetDirectoryName(document.FilePath);
         if (!string.IsNullOrWhiteSpace(dir))
             SaveEditor.SaveDirectoryPath.Text = dir;
         SaveEditor.SavePathStatus.Text = string.IsNullOrWhiteSpace(document.ClassName) ? document.FilePath : $"{document.FilePath} · {document.ClassName}";
         SaveEditor.SavePathStatus.ToolTip = document.FilePath;
-        var engine = document.Format switch
-        {
-            SaveFormat.UnrealGvas or SaveFormat.UnrealGvasModern => "unreal",
-            SaveFormat.GodotText => "godot",
-            _ => "generic"
-        };
         SaveEditor.ShowRawBinaryClues.IsChecked = false;
-        SetSaveRows(SaveLeafFields(document.Fields), engine, trainerRankingPriors ?? priors);
+        ApplyPreBuiltSaveRows(preBuiltRows);
         if ((document.BinaryInspection != null || schemaApplied) && saveRows.Any(r => r.CanEdit))
             SaveEditor.SaveFormatBadge.Text = schemaApplied ? PanelLanguage.Current["SaveUi.EditableTemplate"] : PanelLanguage.Current["SaveUi.EditableBinary"];
         SaveEditor.SetFormatHelp(document.Format, saveEditableCount == 0, document.IsEncryptedReadOnly);
@@ -1228,7 +1350,7 @@ public partial class MainWindow
         var (document, backups) = await Task.Run(() =>
         {
             var opened = store.Inspect(target);
-            return (opened, store.ListBackups(opened));
+            return (opened, store.ListAllTargetBackups(opened));
         });
         if (closing) return;
         InvalidateSavePreview();
@@ -1256,7 +1378,7 @@ public partial class MainWindow
         PanelLanguage.Bind(SaveEditor.SaveWriteButton, ContentControl.ContentProperty, "SaveUi.WritePrefs");
         SetSaveRows(document.Fields, "unity", trainerRankingPriors);
         SaveEditor.SetFormatHelp(SaveFormat.Xml, saveEditableCount == 0);
-        SaveEditor.SaveBackupHistory.ItemsSource = backups.Select(backup => new PlayerPrefsBackupChoice(backup)).ToArray();
+        SaveEditor.SaveBackupHistory.ItemsSource = backups.Select(b => new PlayerPrefsBackupChoice(b.Backup, b.ExactHashMatch)).ToArray();
         SaveEditor.SaveBackupHistory.SelectedIndex = -1;
         SaveEditor.ShowRecovery(receipt == null ? null : "Save.WrittenHelp");
         SaveEditor.SaveStatus.Text = receipt ?? PanelLanguage.Message("SaveUi.Inspected", saveRows.Count, saveRows.Count(row => row.CanEdit));
@@ -1266,11 +1388,37 @@ public partial class MainWindow
     {
         Func<string, string?>? nativeResolver = null;
         try { nativeResolver = NativeStructMatcher().ResolveFieldZhLabel; } catch { }
-        var fieldList = fields.ToList();
-        var entityNames = SaveFieldTranslator.BuildEntityNameMap(saveDocument?.Fields ?? (IReadOnlyList<SaveFieldNode>)fieldList);
+        var built = BuildSaveRowList(
+            fields, saveDocument?.Fields, saveDocument?.FilePath, engine, priors,
+            sortByPriority: activeBinarySchema == null,
+            ActiveGameLocalization(), scanner?.Memory.ExecutablePath, trainerTranslator, nativeResolver);
+        ApplyPreBuiltSaveRows(built);
+    }
+
+    void ApplyPreBuiltSaveRows(List<SaveEditRow> built)
+    {
+        foreach (var old in saveRows) old.PropertyChanged -= SaveEditChanged;
+        saveRows = built;
+        foreach (var row in saveRows) row.PropertyChanged += SaveEditChanged;
+        BindSaveFields();
+    }
+
+    static List<SaveEditRow> BuildSaveRowList(
+        IEnumerable<SaveFieldNode> fields,
+        IReadOnlyList<SaveFieldNode>? rootFields,
+        string? saveFilePath,
+        string engine,
+        L0RankingSnapshot? priors,
+        bool sortByPriority,
+        GameLocalizationResolver gameLoc,
+        string? connectedExePath,
+        LocalTrainerTranslator? cachedTranslator,
+        Func<string, string?>? nativeResolver)
+    {
+        var fieldList = fields as IList<SaveFieldNode> ?? fields.ToList();
+        var entityNames = SaveFieldTranslator.BuildEntityNameMap(rootFields ?? (IReadOnlyList<SaveFieldNode>)fieldList);
         try
         {
-            var gameLoc = ActiveGameLocalization();
             if (gameLoc.Count > 0 && entityNames.Count > 0)
             {
                 foreach (var kv in entityNames.ToArray())
@@ -1286,10 +1434,10 @@ public partial class MainWindow
         {
             try
             {
-                string? exeHint = scanner?.Memory.ExecutablePath;
-                if (string.IsNullOrWhiteSpace(exeHint) && saveDocument != null)
+                string? exeHint = connectedExePath;
+                if (string.IsNullOrWhiteSpace(exeHint) && !string.IsNullOrWhiteSpace(saveFilePath))
                 {
-                    string? parent = Path.GetDirectoryName(Path.GetDirectoryName(saveDocument.FilePath));
+                    string? parent = Path.GetDirectoryName(Path.GetDirectoryName(saveFilePath));
                     if (!string.IsNullOrWhiteSpace(parent)) exeHint = Path.Combine(parent, "game.exe");
                 }
                 itemNames = NativeBlueprintInstanceFinder.LoadItemIdNameLookup(exeHint);
@@ -1299,8 +1447,8 @@ public partial class MainWindow
         IReadOnlyDictionary<string, string>? projectVarLabels = null;
         try
         {
-            string? pathHint = scanner?.Memory.ExecutablePath;
-            if (string.IsNullOrWhiteSpace(pathHint)) pathHint = saveDocument?.FilePath;
+            string? pathHint = connectedExePath;
+            if (string.IsNullOrWhiteSpace(pathHint)) pathHint = saveFilePath;
             if (!string.IsNullOrWhiteSpace(pathHint))
             {
                 var loaded = ChromiumV8Inspector.LoadProjectVariableLabels(pathHint);
@@ -1312,10 +1460,11 @@ public partial class MainWindow
             key => projectVarLabels?.GetValueOrDefault(key)
                 ?? priors?.MatchComponent(engine, "*", key)?.ZhLabel
                 ?? nativeResolver?.Invoke(key));
-        var built = fieldList.Select(field =>
+        var built = new List<SaveEditRow>(fieldList.Count);
+        foreach (var field in fieldList)
         {
             string label = SaveLabel(field, translator, entityNames);
-            if (SaveFieldTranslator.IsUnresolvedLabel(label) && trainerTranslator is { } cachedTranslator
+            if (SaveFieldTranslator.IsUnresolvedLabel(label) && cachedTranslator != null
                 && BuildSaveTranslationField(field, engine) is { } aiMeta
                 && cachedTranslator.CachedTranslation(aiMeta) is { Length: > 0 } cachedZh)
             {
@@ -1328,16 +1477,12 @@ public partial class MainWindow
             {
                 label = PanelLanguage.Message("SaveUi.Inventory", slotId, itemName);
             }
-            return new SaveEditRow(field, label, entityNames);
-        }).ToList();
+            built.Add(new SaveEditRow(field, label, entityNames));
+        }
 
-        // Gameplay-first smart ordering for structured saves (preserve original order for declarative binary schemas).
-        foreach (var old in saveRows) old.PropertyChanged -= SaveEditChanged;
-        saveRows = activeBinarySchema == null
+        return sortByPriority
             ? built.OrderByDescending(row => SaveFieldTranslator.ComputePriorityScore(row.Node, row.Label)).ToList()
             : built;
-        foreach (var row in saveRows) row.PropertyChanged += SaveEditChanged;
-        BindSaveFields();
     }
 
     static string SaveDocumentLabel(SaveDocument document)
@@ -1718,15 +1863,15 @@ public partial class MainWindow
         try
         {
             SaveEditor.SaveCandidates.ItemsSource = candidates.Select(path => new SaveCandidateChoice(path)).ToArray();
-            SaveEditor.SaveCandidates.SelectedIndex = candidates.Count == 0 ? -1 : 0;
+            SaveEditor.SaveCandidates.SelectedIndex = saveDocument == null ? (candidates.Count == 0 ? -1 : 0) : -1;
             SaveEditor.SaveCandidatePanel.Visibility = candidates.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-            if (candidates.Count > 0)
+            if (saveDocument == null && candidates.Count > 0)
                 SaveEditor.SaveDirectoryPath.Text = Path.GetDirectoryName(candidates[0]) ?? "";
-            else if (!string.IsNullOrWhiteSpace(directory))
+            else if (saveDocument == null && !string.IsNullOrWhiteSpace(directory))
                 SaveEditor.SaveDirectoryPath.Text = directory;
         }
         finally { suppressingSaveCandidateSelection = false; }
-        if (HasPendingSaveEditorDraft) SyncSaveCandidateSelectionToCurrentDocument();
+        if (saveDocument != null) SyncSaveCandidateSelectionToCurrentDocument();
         SaveEditor.ShowRecovery(candidates.Count == 0 ? "Save.FindHelp" : null);
         SaveEditor.SaveStatus.Text = candidates.Count == 0 ? PanelLanguage.Current["SaveUi.None"]
             : PanelLanguage.Message("SaveUi.Results", candidates.Count);
@@ -1754,11 +1899,80 @@ public partial class MainWindow
             SaveEditor.SaveStatus.Text += " " + PanelLanguage.Message("Save.DraftChanged", pending.Count);
     }
 
-    async Task PreviewSaveEdits(SaveEditRow? singleRow = null)
+    static string NormalizeEditTargetForSave(SaveDocument? doc, SaveEditRow row, string rawTarget)
+    {
+        if (doc == null || row.ValueType != "String") return rawTarget;
+        bool jsonStyleString = row.RawValue.Length >= 2 && row.RawValue[0] == '"' && row.RawValue[^1] == '"';
+        if (!jsonStyleString) return rawTarget;
+        string trimmed = rawTarget.Trim();
+        if (trimmed.Length >= 2 && trimmed[0] == '"' && trimmed[^1] == '"')
+        {
+            try
+            {
+                var reader = new System.Text.Json.Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(trimmed));
+                if (reader.Read() && reader.TokenType == System.Text.Json.JsonTokenType.String && !reader.Read())
+                    return trimmed;
+            }
+            catch (System.Text.Json.JsonException) { }
+        }
+        return System.Text.Json.JsonSerializer.Serialize(rawTarget);
+    }
+
+    async Task RescueSaveBackupInteractive()
+    {
+        if (saveDocument is not { } current)
+        {
+            SaveEditor.SaveStatus.Text = "请先打开（哪怕已损坏或只读）目标存档文件，再执行损档救援。";
+            return;
+        }
+        var choice = SaveEditor.SaveBackupHistory.SelectedItem as SaveBackupChoice
+            ?? SaveEditor.SaveBackupHistory.Items.OfType<SaveBackupChoice>().FirstOrDefault();
+        if (choice == null)
+        {
+            SaveEditor.SaveStatus.Text = "未找到此存档路径的历史备份记录。";
+            return;
+        }
+        await Task.Run(() => SaveBackups.VerifyBackupForRescueSha256(current.FilePath, choice.Backup));
+        if (closing) return;
+        choice.SetVerification(PanelLanguage.Current["SaveUi.BackupOk"]);
+        var action = MessageBox.Show(this,
+            $"已通过 SHA-256 完整性核验：\n备份时间：{choice.Created}\n目标文件：{current.FilePath}\n\n"
+            + "· 点「是」：受控救援覆盖原档（会先自动备份当前坏档留底，再原子替换并复验 SHA-256）\n"
+            + "· 点「否」：仅将已核验备份另存为独立安全副本（不动原文件）\n"
+            + "· 点「取消」：退出",
+            "损档救援 / 找回已核验备份",
+            MessageBoxButton.YesNoCancel,
+            MessageBoxImage.Question);
+        if (action == MessageBoxResult.Cancel) return;
+        if (action == MessageBoxResult.No)
+        {
+            var dlg = new SaveFileDialog
+            {
+                Title = "另存已核验的存档备份副本",
+                FileName = Path.GetFileNameWithoutExtension(current.FilePath) + ".rescued" + Path.GetExtension(current.FilePath),
+                InitialDirectory = Path.GetDirectoryName(current.FilePath)
+            };
+            if (dlg.ShowDialog(this) != true) return;
+            string savedPath = await Task.Run(() => SaveBackups.ExportVerifiedBackupCopy(current.FilePath, choice.Backup, dlg.FileName));
+            SaveEditor.SaveStatus.Text = $"已通过 SHA-256 核验并另存安全副本：{savedPath}";
+            return;
+        }
+        InvalidateSavePreview();
+        var receipt = await Task.Run(() => SaveBackups.RescueBackup(current.FilePath, choice.Backup));
+        string msg = $"损档救援完成并复验 SHA-256 一致；替换前的坏档已留底至：{receipt.Backup.BackupPath}" + RetainedSaveFile(receipt);
+        await OpenSaveDocument(receipt.FilePath, msg, choice.Backup, afterWrite: true, commit: receipt);
+    }
+
+    async Task PreviewSaveEdits(SaveEditRow? singleRow = null, IReadOnlyList<SaveEditRow>? scopedRows = null)
     {
         int revision = saveDraftRevision;
-        var edits = singleRow == null ? saveDrafts.Snapshot()
-            : new Dictionary<string, string>(StringComparer.Ordinal) { [singleRow.Path] = singleRow.Target };
+        Dictionary<string, string> edits;
+        if (singleRow != null)
+            edits = new Dictionary<string, string>(StringComparer.Ordinal) { [singleRow.Path] = NormalizeEditTargetForSave(saveDocument, singleRow, singleRow.Target) };
+        else if (scopedRows != null)
+            edits = scopedRows.ToDictionary(r => r.Path, r => NormalizeEditTargetForSave(saveDocument, r, r.Target), StringComparer.Ordinal);
+        else
+            edits = saveDrafts.Snapshot().ToDictionary(kv => kv.Key, kv => NormalizeEditTargetForSave(saveDocument, saveDrafts[kv.Key], kv.Value), StringComparer.Ordinal);
         bool showDiff = SaveEditor.ShowingDiff;
         InvalidateSavePreview();
         if (edits.Count == 0) { SaveEditor.SaveStatus.Text = PanelLanguage.Current["SaveUi.NoSelection"]; return; }
@@ -1852,12 +2066,22 @@ public partial class MainWindow
     {
         int editable = saveEditableCount;
         int pending = saveDrafts.SelectedCount;
-        SaveEditor.SetFieldEditState(editable, pending, saveRows.Count - editable, saveEditorBusy);
+        int hiddenPending = 0;
+        if (pending > 0)
+        {
+            ReadSaveFilter();
+            hiddenPending = saveDrafts.DraftRows().Count(r => r.Included && !MatchesSaveFilter(r));
+        }
+        string? activeTargetLabel = saveDocument != null
+            ? Path.GetFileName(saveDocument.FilePath)
+            : playerPrefsDocument?.Target.DisplayPath;
+        SaveEditor.SetFieldEditState(editable, pending, saveRows.Count - editable, saveEditorBusy, hiddenPending, activeTargetLabel);
         SaveEditor.SetHistory(false, saveDrafts.Count, saveHistory.CanUndo, saveHistory.CanRedo,
             !HasPendingSaveEditorDraft && saveDocument is { ReadOnlyReason.Length: 0 } doc &&
             saveOpening.Original is { } backup && (doc.Sha256 != backup.Sha256 || backup.JournalHashes != null));
-        SaveEditor.CompareStructured.Visibility = saveDocument is { Fields.Count: > 0 } source && GameConfigReview.SupportsStructure(source.Format)
-            ? Visibility.Visible : Visibility.Collapsed;
+        bool structuredOpen = saveDocument is { Fields.Count: > 0 } source && GameConfigReview.SupportsStructure(source.Format);
+        SaveEditor.CompareStructured.Visibility = structuredOpen ? Visibility.Visible : Visibility.Collapsed;
+        SaveEditor.SaveSnapshotDiffButton.Visibility = structuredOpen ? Visibility.Visible : Visibility.Collapsed;
         SaveEditor.SaveWriteButton.IsEnabled = SaveEditor.SaveCopyDiffButton.IsEnabled = !saveEditorBusy && HasSaveWritePreview;
         RefreshSaveLocator();
         SaveEditor.SaveRestoreButton.IsEnabled = !saveEditorBusy && !HasPendingSaveEditorDraft
@@ -1865,6 +2089,8 @@ public partial class MainWindow
                 && (saveDocument.Format != SaveFormat.Unknown || activeBinarySchema != null)
                 && SaveEditor.SaveBackupHistory.SelectedItem is SaveBackupChoice
                 || playerPrefsDocument != null && SaveEditor.SaveBackupHistory.SelectedItem is PlayerPrefsBackupChoice);
+        SaveEditor.SaveRescueBackupButton.IsEnabled = !saveEditorBusy && saveDocument != null
+            && SaveEditor.SaveBackupHistory.Items.OfType<SaveBackupChoice>().Any();
         SaveEditor.BinarySaveSchemaButton.IsEnabled = !saveEditorBusy && activeBinarySchema != null;
         SaveEditor.CompareBackupButton.IsEnabled = !saveEditorBusy
             && saveDocument is { } document && GameConfigReview.SupportsStructure(document.Format)
@@ -1880,6 +2106,27 @@ public partial class MainWindow
     SaveClusterMatch? SelectedSaveCluster() => SaveEditor.SaveDiff.SelectedItem is SaveDiffRow selected
         ? lastSaveClusters.FirstOrDefault(c => selected.ChangeKey == "SaveUi.Cluster" && c.Location == selected.Path)
         : lastSaveClusters.FirstOrDefault();
+
+    long lastSaveDiskCheckTick;
+    long openedSaveLength = -1;
+    DateTime openedSaveLastWriteUtc = DateTime.MinValue;
+
+    void CheckSaveDiskChanged()
+    {
+        if (closing || saveEditorBusy || saveDocument is not { } doc || !SaveEditor.IsVisible || openedSaveLength < 0) return;
+        long now = Environment.TickCount64;
+        if (now - lastSaveDiskCheckTick < 2000) return;
+        lastSaveDiskCheckTick = now;
+        try
+        {
+            var info = new FileInfo(doc.FilePath);
+            bool changed = !info.Exists
+                || info.Length != openedSaveLength
+                || info.LastWriteTimeUtc != openedSaveLastWriteUtc;
+            SaveEditor.SaveDiskChangedBanner.Visibility = changed ? Visibility.Visible : Visibility.Collapsed;
+        }
+        catch { }
+    }
 
     void RefreshSaveClusterActions()
     {

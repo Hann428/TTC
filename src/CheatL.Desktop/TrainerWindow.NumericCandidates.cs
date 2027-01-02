@@ -366,9 +366,8 @@ public partial class TrainerWindow
         // Keep the input editable and gate only actions which consume this sample.
         bool evidenceReady = observationReady && !operationBusy;
         ApplyNumericCandidateFilter.IsEnabled = NumericCandidateRoundUp.IsEnabled = evidenceReady;
-        bool locked = Rows.Any(row => row.Locked);
-        SearchNumericCandidateValue.IsEnabled = evidenceReady && !locked;
-        PanelLanguage.Bind(SearchNumericCandidateValue, ToolTipProperty, locked ? "Trainer.UnlockBeforeSearch" : "Trainer.SearchKnown");
+        SearchNumericCandidateValue.IsEnabled = evidenceReady;
+        PanelLanguage.Bind(SearchNumericCandidateValue, ToolTipProperty, "Trainer.SearchKnown");
         MarkNumericIncrease.IsEnabled = MarkNumericDecrease.IsEnabled = evidenceReady && !exactMode;
         NumericCandidatesEmpty.Visibility = observedNumberRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         var pageSummary = held ? new PanelLanguage.Fragment("Trainer.SelectingRows", observedNumberRows.Count)

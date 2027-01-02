@@ -1,5 +1,8 @@
+using System.Buffers.Binary;
+using System.Globalization;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using CheatL.Core;
 
@@ -7,12 +10,19 @@ namespace CheatL.Desktop;
 
 public partial class MemoryPreviewWindow : Window
 {
-    readonly Scanner scanner;
+    readonly Func<Scanner?> getScanner;
     MemoryContextSnapshot? lastSnapshot;
+    ulong currentAddress;
 
     public MemoryPreviewWindow(Scanner scanner, ulong initialAddress, bool focusDisasm = false)
+        : this(() => scanner, initialAddress, focusDisasm)
     {
-        this.scanner = scanner ?? throw new ArgumentNullException(nameof(scanner));
+        ArgumentNullException.ThrowIfNull(scanner);
+    }
+
+    public MemoryPreviewWindow(Func<Scanner?> getScanner, ulong initialAddress, bool focusDisasm = false)
+    {
+        this.getScanner = getScanner ?? throw new ArgumentNullException(nameof(getScanner));
         InitializeComponent();
         if (focusDisasm) ViewTabs.SelectedIndex = 1;
         if (initialAddress >= 0x10000UL)
@@ -22,52 +32,149 @@ public partial class MemoryPreviewWindow : Window
         }
     }
 
+    void ClearSnapshot(string message)
+    {
+        lastSnapshot = null;
+        HexGrid.ItemsSource = null;
+        DisasmGrid.ItemsSource = null;
+        CopyTabButton.IsEnabled = false;
+        DecodeBarText.Text = PanelLanguage.Current["MemView.DecodeHint"];
+        SummaryText.Text = message;
+    }
+
     void LoadAddress(ulong address)
     {
         try
         {
-            if (!scanner.Memory.IsAlive)
+            var scanner = getScanner();
+            if (scanner == null || !scanner.Memory.IsAlive)
             {
-                SummaryText.Text = "目标进程已退出或已断开连接。";
+                ClearSnapshot("目标进程已退出或已断开连接，已清空旧预览。");
                 return;
             }
-            lastSnapshot = MemoryContextInspector.Inspect(scanner.Memory, address);
-            SummaryText.Text = lastSnapshot.Summary;
-            HexGrid.ItemsSource = lastSnapshot.HexLines;
-            DisasmGrid.ItemsSource = lastSnapshot.DisasmLines;
+            var snapshot = MemoryContextInspector.Inspect(scanner.Memory, address);
+            if (!snapshot.Readable)
+            {
+                ClearSnapshot(snapshot.Summary);
+                return;
+            }
+            currentAddress = address;
+            lastSnapshot = snapshot;
+            SummaryText.Text = snapshot.Summary;
+            HexGrid.ItemsSource = snapshot.HexLines;
+            DisasmGrid.ItemsSource = snapshot.DisasmLines;
+            CopyTabButton.IsEnabled = true;
+            var targetRow = snapshot.HexLines.FirstOrDefault(h => h.IsTargetRow) ?? snapshot.HexLines.FirstOrDefault();
+            if (targetRow != null)
+                UpdateDecodeBar(targetRow);
         }
         catch (ObjectDisposedException)
         {
-            SummaryText.Text = "会话已关闭或已切换进程，请重新打开预览窗口。";
+            ClearSnapshot("会话已关闭或已切换进程，请重新连接后刷新。");
         }
         catch (InvalidOperationException ex)
         {
-            SummaryText.Text = ex.Message;
+            ClearSnapshot(ex.Message);
         }
     }
 
     void RefreshFromInput()
     {
         string expr = AddressBox.Text.Trim();
-        if (expr.Length == 0) return;
+        if (expr.Length == 0)
+        {
+            ClearSnapshot("请输入要查看的地址或 模块+偏移 表达式。");
+            return;
+        }
         try
         {
+            var scanner = getScanner();
+            if (scanner == null || !scanner.Memory.IsAlive)
+            {
+                ClearSnapshot("目标进程已退出或已断开连接，已清空旧预览。");
+                return;
+            }
             var preview = scanner.ResolveManualAddress(expr, null, NumberKind.Byte);
             if (!preview.Valid)
             {
-                SummaryText.Text = preview.Error;
+                ClearSnapshot(preview.Error);
                 return;
             }
             LoadAddress(preview.ResolvedAddress);
         }
         catch (ObjectDisposedException)
         {
-            SummaryText.Text = "会话已关闭或已切换进程，请重新打开预览窗口。";
+            ClearSnapshot("会话已关闭或已切换进程，请重新连接后刷新。");
         }
         catch (InvalidOperationException ex)
         {
-            SummaryText.Text = ex.Message;
+            ClearSnapshot(ex.Message);
         }
+    }
+
+    void StepPage(long delta)
+    {
+        if (currentAddress < 0x10000UL)
+        {
+            RefreshFromInput();
+            return;
+        }
+        ulong next = delta < 0
+            ? (currentAddress > (ulong)(-delta) + 0x10000UL ? currentAddress - (ulong)(-delta) : 0x10000UL)
+            : currentAddress + (ulong)delta;
+        AddressBox.Text = $"0x{next:X}";
+        LoadAddress(next);
+    }
+
+    void PrevPage_Click(object sender, RoutedEventArgs e) => StepPage(-0x100);
+    void NextPage_Click(object sender, RoutedEventArgs e) => StepPage(0x100);
+
+    void HexGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (HexGrid.SelectedItem is MemoryHexLine row)
+            UpdateDecodeBar(row);
+    }
+
+    void UpdateDecodeBar(MemoryHexLine row)
+    {
+        var bytes = ParseHexRowBytes(row.HexBytes);
+        if (bytes.Length == 0)
+        {
+            DecodeBarText.Text = PanelLanguage.Current["MemView.DecodeHint"];
+            return;
+        }
+        var parts = new List<string>(8) { $"@ {row.AddressHex}" };
+        parts.Add($"Byte={bytes[0]}");
+        if (bytes.Length >= 2)
+            parts.Add($"Int16={BinaryPrimitives.ReadInt16LittleEndian(bytes)} / UInt16={BinaryPrimitives.ReadUInt16LittleEndian(bytes)}");
+        if (bytes.Length >= 4)
+        {
+            int i32 = BinaryPrimitives.ReadInt32LittleEndian(bytes);
+            float f32 = BinaryPrimitives.ReadSingleLittleEndian(bytes);
+            parts.Add($"Int32={i32}");
+            parts.Add(float.IsFinite(f32) ? $"Float={f32:G7}" : "Float=NaN/Inf");
+        }
+        if (bytes.Length >= 8)
+        {
+            long i64 = BinaryPrimitives.ReadInt64LittleEndian(bytes);
+            double f64 = BinaryPrimitives.ReadDoubleLittleEndian(bytes);
+            parts.Add($"Int64={i64}");
+            parts.Add(double.IsFinite(f64) ? $"Double={f64:G10}" : "Double=NaN/Inf");
+        }
+        DecodeBarText.Text = string.Join("  |  ", parts);
+    }
+
+    static byte[] ParseHexRowBytes(string hexLine)
+    {
+        if (string.IsNullOrWhiteSpace(hexLine)) return [];
+        var tokens = hexLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var result = new List<byte>(tokens.Length);
+        foreach (string token in tokens)
+        {
+            if (token.Length == 2 && byte.TryParse(token, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte b))
+                result.Add(b);
+        }
+        return result.ToArray();
     }
 
     void GoRefresh_Click(object sender, RoutedEventArgs e) => RefreshFromInput();
@@ -79,7 +186,7 @@ public partial class MemoryPreviewWindow : Window
 
     void CopyTab_Click(object sender, RoutedEventArgs e)
     {
-        if (lastSnapshot == null) return;
+        if (lastSnapshot is not { Readable: true }) return;
         var sb = new StringBuilder();
         if (ViewTabs.SelectedIndex == 0)
         {

@@ -34,7 +34,7 @@ internal static class Es3SaveReader
                 declared = declared[..^2];
                 if (++rank > 24) throw Invalid();
             }
-            string type=declared switch
+            string? type = declared switch
             {
                 "int" or "Int32" or "System.Int32" => "Int32",
                 "long" or "Int64" or "System.Int64" => "Int64",
@@ -45,8 +45,35 @@ internal static class Es3SaveReader
                 "double" or "Double" or "System.Double" => "Float64",
                 "bool" or "Boolean" or "System.Boolean" => "Boolean",
                 "string" or "String" or "System.String" => "String",
-                _ => throw Invalid()
+                _ => null
             };
+            if (type == null)
+            {
+                if (value.Children.Count == 0)
+                {
+                    list.Add(tree.Leaf(member.Path, member.DisplayKey, declared, value.RawValue,
+                        reason: $"ES3 未知标量类型只读（{declared}）。"));
+                    continue;
+                }
+                // Tolerant recursive projection for custom classes, Dictionary, List<T>, Vector3, etc.:
+                // keep __type untouched and expose inner JSON scalar leaves directly using their exact JSON slots.
+                SaveFieldNode ProjectComposite(SaveFieldNode item, string path, string name)
+                {
+                    if (item.Children.Count > 0)
+                    {
+                        var children = item.Children
+                            .Where(c => c.DisplayKey != "__type")
+                            .Select(c => ProjectComposite(c, SaveTree.Path(path, c.DisplayKey), c.DisplayKey))
+                            .ToList();
+                        return tree.Branch(path, name, item.ValueType, children);
+                    }
+                    if (json.Slots.TryGetValue(item.Path, out var slot))
+                        return tree.Leaf(path, name, item.ValueType, item.RawValue, slot.Encode, slot.Offset, slot.Length);
+                    return tree.Leaf(path, name, item.ValueType, item.RawValue, reason: $"ES3 复合类型成员只读（{declared}）。");
+                }
+                list.Add(ProjectComposite(value, member.Path, member.DisplayKey));
+                continue;
+            }
             SaveFieldNode ProjectItem(SaveFieldNode item, string path, string name, int depth)
             {
                 if (depth > 0)
