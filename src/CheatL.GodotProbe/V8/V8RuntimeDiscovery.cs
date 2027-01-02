@@ -102,7 +102,7 @@ internal static class V8RuntimeDiscovery
     [
         "倍率", "系数", "加成", "百分比", "击杀", "下一级", "维护费", "预估", "统计",
         "消耗", "费用", "提示", "反弹", "战斗速度", "召唤", "士兵额外", "建筑额外",
-        "额外生命", "额外攻击", "额外防御", "额外射程", "减益", "生产力", "上限", "获得金钱", "经验值"
+        "额外生命", "额外攻击", "额外防御", "额外射程", "减益", "生产力", "获得金钱", "经验值"
     ];
 
     static readonly string[] DerivedModifierEnTokens =
@@ -730,6 +730,9 @@ internal static class V8RuntimeDiscovery
         bool isExactHudStock = !isDerivedModifier
             && (displayName.EndsWith("数量", StringComparison.Ordinal)
                 || displayName.Contains("剩余可使用", StringComparison.Ordinal)
+                || displayName.EndsWith("补给上限", StringComparison.Ordinal)
+                || displayName.EndsWith("人口上限", StringComparison.Ordinal)
+                || displayName.EndsWith("提供补给", StringComparison.Ordinal)
                 || displayName is "生命值" or "最大生命值" or "金钱" or "金币" or "食物" or "木材" or "矿石" or "抽卡数" or "科技等级" or "当前科技经验值");
         bool isCoreCategory = category.Contains("资源", StringComparison.Ordinal)
             || category.Contains("常用", StringComparison.Ordinal)

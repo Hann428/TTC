@@ -626,7 +626,11 @@ public partial class MainWindow
                 && !isEnemyScope && !isLocalizedDerivedModifier
                 && field.Type != "Bool" && !isFractionalStatIncrement && TrainerCatalog.CanApply(snapshot, field)
                 && TrainerCatalog.IsPrimaryLocalizedCoreResource(field)
-                && (!isZeroNumericValue || field.Label.EndsWith("数量", StringComparison.Ordinal) || field.Label.Contains("剩余可使用", StringComparison.Ordinal));
+                && (!isZeroNumericValue || field.Label.EndsWith("数量", StringComparison.Ordinal)
+                    || field.Label.Contains("剩余可使用", StringComparison.Ordinal)
+                    || field.Label.EndsWith("补给上限", StringComparison.Ordinal)
+                    || field.Label.EndsWith("人口上限", StringComparison.Ordinal)
+                    || field.Label.EndsWith("提供补给", StringComparison.Ordinal));
             bool isLiveOwnerSiblingCurrencyNum = !demotedScope && !blockedByMissingEvidence && !isStaticDataTemplate && !isZeroNumericValue && !isImplausibleOrSentinelValue
                 && field.Type != "Bool" && !isFractionalStatIncrement && TrainerCatalog.CanApply(snapshot, field)
                 && item.OwnerToken.Length > 0 && positiveMoneyOwners.Contains(item.OwnerToken)

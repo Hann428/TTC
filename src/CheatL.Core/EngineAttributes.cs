@@ -193,8 +193,14 @@ public sealed record EngineWriteRequest(long StartTicks, string Identity, string
     [JsonIgnore] public double? DisplayScale { get; init; }
     [JsonIgnore] public string? DisplayUnit { get; init; }
     public bool MatchesField(EngineAttribute? field)
-        => field != null && field.Name == Field && field.Type == Type && field.StorageBinding == StorageBinding
-            && (DisplayScale==null || DisplayScale==field.EditScale && DisplayUnit==field.EditUnit);
+    {
+        if (field == null || field.Name != Field || field.StorageBinding != StorageBinding) return false;
+        bool typeMatches = field.Type == Type
+            || (Field.StartsWith("v8.", StringComparison.Ordinal)
+                && Type is ("Int32" or "Float64")
+                && field.Type is ("Int32" or "Float64"));
+        return typeMatches && (DisplayScale == null || DisplayScale == field.EditScale && DisplayUnit == field.EditUnit);
+    }
 }
 public sealed record EngineWriteResult(bool Attempted, bool ReadBackMatches, string Message, bool BattleReadbackChanged = false, bool BattlePrewriteChanged = false, bool BattleValueChanged = false,
     string? ObservedValue = null, bool TransientConflict = false);
