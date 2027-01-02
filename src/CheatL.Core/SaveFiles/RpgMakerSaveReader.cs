@@ -9,7 +9,7 @@ internal static class RpgMakerSaveReader
 
     internal static SaveLayout Read(byte[] bytes, SaveFormat format)
     {
-        if (bytes.Length > Limit) throw new InvalidDataException("RPG Maker 存档超过 8 MiB 读取上限。");
+        if (bytes.Length > Limit) throw new InvalidDataException("RPG Maker 存档超过 32 MiB 读取上限。");
         var layout = format switch
         {
             SaveFormat.RpgMakerMv => ReadMv(bytes),
@@ -116,7 +116,7 @@ internal static class RpgMakerSaveReader
             int remaining = Limit - (int)output.Length;
             int count = unzip.Read(buffer, 0, Math.Min(buffer.Length, remaining + 1));
             if (count == 0) break;
-            if (count > remaining) throw new InvalidDataException("RPG Maker MZ 解压数据超过 8 MiB 上限。");
+            if (count > remaining) throw new InvalidDataException("RPG Maker MZ 解压数据超过 32 MiB 上限。");
             output.Write(buffer, 0, count);
         }
         int verified = SaveDeflateFrames.Verify(packed.AsSpan(2, packed.Length - 6), Limit, 1 << (8 + (packed[0] >> 4)));
@@ -128,12 +128,12 @@ internal static class RpgMakerSaveReader
 
     static byte[] DeflateMz(byte[] payload, byte[] source, bool byteString)
     {
-        if (payload.Length > Limit) throw new InvalidDataException("RPG Maker MZ 解压数据超过 8 MiB 上限。");
+        if (payload.Length > Limit) throw new InvalidDataException("RPG Maker MZ 解压数据超过 32 MiB 上限。");
         byte[] packed = CompressedSaveReader.RewrapZlib(payload, source);
         int size = packed.Length;
         if (byteString)
             foreach (byte token in packed) if (token >= 128) size++;
-        if (size > Limit) throw new InvalidDataException("RPG Maker MZ 压缩结果超过 8 MiB 上限。");
+        if (size > Limit) throw new InvalidDataException("RPG Maker MZ 压缩结果超过 32 MiB 上限。");
         if (!byteString) return packed;
 
         byte[] encoded = new byte[size];

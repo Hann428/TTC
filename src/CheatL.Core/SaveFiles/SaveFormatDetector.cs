@@ -214,6 +214,8 @@ public static class SaveFormatDetector
             return TryParse(SaveFormat.BinaryPlist, () => new BinaryPlistSaveReader(bytes).Read());
         if (bytes.AsSpan().StartsWith("GVAS"u8))
             return TryParse(SaveFormat.UnrealGvas, () => GvasSaveReader.Read(bytes));
+        if (UePlzSaveEnvelope.TryRead(bytes) is { } ueEnvelope)
+            return ueEnvelope;
         if (SgdBinarySaveReader.Identify(bytes))
             return TryParse(SaveFormat.StructuredBinary, () => SgdBinarySaveReader.Read(bytes));
         if (DsonSaveReader.Identify(bytes))
@@ -243,6 +245,8 @@ public static class SaveFormatDetector
             if (extension is ".sav" or ".save" or ".bin" or ".dat" or ".odin" or ".odin8" or ""
                 && CompressedSaveReader.TryPicklerLayout(bytes, Path.GetFileName(path)) is { } picklerFrom80)
                 return picklerFrom80;
+            if (PickleSaveReader.TryReadReadOnly(bytes) is { } inertPickle)
+                return inertPickle;
             return pickle;
         }
         if (extension is ".lz4" or ".lz4b" || bytes is [4,34,77,24,..])

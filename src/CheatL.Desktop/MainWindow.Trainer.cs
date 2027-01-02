@@ -141,6 +141,7 @@ public partial class MainWindow
             trainer.CodePatchRequested += OpenCodePatchFromTrainer;
             trainer.RestoreCodePatchesRequested += () => _ = RestoreAllCodePatchesAsync();
             trainer.OpenUpdateRequested += () => OpenUpdateDialog(latestUpdateCheck);
+            trainer.OpenRemoteControlRequested += OpenRemoteControlDialog;
             if (latestUpdateCheck?.Status == UpdateCheckStatus.UpdateAvailable && latestUpdateCheck.LatestRelease is { } availRel)
             {
                 var prefs = trainerOffline ? new UpdatePreferences() : updatePrefsStore.Load();

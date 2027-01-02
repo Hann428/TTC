@@ -92,8 +92,16 @@ public static partial class SaveFileLocator
             foreach (string root in SteamSaveRoots.Find(term, null, Continue))
                 queue.Enqueue((root, 0, true, true, false, Path.TrimEndingDirectorySeparator(root).Length), 0);
             if (term.Length > 0 && Continue())
+            {
                 foreach (string cloudRoot in SteamSaveRoots.FindCloudRootsForExecutable("", [term], null, Continue))
                     queue.Enqueue((cloudRoot, 0, true, true, false, Path.TrimEndingDirectorySeparator(cloudRoot).Length), 0);
+                foreach (string epicRoot in MultiPlatformSaveRoots.FindEpicInstallSaveRoots([term], Continue))
+                    queue.Enqueue((epicRoot, 0, true, true, false, Path.TrimEndingDirectorySeparator(epicRoot).Length), 0);
+                foreach (string gogRoot in MultiPlatformSaveRoots.FindGogInstallSaveRoots([term], Continue))
+                    queue.Enqueue((gogRoot, 0, true, true, false, Path.TrimEndingDirectorySeparator(gogRoot).Length), 0);
+                foreach (string wgsRoot in MultiPlatformSaveRoots.FindXboxGamePassSaveRoots([term], Environment.GetFolderPath, Continue))
+                    queue.Enqueue((wgsRoot, 0, true, true, false, Path.TrimEndingDirectorySeparator(wgsRoot).Length), 1);
+            }
         }
         int folders = 0, entries = 0;
         while (queue.TryDequeue(out var item, out _))

@@ -211,13 +211,32 @@ public static partial class SaveFileLocator
         }
 
         Search(install, true);
-        // Check Steam Cloud saves (<SteamRoot>\userdata\<accountId>\<matchedAppId>\remote|local) scoped strictly to the connected game.
+        // Check Steam Cloud saves (<SteamRoot>\userdata\<accountId>\<matchedAppId>\remote|local + remotecache.vdf) scoped strictly to the connected game.
         if (WithinBudget())
         {
             foreach (string cloudRoot in SteamSaveRoots.FindCloudRootsForExecutable(exe, names, steamInstallRoot, WithinBudget))
             {
                 if (!WithinBudget()) break;
                 Search(cloudRoot, installation: false, maxDepth: 6);
+            }
+        }
+        // Cocos2d-x / Cocos Creator Windows writable path: %LOCALAPPDATA%\<exeStem>\(jsb.sqlite | UserDefault.xml)
+        string localAppDataDir = folderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (WithinBudget() && localAppDataDir.Length > 0 && SteamSaveRoots.IsLeafName(exeStem))
+        {
+            string cocosDir = Path.Combine(localAppDataDir, exeStem);
+            if (SafeDirectory(cocosDir))
+                Search(cocosDir, false, maxDepth: 2);
+        }
+        // Epic Games, GOG Galaxy & Xbox Game Pass (WGS/PGS read-only) scoped to matched game names.
+        if (WithinBudget() && steamInstallRoot == null && names.Length > 0)
+        {
+            foreach (string extraRoot in MultiPlatformSaveRoots.FindEpicInstallSaveRoots(names, WithinBudget)
+                .Concat(MultiPlatformSaveRoots.FindGogInstallSaveRoots(names, WithinBudget))
+                .Concat(MultiPlatformSaveRoots.FindXboxGamePassSaveRoots(names, folderPath, WithinBudget)))
+            {
+                if (!WithinBudget()) break;
+                Search(extraRoot, installation: false, maxDepth: 4);
             }
         }
         // Unity Mono/IL2CPP builds ship <ExeStem>_Data\app.info containing the exact CompanyName\nProductName
@@ -231,7 +250,6 @@ public static partial class SaveFileLocator
                 Search(unityPersistent, false, maxDepth: 8);
         }
         // GameMaker data.win GEN8 stores the exact %LocalAppData%\<FileName> save folder name (often with underscores).
-        string localAppDataDir = folderPath(Environment.SpecialFolder.LocalApplicationData);
         string normLocalAppData = localAppDataDir.Length > 0
             ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(localAppDataDir))
             : "";

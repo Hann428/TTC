@@ -87,12 +87,28 @@ internal static class V8RuntimeDiscovery
     {
         "gold", "_gold", "money", "_money", "coin", "coins", "cash", "credits", "gems", "gem",
         "hp", "_hp", "curhp", "currenthp", "health", "curhealth", "currenthealth", "maxhp", "maxhealth",
-        "mp", "_mp", "curmp", "mana", "maxmp", "maxmana", "sp", "_sp", "stamina", "energy", "maxstamina", "maxenergy",
+        "mp", "_mp", "curmp", "mana", "maxmp", "maxmana", "tp", "_tp", "sp", "_sp", "stamina", "energy", "maxstamina", "maxenergy",
         "food", "wood", "stone", "ore", "iron", "metal", "mineral", "coal", "water", "fuel", "supply", "supplies",
         "exp", "_exp", "xp", "level", "_level", "lv", "skillpoints", "talentpoints", "points", "score", "lives",
         "attack", "atk", "defense", "def", "mattack", "mdefense", "speed", "movespeed", "attackspeed",
         "crit", "critical", "dodge", "shield", "armor", "armour", "ammo", "bullets", "stress", "sanity", "torchlight",
-        "durable", "durability", "population", "morale", "happiness", "reputation", "playtime", "day", "turn", "wave"
+        "durable", "durability", "population", "morale", "happiness", "reputation", "playtime", "day", "turn", "wave",
+        "_steps", "_battleCount", "_winCount", "_escapeCount", "_saveCount", "_actorId", "_classId"
+    };
+
+    static readonly Dictionary<string, string> RpgMakerFieldZh = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["_gold"] = "队伍金币",
+        ["_hp"] = "当前生命 (HP)",
+        ["_mp"] = "当前魔力 (MP)",
+        ["_tp"] = "当前战意 (TP)",
+        ["_level"] = "角色等级",
+        ["_exp"] = "当前经验",
+        ["_steps"] = "步数",
+        ["_battleCount"] = "战斗次数",
+        ["_winCount"] = "胜利次数",
+        ["_escapeCount"] = "逃跑次数",
+        ["_saveCount"] = "存档次数"
     };
 
     static readonly string[] PrimaryLiveResourceZhTokens =
@@ -188,8 +204,11 @@ internal static class V8RuntimeDiscovery
 
         if (cageRegions.Count == 0)
         {
+            string legacyHint = shellKind.Contains("NW.js", StringComparison.OrdinalIgnoreCase)
+                ? "（若为 RPG Maker MV 早期 Chromium 65/无指针压缩版本，请直接使用第 3 页「修改存档」打开 save/*.rpgsave 或使用第 2 页通用变化扫描）"
+                : "；请确认已连接渲染进程（--type=renderer）并已进入游戏。";
             return new V8DiscoveryResult(shellKind, 0, 0, 0, 0, 0, varCatalog.Count, [],
-                $"Chromium / V8（{shellKind}）未找到 4 GiB 指针压缩堆区；请确认已连接渲染进程（--type=renderer）并已进入游戏。");
+                $"Chromium / V8（{shellKind}）未找到 4 GiB 指针压缩堆区{legacyHint}");
         }
 
         // Score candidate 4 GiB buckets: a real V8 cage has readable ReadOnlySpace at cageBase + 0
@@ -1029,6 +1048,8 @@ internal static class V8RuntimeDiscovery
 
     static string BuildEnglishDisplayName(string key)
     {
+        if (RpgMakerFieldZh.TryGetValue(key, out string? rmZh))
+            return rmZh;
         var attr = new EngineAttribute($"v8.{key}", "0", "Int32", SourceName: key);
         string title = TrainerCatalog.ChineseTitle(attr);
         if (!title.Contains("待译", StringComparison.Ordinal))

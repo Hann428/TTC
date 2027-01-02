@@ -1335,11 +1335,13 @@ public partial class MainWindow
         SaveEditor.ShowRecovery(document.IsEncryptedReadOnly || IsUnknownReadOnlySave()
             || document.Format == SaveFormat.Compressed && saveEditableCount == 0
             ? "Save.LockedHelp" : afterWrite ? "Save.WrittenHelp" : null);
+        var cloudWarn = MultiPlatformSaveRoots.DetectCloudSyncRisk(document.FilePath);
+        string cloudNote = cloudWarn.IsCloudManaged ? $" · ⚠️ {cloudWarn.Message}" : "";
         SaveEditor.SaveStatus.Text = receipt ?? (string.IsNullOrWhiteSpace(document.ReadOnlyReason)
-            ? PanelLanguage.Message("SaveUi.Opened", saveRows.Count, saveRows.Count(row => row.CanEdit), openChecksumNote)
+            ? PanelLanguage.Message("SaveUi.Opened", saveRows.Count, saveRows.Count(row => row.CanEdit), openChecksumNote) + cloudNote
             : document.Format == SaveFormat.Compressed && document.ClassName is "7z" or "XZ" or "RAR"
-                ? PanelLanguage.Message("SaveUi.ArchiveReadOnly", document.ClassName)
-                : document.ReadOnlyReason + openChecksumNote);
+                ? PanelLanguage.Message("SaveUi.ArchiveReadOnly", document.ClassName) + cloudNote
+                : document.ReadOnlyReason + openChecksumNote + cloudNote);
         RefreshDataTableActions();
     }
 

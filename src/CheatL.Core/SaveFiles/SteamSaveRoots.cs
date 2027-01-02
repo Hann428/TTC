@@ -227,6 +227,14 @@ internal static class SteamSaveRoots
                                 }
                                 catch (Exception error) when (IsLocalReadError(error)) { }
                             }
+                            // Also resolve non-remote Steam Cloud directories declared in remotecache.vdf (Documents, LocalLow, Saved Games, etc.)
+                            string? installDirForVdf = hasSteamCtx ? Path.Combine(exeLibrary, "steamapps", "common", exeInstallDir) : null;
+                            foreach (string vdfRoot in MultiPlatformSaveRoots.ResolveSteamRemoteCacheDirectories(appDir, installDirForVdf, keepReading: keepReading))
+                            {
+                                if (cloudRoots.Count >= 32) break;
+                                if (seenRoots.Add(vdfRoot))
+                                    cloudRoots.Add(vdfRoot);
+                            }
                         }
                     }
                     catch (Exception error) when (IsLocalReadError(error)) { }

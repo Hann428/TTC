@@ -300,20 +300,29 @@ internal static class Unreal427OwnedFieldObservation
                 _ => 1_000_000_000_000d
             };
             bool isSelectedEntity = entry.Topology == "selected_object";
+            bool isGasBaseValue = !aggregateReadOnly && kind == NumberKind.Float32
+                && string.Equals(leafName, "BaseValue", StringComparison.Ordinal);
+            bool isGasCurrentValue = !aggregateReadOnly && kind == NumberKind.Float32
+                && string.Equals(leafName, "CurrentValue", StringComparison.Ordinal);
+            string gasNote = isGasBaseValue
+                ? "UE GAS 持久基础源值（BaseValue）：推荐优先修改此项，避免被 GameplayEffect 覆写 CurrentValue"
+                : isGasCurrentValue
+                    ? "UE GAS 当前计算值（CurrentValue）：有活跃 GameplayEffect/FAggregator 时易被重算回弹，建议优先改同名 BaseValue 或开启锁定"
+                    : "";
             var field = new EngineAttribute(path, Numbers.Format(bytes, kind), kind.ToString(),
                 Label: label,
-                Note: aggregateReadOnly ? "整车或组件聚合计算值，只读" : isSelectedEntity ? "已定位到当前选中/悬停 UE 对象的实时存储（切换目标自动守卫失效）" : entry.Path == "settings" ? "已定位到 UE 游戏玩法设置对象（GameUserSettings）的实时存储" : "已定位到所属 UE 对象的真实存储",
-                CanTrialWrite: writable, EditScope: writable ? "直接成员" : "",
-                EvidenceRank: isSelectedEntity ? 10 : isPriorityConsumption ? 10 : isCurrencyEntry || isCoreSetting ? 9 : EngineFieldNames.MetadataHintPriority(path) == 0 ? 5 : 2,
+                Note: aggregateReadOnly ? "整车或组件聚合计算值，只读" : isSelectedEntity ? "已定位到当前选中/悬停 UE 对象的实时存储（切换目标自动守卫失效）" : gasNote.Length > 0 ? gasNote : entry.Path == "settings" ? "已定位到 UE 游戏玩法设置对象（GameUserSettings）的实时存储" : "已定位到所属 UE 对象的真实存储",
+                CanTrialWrite: writable, EditScope: writable ? (isGasBaseValue ? "GAS 基础源值" : isGasCurrentValue ? "GAS 派生当前值" : "直接成员") : "",
+                EvidenceRank: isSelectedEntity ? 10 : isPriorityConsumption ? 10 : isCurrencyEntry || isCoreSetting || isGasBaseValue ? 9 : isGasCurrentValue ? 4 : EngineFieldNames.MetadataHintPriority(path) == 0 ? 5 : 2,
                 CanLock: writable,
                 WriteUnavailableReason: writable ? "" : aggregateReadOnly ? "聚合计算值，需定位底层部件存储。" : "单人归属或进程兼容性尚未确认。")
             {
                 ShowInQuickPanel = true,
                 LiveLockTarget = writable && !isInt,
-                Group = isSelectedEntity ? "当前选中对象" : isCurrencyEntry || isCoreSetting ? "核心状态" : "",
+                Group = isSelectedEntity ? "当前选中对象" : isCurrencyEntry || isCoreSetting || isGasBaseValue ? "核心状态" : "",
                 Structure = new(entry.OwnerToken, isSelectedEntity ? "player_child" : entry.Topology,
                     aggregateReadOnly ? "readonly"
-                    : kind == NumberKind.Float32 && (string.Equals(leafName, "BaseValue", StringComparison.Ordinal) || string.Equals(leafName, "CurrentValue", StringComparison.Ordinal))
+                    : (isGasBaseValue || isGasCurrentValue)
                         ? "FGameplayAttributeData"
                         : "runtime",
                     false, false)
@@ -1052,6 +1061,7 @@ internal static class Unreal427OwnedFieldObservation
         static int PropertyPriority(Unreal427Property field)
         {
             string normalized = EngineFieldNames.Normalize(field.Name);
+            if (normalized == "basevalue") return -4;
             if (PriorityPropertyTerms.Any(term => normalized.Contains(term, StringComparison.Ordinal))) return -3;
             int priorBoost = RuntimePriorGuide.Default.ScoreFieldBoost("unreal", null, field.Name);
             if (priorBoost >= 18) return -2;

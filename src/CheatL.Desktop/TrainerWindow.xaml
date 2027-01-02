@@ -149,6 +149,13 @@
     </StackPanel>
     </StackPanel>
     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button x:Name="RemoteControlButton" Style="{StaticResource MetalButton}" Width="32" Height="32" MinHeight="0" Padding="0" Margin="0,0,6,0"
+             Click="RemoteControl_Click" ToolTip="{local:UiText Remote.OpenButtonTip}" AutomationProperties.Name="{local:UiText Remote.WindowTitle}">
+      <Grid Width="16" Height="16">
+       <Path Data="M 4.5,1.5 L 11.5,1.5 A 1.2,1.2 0 0 1 12.7,2.7 L 12.7,13.3 A 1.2,1.2 0 0 1 11.5,14.5 L 4.5,14.5 A 1.2,1.2 0 0 1 3.3,13.3 L 3.3,2.7 A 1.2,1.2 0 0 1 4.5,1.5 Z M 7.2,12.2 L 8.8,12.2"
+             Stroke="{DynamicResource ThemeText}" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+      </Grid>
+     </Button>
      <Button x:Name="SoundToggleButton" Style="{StaticResource MetalButton}" Width="32" Height="32" MinHeight="0" Padding="0" Margin="0,0,6,0"
              Click="SoundToggle_Click" ToolTip="{local:UiText Trainer.SoundOn}" AutomationProperties.Name="{local:UiText Trainer.SoundOn}">
       <Grid Width="16" Height="16">

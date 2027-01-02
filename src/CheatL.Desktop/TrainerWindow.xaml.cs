@@ -2779,6 +2779,8 @@ public partial class TrainerWindow : Window
     { string name = prefix + row.Key; if (registered.Remove(name)) HotkeyManager.Current.Remove(name); }
     void ClearHotkeys() { foreach (var name in registered.ToArray()) HotkeyManager.Current.Remove(name); registered.Clear(); }
     internal event Action? OpenUpdateRequested;
+    internal event Action? OpenRemoteControlRequested;
+    internal string StatusTextForRemote => Context?.Text ?? "";
     internal void SetUpdateAvailableBadge(string? tagName)
     {
         if (TrainerUpdateBadgeButton == null) return;
@@ -2791,6 +2793,7 @@ public partial class TrainerWindow : Window
         TrainerUpdateBadgeButton.Visibility = Visibility.Visible;
     }
     void TrainerUpdateBadge_Click(object sender, RoutedEventArgs e) => OpenUpdateRequested?.Invoke();
+    void RemoteControl_Click(object sender, RoutedEventArgs e) => OpenRemoteControlRequested?.Invoke();
     [DllImport("user32.dll")] static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint window, out uint pid);
 }

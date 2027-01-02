@@ -36,7 +36,8 @@ internal static class UnityObscuredCodec
         ulong FakeValueAddress,
         ulong FakeValueActiveAddress,
         ulong InitedAddress,
-        bool IsActkBoolLayout = false);
+        bool IsActkBoolLayout = false,
+        bool HasIntegrityHash = false);
 
     internal enum ObscuredFieldRole
     {
@@ -45,7 +46,8 @@ internal static class UnityObscuredCodec
         HiddenValue,
         FakeValue,
         FakeValueActive,
-        Inited
+        Inited,
+        IntegrityHash
     }
 
     internal static ObscuredKind? TryClassifyStructName(string? structName) => structName switch
@@ -137,6 +139,7 @@ internal static class UnityObscuredCodec
             "fakevalue" or "plainvalue" or "cachedvalue" => ObscuredFieldRole.FakeValue,
             "fakevalueactive" => ObscuredFieldRole.FakeValueActive,
             "inited" or "initialized" or "isinitialized" => ObscuredFieldRole.Inited,
+            "hash" or "hashvalid" or "integrityhash" or "cheatingdetectioninfo" => ObscuredFieldRole.IntegrityHash,
             _ => ObscuredFieldRole.None
         };
     }

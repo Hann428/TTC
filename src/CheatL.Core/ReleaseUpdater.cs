@@ -1058,4 +1058,137 @@ public static class ReleaseUpdater
     {
         try { if (File.Exists(path)) File.Delete(path); } catch { }
     }
+
+    /// <summary>
+    /// Standard Inno Setup 6.7+ silent-progress hot-upgrade arguments per Grok Task 13:
+    /// closes running TTC gracefully via Restart Manager and relaunches it after install.
+    /// </summary>
+    public static string BuildSilentInstallerArguments(string? logPath = null)
+    {
+        string log = string.IsNullOrWhiteSpace(logPath)
+            ? Path.Combine(Path.GetTempPath(), "TTC-update.log")
+            : logPath;
+        return $"/SILENT /SP- /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS /LOG=\"{log}\"";
+    }
+
+    public sealed record PortableUpdatePlan(
+        bool Succeeded,
+        string StagingRoot,
+        string ExtractedDir,
+        string SwapScriptPath,
+        int ExtractedFiles,
+        string? ErrorMessage = null);
+
+    /// <summary>
+    /// Stages a verified portable ZIP update on the SAME volume as <paramref name="targetAppDirectory"/>,
+    /// guarding against ZipSlip, oversized archives, and unwritable directories, and generates an atomic
+    /// 2-step rename swap script with automatic rollback on failure.
+    /// </summary>
+    public static PortableUpdatePlan PreparePortableUpdateStaging(
+        string zipFilePath,
+        string targetAppDirectory,
+        string targetVersion,
+        int currentProcessId)
+    {
+        const int maxFiles = 4096;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(zipFilePath) || !File.Exists(zipFilePath))
+                return new(false, "", "", "", 0, "找不到已下载的便携更新包 ZIP。");
+            string appDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetAppDirectory));
+            string? parentDir = Path.GetDirectoryName(appDir);
+            if (string.IsNullOrEmpty(parentDir) || appDir.Equals(Path.GetPathRoot(appDir), StringComparison.OrdinalIgnoreCase))
+                return new(false, "", "", "", 0, "便携目录位于磁盘根目录，拒绝原地替换。");
+            string progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string progFiles86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            if ((!string.IsNullOrEmpty(progFiles) && appDir.StartsWith(progFiles, StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrEmpty(progFiles86) && appDir.StartsWith(progFiles86, StringComparison.OrdinalIgnoreCase)))
+            {
+                return new(false, "", "", "", 0, "便携目录位于受保护的 Program Files 中，请改用安装包或移至可写目录。");
+            }
+
+            string safeVer = SanitizeFileName(string.IsNullOrWhiteSpace(targetVersion) ? "next" : targetVersion);
+            string stagingRoot = Path.Combine(parentDir, ".ttc-update", safeVer);
+            string extractedDir = Path.Combine(stagingRoot, "new");
+            if (Directory.Exists(extractedDir)) Directory.Delete(extractedDir, recursive: true);
+            Directory.CreateDirectory(extractedDir);
+
+            string normExtracted = Path.TrimEndingDirectorySeparator(Path.GetFullPath(extractedDir)) + Path.DirectorySeparatorChar;
+            int fileCount = 0;
+            long totalUnpacked = 0;
+            using (var zip = System.IO.Compression.ZipFile.OpenRead(zipFilePath))
+            {
+                foreach (var entry in zip.Entries)
+                {
+                    if (string.IsNullOrEmpty(entry.FullName)) continue;
+                    string entryNorm = entry.FullName.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+                    if (Path.IsPathRooted(entryNorm) || entryNorm.Contains("..", StringComparison.Ordinal))
+                        return new(false, stagingRoot, extractedDir, "", 0, $"拒绝不安全的压缩包路径：{entry.FullName}");
+                    string destPath = Path.GetFullPath(Path.Combine(extractedDir, entryNorm));
+                    if (!destPath.StartsWith(normExtracted, StringComparison.OrdinalIgnoreCase))
+                        return new(false, stagingRoot, extractedDir, "", 0, $"压缩包路径越界：{entry.FullName}");
+
+                    if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))
+                    {
+                        Directory.CreateDirectory(destPath);
+                        continue;
+                    }
+                    if (++fileCount > maxFiles)
+                        return new(false, stagingRoot, extractedDir, "", 0, $"便携包文件数超过安全上限（{maxFiles}）。");
+                    totalUnpacked += entry.Length;
+                    if (totalUnpacked > MaxAssetBytes)
+                        return new(false, stagingRoot, extractedDir, "", 0, "便携包解压总大小超过 512 MiB 安全上限。");
+
+                    string? dir = Path.GetDirectoryName(destPath);
+                    if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                    using var src = entry.Open();
+                    using var dst = File.Create(destPath);
+                    src.CopyTo(dst);
+                }
+            }
+
+            if (!File.Exists(Path.Combine(extractedDir, "CheatL.exe")))
+                return new(false, stagingRoot, extractedDir, "", 0, "便携更新包根目录缺少 CheatL.exe，已取消替换。");
+
+            string scriptPath = Path.Combine(stagingRoot, "apply-portable-update.ps1");
+            string escapedApp = appDir.Replace("'", "''");
+            string escapedNew = extractedDir.Replace("'", "''");
+            string stamp = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss");
+            string backupDir = $"{appDir}.old-{stamp}";
+            string escapedBackup = backupDir.Replace("'", "''");
+            string psScript = $@"$ErrorActionPreference = 'Stop'
+$appDir = '{escapedApp}'
+$newDir = '{escapedNew}'
+$backupDir = '{escapedBackup}'
+$waitPid = {currentProcessId}
+for ($i = 0; $i -lt 120; $i++) {{
+    if (-not (Get-Process -Id $waitPid -ErrorAction SilentlyContinue)) {{ break }}
+    Start-Sleep -Milliseconds 250
+}}
+foreach ($keep in @('priors', 'data')) {{
+    $oldKeep = Join-Path $appDir $keep
+    $newKeep = Join-Path $newDir $keep
+    if ((Test-Path -LiteralPath $oldKeep) -and -not (Test-Path -LiteralPath $newKeep)) {{
+        Copy-Item -LiteralPath $oldKeep -Destination $newKeep -Recurse -Force
+    }}
+}}
+Move-Item -LiteralPath $appDir -Destination $backupDir
+try {{
+    Move-Item -LiteralPath $newDir -Destination $appDir
+}} catch {{
+    if ((Test-Path -LiteralPath $backupDir) -and -not (Test-Path -LiteralPath $appDir)) {{
+        Move-Item -LiteralPath $backupDir -Destination $appDir
+    }}
+    throw
+}}
+Start-Process -FilePath (Join-Path $appDir 'CheatL.exe') -WorkingDirectory $appDir
+";
+            File.WriteAllText(scriptPath, psScript, new UTF8Encoding(false));
+            return new(true, stagingRoot, extractedDir, scriptPath, fileCount, null);
+        }
+        catch (Exception ex)
+        {
+            return new(false, "", "", "", 0, ex.Message);
+        }
+    }
 }

@@ -141,6 +141,17 @@ public static class ThirdPartyTrainerImporter
                 return new(ctPath, "CT", false, "", [], $"{fileName} 不存在或为空。");
             if (info.Length > MaxImportCtBytes)
                 return new(ctPath, "CT", false, "", [], $"{fileName} 超过只读 CT 上限（16 MiB），已拒绝载入。");
+            // Reject non-XML packed/protected CT headers (e.g. CHEA trainer wrappers) cleanly before XML parsing.
+            using (var probeFs = new FileStream(ctPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                byte[] magic = new byte[8];
+                int got = probeFs.Read(magic, 0, magic.Length);
+                if (got >= 4 && magic[0] == (byte)'C' && magic[1] == (byte)'H' && magic[2] == (byte)'E' && magic[3] == (byte)'A')
+                {
+                    return new(ctPath, "CT", true, "封装/加密 .CT（CHEA 头），已拒绝解包。", [],
+                        $"{fileName} 为封装/加密 .CT 格式（CHEA 头），按安全策略已拒绝解包。");
+                }
+            }
             var settings = new XmlReaderSettings
             {
                 DtdProcessing = DtdProcessing.Prohibit,
@@ -164,14 +175,47 @@ public static class ThirdPartyTrainerImporter
                 $"{fileName} 不是有效的 Cheat Engine XML 表或包含禁止的 DTD 实体（{ex.Message}）。");
         }
 
-        var entries = new List<ThirdPartyTrainerEntry>();
-        int seq = 0;
+        if (doc.Root == null || !doc.Root.Name.LocalName.Equals("CheatTable", StringComparison.Ordinal))
+        {
+            return new ThirdPartyImportReport(ctPath, "CT", false, "", [],
+                $"{fileName} 根元素不是 CheatTable，已拒绝载入。");
+        }
 
-        void Walk(XElement? parent, string groupName, int depth)
+        bool hasTableLua = !string.IsNullOrWhiteSpace(doc.Root.Element("LuaScript")?.Value);
+        bool hasEmbeddedFiles = doc.Root.Element("Files")?.HasElements == true;
+
+        // Pass 1: index all DropDownList definitions by description so DropDownListLink can resolve unambiguously.
+        var dropDownByDesc = new Dictionary<string, IReadOnlyList<CtDropDownOption>?>(StringComparer.OrdinalIgnoreCase);
+        void IndexDropDowns(XElement? parent, int depth)
         {
             if (parent == null || depth > 32) return;
             foreach (var ce in parent.Elements("CheatEntry"))
             {
+                string d = (ce.Element("Description")?.Value ?? "").Trim().Trim('"');
+                var ddl = ce.Element("DropDownList");
+                if (ddl != null && !string.IsNullOrWhiteSpace(d))
+                {
+                    var parsedOpts = ParseCtDropDownList(ddl.Value);
+                    if (parsedOpts.Count > 0)
+                    {
+                        if (!dropDownByDesc.TryAdd(d, parsedOpts))
+                            dropDownByDesc[d] = null; // Ambiguous duplicate description -> drop safely per CE spec
+                    }
+                }
+                IndexDropDowns(ce.Element("CheatEntries"), depth + 1);
+            }
+        }
+        IndexDropDowns(doc.Root.Element("CheatEntries"), 0);
+
+        var entries = new List<ThirdPartyTrainerEntry>();
+        int seq = 0;
+
+        void Walk(XElement? parent, string groupName, int depth, string parentMod, ulong parentStaticOff, bool hasParentBase)
+        {
+            if (parent == null || depth > 32 || entries.Count >= 50_000) return;
+            foreach (var ce in parent.Elements("CheatEntry"))
+            {
+                if (entries.Count >= 50_000) break;
                 string desc = (ce.Element("Description")?.Value ?? "").Trim().Trim('"');
                 if (string.IsNullOrWhiteSpace(desc)) desc = $"CT条目 #{seq + 1}";
 
@@ -183,14 +227,37 @@ public static class ThirdPartyTrainerImporter
                 bool isGroupHeader = ce.Element("GroupHeader")?.Value?.Trim() == "1"
                     || (string.IsNullOrEmpty(varType) && string.IsNullOrEmpty(addressText) && string.IsNullOrEmpty(scriptText) && childEntries != null);
 
+                string nextParentMod = parentMod;
+                ulong nextParentOff = parentStaticOff;
+                bool nextHasParentBase = hasParentBase;
+                if (!string.IsNullOrWhiteSpace(addressText) && TryParseAddressExpression(addressText, out string grpMod, out ulong grpOff))
+                {
+                    nextParentMod = grpMod;
+                    nextParentOff = grpOff;
+                    nextHasParentBase = true;
+                }
+
                 if (isGroupHeader)
                 {
-                    Walk(childEntries, desc, depth + 1);
+                    Walk(childEntries, desc, depth + 1, nextParentMod, nextParentOff, nextHasParentBase);
                     continue;
                 }
 
                 string group = string.IsNullOrWhiteSpace(groupName) ? "三方载入 · CT" : $"三方 · {groupName}";
                 string id = $"tp:ct:{fileName}:{++seq}";
+
+                IReadOnlyList<CtDropDownOption>? dropDown = null;
+                if (ce.Element("DropDownList") is { } ddlEl)
+                {
+                    var opts = ParseCtDropDownList(ddlEl.Value);
+                    if (opts.Count > 0) dropDown = opts;
+                }
+                else if (ce.Element("DropDownListLink") is { } linkEl)
+                {
+                    string linkTarget = linkEl.Value.Trim().Trim('"');
+                    if (dropDownByDesc.TryGetValue(linkTarget, out var linked) && linked != null)
+                        dropDown = linked;
+                }
 
                 if (varType.Equals("Auto Assembler Script", StringComparison.OrdinalIgnoreCase)
                     || !string.IsNullOrWhiteSpace(scriptText))
@@ -206,21 +273,36 @@ public static class ThirdPartyTrainerImporter
                         ModuleName: parsed.AobModule ?? "",
                         AobPattern: parsed.AobPattern ?? "",
                         PatchOffset: parsed.PatchOffset,
+                        PatchBytes: parsed.PureInPlaceEnableBytes,
                         ExpectedOriginalBytes: parsed.DisableRestoreBytes,
                         AssemblerScript: scriptText,
                         CanExecute: parsed.IsSupported,
-                        StatusNote: parsed.Reason));
+                        StatusNote: parsed.Reason,
+                        Tier: parsed.Tier,
+                        DropDownOptions: dropDown));
                 }
                 else if (!string.IsNullOrWhiteSpace(addressText))
                 {
                     bool typeSupported = TryParseCtNumberKind(varType, out var kind);
                     bool hasLocator = TryParseAddressExpression(addressText, out string modName, out ulong staticOff);
+                    if (!hasLocator && hasParentBase && (addressText.StartsWith('+') || addressText.StartsWith('-'))
+                        && TryParseHexLong(addressText, out long relDelta))
+                    {
+                        long combined = unchecked((long)parentStaticOff + relDelta);
+                        if (combined >= 0)
+                        {
+                            modName = parentMod;
+                            staticOff = (ulong)combined;
+                            hasLocator = true;
+                        }
+                    }
                     var offsetsElem = ce.Element("Offsets");
                     long[]? ptrOffsets = null;
                     bool offsetsValid = true;
                     if (offsetsElem != null)
                     {
                         // CE XML stores multi-level offsets from innermost (last deref) to outermost (first deref) — reverse them!
+                        // Non-hex offsets are evaluated as Lua expressions by CE -> strictly reject to Tier 3!
                         var parsedOffs = new List<long>();
                         foreach (var o in offsetsElem.Elements("Offset"))
                         {
@@ -239,13 +321,15 @@ public static class ThirdPartyTrainerImporter
                     }
 
                     bool canExec = hasLocator && typeSupported && offsetsValid;
+                    CtImportTier tier = canExec ? CtImportTier.Tier1Static : CtImportTier.Tier3Blocked;
+                    string ddNote = dropDown is { Count: > 0 } ? $" · 含 {dropDown.Count} 项下拉枚举" : "";
                     string note = !typeSupported
-                        ? $"变量类型 {varType} 暂不支持直接标量读写"
+                        ? $"变量类型 {varType} 暂不支持直接标量读写（Tier 3）"
                         : !offsetsValid
-                            ? "指针链含无法解析的偏移表达式"
+                            ? "指针偏移含非十六进制/潜在 Lua 表达式，已拦截（Tier 3）"
                             : !hasLocator
-                                ? "地址表达式暂不支持静态解析"
-                                : (ptrOffsets is { Length: > 0 } ? $"静态指针链 ({ptrOffsets.Length} 级偏移)" : "静态地址偏移");
+                                ? "地址表达式暂不支持静态解析（Tier 3）"
+                                : (ptrOffsets is { Length: > 0 } ? $"Tier 1 静态指针链 ({ptrOffsets.Length} 级偏移){ddNote}" : $"Tier 1 静态地址偏移{ddNote}");
                     entries.Add(new ThirdPartyTrainerEntry(
                         Id: id,
                         Name: desc,
@@ -258,17 +342,19 @@ public static class ThirdPartyTrainerImporter
                         PointerOffsets: canExec ? ptrOffsets : null,
                         ValueKind: kind,
                         CanExecute: canExec,
-                        StatusNote: note));
+                        StatusNote: note,
+                        Tier: tier,
+                        DropDownOptions: dropDown));
                 }
 
                 if (childEntries != null)
-                    Walk(childEntries, desc, depth + 1);
+                    Walk(childEntries, desc, depth + 1, nextParentMod, nextParentOff, nextHasParentBase);
             }
         }
 
         try
         {
-            Walk(doc.Root?.Element("CheatEntries"), "", 0);
+            Walk(doc.Root.Element("CheatEntries"), "", 0, "", 0, false);
         }
         catch (Exception ex)
         {
@@ -281,13 +367,40 @@ public static class ThirdPartyTrainerImporter
                 $"{fileName} 解析条目时出现异常（{ex.Message}），已返回已解析的 {entries.Count} 项。");
         }
         int exec = entries.Count(e => e.CanExecute);
+        int t1 = entries.Count(e => e.Tier == CtImportTier.Tier1Static);
+        int t2 = entries.Count(e => e.Tier == CtImportTier.Tier2InPlacePatch);
+        string secNote = (hasTableLua, hasEmbeddedFiles) switch
+        {
+            (true, true) => " · 已忽略表级 LuaScript 与内嵌文件（绝不执行）",
+            (true, false) => " · 已忽略表级 LuaScript（绝不执行）",
+            (false, true) => " · 已忽略内嵌文件（绝不解包）",
+            _ => ""
+        };
         return new ThirdPartyImportReport(
             ctPath,
             "CT",
             false,
             "",
             entries,
-            $"已解析 {fileName}：共 {entries.Count} 项（可实机启用 {exec} 项）。");
+            $"已解析 {fileName}：共 {entries.Count} 项（可实机启用 {exec} 项 · Tier1 静态 {t1} / Tier2 原地补丁 {t2}{secNote}）。");
+    }
+
+    static IReadOnlyList<CtDropDownOption> ParseCtDropDownList(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return [];
+        var list = new List<CtDropDownOption>();
+        foreach (string line in raw.Split('\n'))
+        {
+            string trimmed = line.Trim();
+            if (trimmed.Length == 0) continue;
+            int colon = trimmed.IndexOf(':');
+            if (colon <= 0 || colon >= trimmed.Length - 1) continue;
+            string val = trimmed[..colon].Trim();
+            string desc = trimmed[(colon + 1)..].Trim();
+            if (val.Length > 0 && desc.Length > 0 && list.Count < 1024)
+                list.Add(new CtDropDownOption(val, desc));
+        }
+        return list;
     }
 
     const long MaxImportJsonBytes = 16 * 1024 * 1024;

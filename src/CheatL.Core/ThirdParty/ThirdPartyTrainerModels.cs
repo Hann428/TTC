@@ -9,6 +9,35 @@ public enum ThirdPartyEntryKind
     CaveInputValue = 4
 }
 
+/// <summary>
+/// Explicit 3-tier safety classification for imported Cheat Engine .CT entries (per Grok Task 15 CE spec):
+/// - Tier1Static: Static base + reverse-ordered hex pointer chain + DropDownList (directly editable/lockable).
+/// - Tier2InPlacePatch: Module-scoped unique aobscanmodule + equal-length [ENABLE]/[DISABLE] db/nop byte patch verified against live memory before writing.
+/// - Tier3Blocked: Lua, CCode, LoadLibrary, CreateThread, FullAccess, non-hex offset expressions, packed/non-XML CT, or unverified complex scripts (read-only display only).
+/// </summary>
+public enum CtImportTier
+{
+    Tier1Static = 1,
+    Tier2InPlacePatch = 2,
+    Tier3Blocked = 3
+}
+
+public sealed record CtDropDownOption(string RawValue, string Description);
+
+public enum AaLivePatchState
+{
+    OriginalUnpatched = 0,
+    AlreadyEnabled = 1,
+    BytesMismatch = 2
+}
+
+public sealed record AaOriginalByteCheck(
+    AaLivePatchState State,
+    string LiveDisassembly,
+    string EnableDisassembly,
+    string DisableDisassembly,
+    string Summary);
+
 public sealed record ThirdPartyAobVariant(
     string AobTemplate,
     string OriginalTemplate,
@@ -64,7 +93,9 @@ public sealed record ThirdPartyTrainerEntry(
     bool CanExecute = false,
     string StatusNote = "",
     IReadOnlyList<ThirdPartyAobVariant>? Variants = null,
-    FlingCaveInputSpec? CaveInput = null)
+    FlingCaveInputSpec? CaveInput = null,
+    CtImportTier Tier = CtImportTier.Tier3Blocked,
+    IReadOnlyList<CtDropDownOption>? DropDownOptions = null)
 {
     public string SourceBadge => SourceFormat.Length > 0 ? $"[{SourceFormat}]" : "[三方]";
 }

@@ -26,7 +26,9 @@ public sealed record ParsedAaScript(
     IReadOnlyList<string> EnableLines,
     IReadOnlyList<string> DisableLines,
     byte[]? DisableRestoreBytes,
-    int PatchOffset);
+    int PatchOffset,
+    CtImportTier Tier = CtImportTier.Tier3Blocked,
+    byte[]? PureInPlaceEnableBytes = null);
 
 /// <summary>
 /// Generic Cheat Engine Auto Assembler parser, AOB pattern compiler, and x64 instruction encoder/disassembler
@@ -39,6 +41,43 @@ public static class AutoAssemblerCompiler
     static readonly Regex AllocRx = new(@"^\s*alloc\s*\(\s*([^,\s]+)\s*,\s*([^,\)]+)(?:\s*,\s*([^)]+))?\)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     static readonly Regex DefineRx = new(@"^\s*define\s*\(\s*([^,\s]+)\s*,\s*(.+)\)\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     static readonly Regex ReadMemRx = new(@"^\s*readmem\s*\(\s*([^,\s]+)\s*,\s*([^)]+)\)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    static readonly Regex DangerousDirectiveRx = new(
+        @"(?:^|[\s;:])(?:__loadlibrary__|loadlibrary|loadbinary|include|createthreadandwait|createthread|fullaccess|luacall|kalloc|sharedalloc|globalalloc|reassemble|autoassemble)\s*(?:\(|:)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    static readonly Regex DangerousBlockMarkerRx = new(
+        @"\{\$\s*(?:lua|luacode|c|ccode|tcc|if|ifdef|ifndef|else|endif|try|except)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Verifies live target bytes against paired [DISABLE] original bytes and [ENABLE] patch bytes,
+    /// formatting Iced.Intel x64 before/after disassembly previews for explicit user confirmation.
+    /// </summary>
+    public static AaOriginalByteCheck VerifyOriginalBytesAndPreview(
+        ulong targetAddress,
+        byte[] liveBytes,
+        byte[] enableBytes,
+        byte[] disableBytes)
+    {
+        if (enableBytes.Length == 0 || disableBytes.Length == 0 || enableBytes.Length != disableBytes.Length
+            || liveBytes.Length < disableBytes.Length)
+        {
+            return new AaOriginalByteCheck(AaLivePatchState.BytesMismatch, "", "", "",
+                "补丁字节长度与原字节不匹配或读取不足，已拒绝写入。");
+        }
+        var window = liveBytes[..disableBytes.Length];
+        string liveDis = DisassemblePreview(window, targetAddress, 6);
+        string enDis = DisassemblePreview(enableBytes, targetAddress, 6);
+        string disDis = DisassemblePreview(disableBytes, targetAddress, 6);
+
+        if (window.AsSpan().SequenceEqual(disableBytes))
+            return new AaOriginalByteCheck(AaLivePatchState.OriginalUnpatched, liveDis, enDis, disDis,
+                "原始字节核对一致（未启用），确认后可安全写入原地补丁。");
+        if (window.AsSpan().SequenceEqual(enableBytes))
+            return new AaOriginalByteCheck(AaLivePatchState.AlreadyEnabled, liveDis, enDis, disDis,
+                "当前内存已为启用态字节（可安全还原为原始字节）。");
+        return new AaOriginalByteCheck(AaLivePatchState.BytesMismatch, liveDis, enDis, disDis,
+            "当前内存既不等于原始字节也不等于启用字节（可能版本不符或已被其他补丁修改），已拒绝写入。");
+    }
 
     public static bool TryParseAobPattern(string text, out ParsedAobPattern? pattern)
     {
@@ -175,10 +214,10 @@ public static class AutoAssemblerCompiler
         if (script.Length > 256 * 1024)
             return new(false, "AA 脚本超过 256 KiB 安全上限，已拒绝解析", null, null, null, null, 0, [], [], null, 0);
 
-        if (Regex.IsMatch(script, @"\{\$\s*(?:lua|luacode|c|ccode|tcc)\b", RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200))
+        if (DangerousBlockMarkerRx.IsMatch(script)
             || script.Contains("autoAssemble", StringComparison.OrdinalIgnoreCase))
         {
-            return new(false, "包含 Lua / C 宿主脚本，暂不支持直接执行，仅作参考", null, null, null, null, 0, [], [], null, 0);
+            return new(false, "包含 Lua / C / 条件编译脚本指令（Tier 3 拦截，绝不执行，仅只读展示）", null, null, null, null, 0, [], [], null, 0);
         }
 
         if (!TryStripComments(script, out string cleaned))
@@ -188,12 +227,13 @@ public static class AutoAssemblerCompiler
         var disableLines = new List<string>();
 
         int section = 0; // 0 = header/global, 1 = enable, 2 = disable
+        int enableMarkers = 0, disableMarkers = 0;
         foreach (string rawLine in cleaned.Split('\n'))
         {
             string line = rawLine.Trim();
             if (line.Length == 0) continue;
-            if (line.Equals("[ENABLE]", StringComparison.OrdinalIgnoreCase)) { section = 1; continue; }
-            if (line.Equals("[DISABLE]", StringComparison.OrdinalIgnoreCase)) { section = 2; continue; }
+            if (line.Equals("[ENABLE]", StringComparison.OrdinalIgnoreCase)) { enableMarkers++; section = 1; continue; }
+            if (line.Equals("[DISABLE]", StringComparison.OrdinalIgnoreCase)) { disableMarkers++; section = 2; continue; }
 
             var defMatch = DefineRx.Match(line);
             if (defMatch.Success)
@@ -209,6 +249,8 @@ public static class AutoAssemblerCompiler
             if (section == 2) disableLines.Add(line);
             else enableLines.Add(line);
         }
+        if (enableMarkers > 1 || disableMarkers > 1 || (disableMarkers == 1 && enableMarkers == 0))
+            return new(false, "AA 脚本 [ENABLE]/[DISABLE] 分段重复或残缺（Tier 3 拦截）", null, null, null, null, 0, [], [], null, 0);
 
         // Single-pass bounded define expansion (prevents 2^N exponential macro bombs)
         if (defines.Count > 0)
@@ -236,6 +278,15 @@ public static class AutoAssemblerCompiler
                 {
                     return new(false, "AA 脚本宏展开超时，已拒绝解析", null, null, null, null, 0, [], [], null, 0);
                 }
+            }
+        }
+
+        // Post-comment-strip AND post-define-expansion dangerous directive scan (defeats comment-splitting like loadlibrary{}(x) and define macro hiding)
+        foreach (string line in enableLines.Concat(disableLines))
+        {
+            if (DangerousBlockMarkerRx.IsMatch(line) || DangerousDirectiveRx.IsMatch(line))
+            {
+                return new(false, $"检测到高危 AA 指令（Tier 3 拦截，绝不执行）：{line[..Math.Min(line.Length, 48)]}", null, null, null, null, 0, enableLines, disableLines, null, 0, CtImportTier.Tier3Blocked);
             }
         }
 
@@ -307,10 +358,25 @@ public static class AutoAssemblerCompiler
 
         byte[]? disableBytes = ExtractDisableDbBytes(disableLines, aobSymbol!, out int disableOffset);
         int patchOffset = DetectSiteOffset(enableLines, aobSymbol!, disableOffset);
+        byte[]? pureInPlaceEnable = null;
+        CtImportTier tier = CtImportTier.Tier3Blocked;
+        if (allocName == null
+            && !string.IsNullOrWhiteSpace(aobModule)
+            && disableBytes is { Length: > 0 and <= 64 }
+            && TryExtractPureInPlaceEnableBytes(enableLines, aobSymbol!, patchOffset, out var enBytes)
+            && enBytes.Length == disableBytes.Length)
+        {
+            pureInPlaceEnable = enBytes;
+            tier = CtImportTier.Tier2InPlacePatch;
+        }
 
         return new ParsedAaScript(
             true,
-            allocName != null ? "AA 代码洞脚本就绪（支持一键启停与无损还原）" : "AA 特征码补丁就绪（支持一键启停与无损还原）",
+            tier == CtImportTier.Tier2InPlacePatch
+                ? $"Tier 2 原地字节补丁就绪（{pureInPlaceEnable!.Length}B 等长可逆，写入前核对原字节）"
+                : allocName != null
+                    ? "AA 代码洞脚本就绪（支持一键启停与无损还原）"
+                    : "AA 特征码补丁就绪（支持一键启停与无损还原）",
             aobSymbol,
             aobModule ?? "",
             aobPattern,
@@ -319,7 +385,45 @@ public static class AutoAssemblerCompiler
             enableLines,
             disableLines,
             disableBytes,
-            patchOffset);
+            patchOffset,
+            tier,
+            pureInPlaceEnable);
+    }
+
+    static bool TryExtractPureInPlaceEnableBytes(IReadOnlyList<string> enableLines, string symbol, int expectedOffset, out byte[] bytes)
+    {
+        bytes = [];
+        var blocks = SplitLabelBlocks(enableLines);
+        string key = FindSiteBlockKey(blocks, symbol, expectedOffset);
+        if (string.IsNullOrEmpty(key) || !blocks.TryGetValue(key, out var siteLines) || siteLines.Count == 0)
+            return false;
+        var list = new List<byte>(32);
+        foreach (string line in siteLines)
+        {
+            if (line.StartsWith("db ", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!TryParseDbBytes(line[3..], out var parsedDb) || parsedDb.Length == 0) return false;
+                list.AddRange(parsedDb);
+            }
+            else if (line.Equals("nop", StringComparison.OrdinalIgnoreCase))
+            {
+                list.Add(0x90);
+            }
+            else if (line.StartsWith("nop ", StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(line[4..].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int nopCount)
+                && nopCount is >= 1 and <= 64)
+            {
+                for (int k = 0; k < nopCount; k++) list.Add(0x90);
+            }
+            else
+            {
+                return false;
+            }
+            if (list.Count > 64) return false;
+        }
+        if (list.Count == 0) return false;
+        bytes = list.ToArray();
+        return true;
     }
 
     /// <summary>

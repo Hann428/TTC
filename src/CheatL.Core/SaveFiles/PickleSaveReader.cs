@@ -175,6 +175,257 @@ internal sealed class PickleSaveReader(byte[] bytes)
         throw Bad();
     }
 
+    /// <summary>
+    /// Strictly inert, zero-execution opcode walker for Python pickles that contain class objects
+    /// (such as Ren'Py <c>log</c> saves with <c>RevertableDict</c>/<c>RevertableList</c>/<c>store.*</c>).
+    /// Never instantiates types, never runs callbacks or imports, and marks every returned field strictly read-only.
+    /// </summary>
+    internal static SaveLayout? TryReadReadOnly(byte[] data, string reason = "只读（包含 Python 对象引用的 Pickle 存档，仅按操作码安全解析展示，绝不执行反序列化）。")
+    {
+        if (data.Length == 0 || data.Length > SaveFormatDetector.MaximumBytes) return null;
+        try
+        {
+            var r = new PickleSaveReader(data);
+            return r.ReadInertReadOnly(reason);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    SaveLayout? ReadInertReadOnly(string reason)
+    {
+        if (bytes is [0x80, ..])
+        {
+            at++;
+            protocol = Byte();
+            Check(protocol is >= 2 and <= 5);
+        }
+        bool sawStop = false;
+        while (at < bytes.Length)
+        {
+            if (++operations > 250_000 || marks.Count > 128) break;
+            if (at == frameEnd) frameEnd = 0;
+            start = at;
+            int op = Byte();
+            switch (op)
+            {
+                case 0x95: // FRAME
+                    if (protocol < 4) return null;
+                    int fn = Size64();
+                    if (fn < 0 || fn > bytes.Length - at) return null;
+                    frameEnd = at + fn;
+                    break;
+                case '(': marks.Push(stack.Count); break;
+                case '0': if (stack.Count > Floor) stack.RemoveAt(stack.Count - 1); break; // POP
+                case '1': // POP_MARK
+                    int pm = Mark();
+                    if (pm < stack.Count) stack.RemoveRange(pm, stack.Count - pm);
+                    break;
+                case '2': if (stack.Count > Floor) stack.Add(stack[^1]); break; // DUP
+                case '}': case ']': case ')':
+                    Collect(op == '}' ? "Dict" : op == ']' ? "List" : "Tuple", stack.Count); break;
+                case 'd': case 'l': case 't':
+                    Collect(op == 'd' ? "Dict" : op == 'l' ? "List" : "Tuple", Mark()); break;
+                case 'a': if (stack.Count - 1 >= Floor) Collect("List", stack.Count - 1, true); break;
+                case 'e': Collect("List", Mark(), true); break;
+                case 's': if (stack.Count - 2 >= Floor) Collect("Dict", stack.Count - 2, true); break;
+                case 'u': Collect("Dict", Mark(), true); break;
+                case 0x85: case 0x86: case 0x87:
+                    if (stack.Count < op - 0x84) return null;
+                    Collect("Tuple", stack.Count - (op - 0x84)); break;
+                case 0x8f: Collect("List", stack.Count); break; // EMPTY_SET
+                case 0x90: Collect("List", Mark(), true); break; // ADDITEMS
+                case 0x91: Collect("List", Mark()); break; // FROZENSET
+                case 'q': case 'r': case 'p': case 0x94:
+                    if (stack.Count > 0) memo[Index(op)] = Top;
+                    break;
+                case 'g': case 'h': case 'j':
+                    int mKey = Index(op);
+                    stack.Add(memo.TryGetValue(mKey, out var cached) ? cached : new Item("String", $"<ref:{mKey}>"));
+                    break;
+                case 'N': Atom("None", "None"); break;
+                case 0x88: case 0x89: Atom("Boolean", op == 0x88 ? "true" : "false"); break;
+                case 'K': Atom("Integer", Byte().ToString(Inv)); break;
+                case 'M': Atom("Integer", BinaryPrimitives.ReadUInt16LittleEndian(Take(2)).ToString(Inv)); break;
+                case 'J': Atom("Integer", I32().ToString(Inv)); break;
+                case 0x8a: case 0x8b:
+                    int blen = op == 0x8a ? Byte() : I32();
+                    if (blen is < 0 or > MaxInteger) return null;
+                    Atom("Integer", new BigInteger(Take(blen)).ToString(Inv)); break;
+                case 'I': case 'L':
+                    string number = Encoding.ASCII.GetString(Line(2500));
+                    if (op == 'I' && number is "00" or "01") Atom("Boolean", number == "01" ? "true" : "false");
+                    else Atom("Integer", Integer(op == 'L' && number.EndsWith('L') ? number[..^1] : number));
+                    break;
+                case 'F': case 'G':
+                    double f = op == 'G' ? BinaryPrimitives.ReadDoubleBigEndian(Take(8)) :
+                        double.TryParse(Encoding.ASCII.GetString(Line(128)), NumberStyles.Float, Inv, out var d) ? d : double.NaN;
+                    Atom("Float", double.IsFinite(f) ? f.ToString("R", Inv) : "NaN"); break;
+                case 'S': Atom("LegacyString", Encoding.ASCII.GetString(Line(1 << 20)).Trim('\'', '"')); break;
+                case 'T': case 'U':
+                    int tcnt = op == 'T' ? I32() : Byte();
+                    if (tcnt is < 0 or > (1 << 20)) return null;
+                    Atom("LegacyString", Encoding.UTF8.GetString(Take(tcnt))); break;
+                case 'V': Atom("String", RawUnicode(Line(1 << 20))); break;
+                case 'X': case 0x8c: case 0x8d:
+                    int xsz = op == 'X' ? I32() : op == 0x8c ? Byte() : Size64();
+                    if (xsz is < 0 or > (1 << 20)) return null;
+                    Atom("String", Encoding.UTF8.GetString(Take(xsz))); break;
+                case 'B': case 'C': case 0x8e: // BINBYTES / SHORT_BINBYTES / BINBYTES8
+                    int bsz = op == 'B' ? I32() : op == 'C' ? Byte() : Size64();
+                    if (bsz is < 0 or > (4 << 20)) return null;
+                    Take(bsz);
+                    Atom("Bytes", $"<{bsz} bytes>");
+                    break;
+                case 'c': // GLOBAL: module\nname\n (inert label only — NEVER resolved!)
+                {
+                    string mod = Encoding.UTF8.GetString(Line(256));
+                    string cls = Encoding.UTF8.GetString(Line(256));
+                    Atom("ClassRef", $"{mod}.{cls}");
+                    break;
+                }
+                case 0x93: // STACK_GLOBAL: pops name, module (inert label only)
+                {
+                    string cls = stack.Count > Floor ? Pop().Value : "?";
+                    string mod = stack.Count > Floor ? Pop().Value : "?";
+                    Atom("ClassRef", $"{mod}.{cls}");
+                    break;
+                }
+                case 'R': case 0x81: // REDUCE / NEWOBJ (inert wrapper — NEVER invokes constructor)
+                {
+                    Item args = stack.Count > Floor ? Pop() : new Item("None", "None");
+                    Item cls = stack.Count > Floor ? Pop() : new Item("ClassRef", "object");
+                    var obj = new Item("Dict", cls.Value);
+                    if (cls.Value.Contains("Dict", StringComparison.OrdinalIgnoreCase) && args.Items.Count > 0 && args.Items[0].Kind == "Dict")
+                    {
+                        obj.Items.AddRange(args.Items[0].Items);
+                    }
+                    else if (args.Items.Count > 0)
+                    {
+                        obj.Items.Add(new Item("String", "__type__"));
+                        obj.Items.Add(new Item("String", cls.Value));
+                        for (int i = 0; i < args.Items.Count && i < 16; i++)
+                        {
+                            obj.Items.Add(new Item("String", $"arg{i}"));
+                            obj.Items.Add(args.Items[i]);
+                        }
+                    }
+                    else
+                    {
+                        obj.Items.Add(new Item("String", "__type__"));
+                        obj.Items.Add(new Item("String", cls.Value));
+                    }
+                    stack.Add(obj);
+                    break;
+                }
+                case 0x92: // NEWOBJ_EX: pops kwargs, args, cls
+                {
+                    Item kw = stack.Count > Floor ? Pop() : new Item("None", "None");
+                    Item args = stack.Count > Floor ? Pop() : new Item("None", "None");
+                    Item cls = stack.Count > Floor ? Pop() : new Item("ClassRef", "object");
+                    var obj = new Item("Dict", cls.Value);
+                    obj.Items.Add(new Item("String", "__type__"));
+                    obj.Items.Add(new Item("String", cls.Value));
+                    if (kw.Kind == "Dict") obj.Items.AddRange(kw.Items);
+                    else if (args.Items.Count > 0)
+                    {
+                        obj.Items.Add(new Item("String", "args"));
+                        obj.Items.Add(args);
+                    }
+                    stack.Add(obj);
+                    break;
+                }
+                case 'b': // BUILD: attaches state dict/tuple onto top object (inert merge)
+                {
+                    Item state = stack.Count > Floor ? Pop() : new Item("None", "None");
+                    Item target = stack.Count > Floor ? Top : new Item("Dict", "object");
+                    if (target.Kind == "Dict")
+                    {
+                        if (state.Kind == "Dict") target.Items.AddRange(state.Items);
+                        else if (state.Kind == "Tuple" && state.Items.Count > 0 && state.Items[0].Kind == "Dict")
+                            target.Items.AddRange(state.Items[0].Items);
+                    }
+                    break;
+                }
+                case '.':
+                    sawStop = true;
+                    break;
+                default:
+                    return null;
+            }
+            if (sawStop) break;
+        }
+
+        if (!sawStop || stack.Count == 0) return null;
+        var visited = new HashSet<Item>(ReferenceEqualityComparer.Instance);
+        var rootNode = PresentReadOnly(stack[^1], "", "root", 0, reason, visited);
+        if (rootNode == null) return null;
+        return new SaveLayout(
+            SaveFormat.Pickle,
+            "Pickle · 只读操作码预览",
+            reason,
+            [rootNode],
+            new Dictionary<string, SaveSlot>(),
+            [],
+            b => b);
+
+        Item Pop()
+        {
+            var last = stack[^1];
+            stack.RemoveAt(stack.Count - 1);
+            return last;
+        }
+    }
+
+    SaveFieldNode? PresentReadOnly(Item item, string prefix, string key, int depth, string reason, HashSet<Item> visiting)
+    {
+        if (depth > 16 || key.Length > 256 || prefix.Length > 640) return null;
+        string safeKey = new string(key.Where(c => !char.IsControl(c)).Take(128).ToArray());
+        if (safeKey.Length == 0) safeKey = "item";
+        string path = SaveTree.Path(prefix, safeKey);
+        if (!item.Container)
+        {
+            if (item.Kind is "Bytes" or "ClassRef" && item.Value.Length > 160) return null;
+            return tree.Leaf(path, safeKey, item.Kind, item.Value, encode: null, reason: reason);
+        }
+        if (!visiting.Add(item)) return null;
+        try
+        {
+            var children = new List<SaveFieldNode>();
+            var usedKeys = new HashSet<string>(StringComparer.Ordinal);
+            if (item.Kind == "Dict")
+            {
+                for (int i = 0; i + 1 < item.Items.Count && children.Count < 256; i += 2)
+                {
+                    var kItem = item.Items[i];
+                    var vItem = item.Items[i + 1];
+                    string label = kItem.Kind is "String" or "LegacyString" or "Integer" ? kItem.Value : $"k{i / 2}";
+                    if (label == "__type__" && vItem.Kind == "String" && children.Count > 0) continue;
+                    string unique = label;
+                    int suffix = 1;
+                    while (!usedKeys.Add(unique)) unique = $"{label}_{++suffix}";
+                    var child = PresentReadOnly(vItem, path, unique, depth + 1, reason, visiting);
+                    if (child != null) children.Add(child);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < item.Items.Count && children.Count < 128; i++)
+                {
+                    var child = PresentReadOnly(item.Items[i], path, i.ToString(Inv), depth + 1, reason, visiting);
+                    if (child != null) children.Add(child);
+                }
+            }
+            return children.Count == 0 ? null : tree.Branch(path, safeKey, item.Kind, children);
+        }
+        finally
+        {
+            visiting.Remove(item);
+        }
+    }
+
     static string Integer(string raw)
     {
         if (raw.Length is 0 or > 2500 || !BigInteger.TryParse(raw, NumberStyles.AllowLeadingSign, Inv, out var number)

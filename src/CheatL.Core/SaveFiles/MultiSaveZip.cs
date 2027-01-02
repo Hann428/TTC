@@ -46,6 +46,8 @@ internal sealed class MultiSaveZip(byte[] source)
         var folders=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var fields=new List<SaveFieldNode>(n);
+        bool signedArchive = false;
+        string signatureKind = "";
         foreach (var (at,local,length) in directory)
         {
             int stop=positions[Array.BinarySearch(positions,local)+1];
@@ -65,7 +67,25 @@ internal sealed class MultiSaveZip(byte[] source)
             Check(ArchiveEntryPolicy.SafeName(name, name.EndsWith('/')));
             if (Path.GetFileName(name).Equals("signatures",StringComparison.OrdinalIgnoreCase)
                 || name.EndsWith(".sig",StringComparison.OrdinalIgnoreCase))
-                throw Invalid("这份存档带有签名，只能查看。请保留原件。");
+            {
+                byte[] sigBytes = archive.Unpack();
+                if (sigBytes.Length > 0)
+                {
+                    signedArchive = true;
+                    string sigText = System.Text.Encoding.UTF8.GetString(sigBytes);
+                    bool hasMldsa = sigText.Contains("mldsa-signature ", StringComparison.OrdinalIgnoreCase);
+                    bool hasEcdsa = sigText.Contains("signature ", StringComparison.OrdinalIgnoreCase);
+                    signatureKind = (hasMldsa, hasEcdsa) switch
+                    {
+                        (true, true) => "ML-DSA-65 + ECDSA",
+                        (true, false) => "ML-DSA-65",
+                        (false, true) => "ECDSA",
+                        _ => "数字签名"
+                    };
+                }
+                members.Add(new(name,local,stop,at,length,null,null));
+                continue;
+            }
             string canonical=name.TrimEnd('/').Normalize();
             Check(paths.Add(canonical));
             for (int i=canonical.IndexOf('/');i>=0;i=canonical.IndexOf('/',i+1))
@@ -84,7 +104,8 @@ internal sealed class MultiSaveZip(byte[] source)
                 or ".ser" or ".serialized" or ".pkl" or ".pickle" or ".properties" or ".plist" or ".es3" or ".sol"
                 or ".gamestate" or ".asset" or ".prefab" or ".unity"
                 or ".jsonl" or ".ndjson" or ".sjson" or ".jsonc" or ".res" or ".scn" or ".nrbf" or ".cbor" or ".odin" or ".odin8";
-            if (!name.EndsWith('/') && (declared || ext is ".cfg" or ".sav" or ".dat" or ".save" or ""))
+            bool isRenPyMeta = Path.GetFileName(name).ToLowerInvariant() is "json" or "renpy_version" or "extra_info";
+            if (!name.EndsWith('/') && (declared || isRenPyMeta || ext is ".cfg" or ".sav" or ".dat" or ".save" or ""))
             {
                 Check(!declared || plain.Length>0);
                 Check(!plain.AsSpan().StartsWith("PK\x03\x04"u8) && !plain.AsSpan().StartsWith("RSCC"u8));
@@ -92,48 +113,88 @@ internal sealed class MultiSaveZip(byte[] source)
                     throw Invalid("存档里还有不支持的压缩包，只能查看。");
                 try
                 {
-                    if (!Identify(plain,ext))
+                    if (isRenPyMeta && Path.GetFileName(name).Equals("json", StringComparison.OrdinalIgnoreCase))
+                        layout = JsonSaveReader.Read(plain);
+                    else if (isRenPyMeta)
+                    {
+                        string metaText = System.Text.Encoding.UTF8.GetString(plain).Trim();
+                        if (metaText.Length > 0 && metaText.Length <= 512)
+                        {
+                            var metaTree = new SaveTree(SaveFormat.Compressed, []);
+                            layout = new SaveLayout(SaveFormat.Compressed, "Ren'Py Meta", "只读元数据。",
+                                [metaTree.Leaf("/" + name, name, "String", metaText, reason: "只读元数据。")],
+                                new Dictionary<string, SaveSlot>(), [], b => b);
+                        }
+                    }
+                    else if (!Identify(plain,ext))
                         layout=ParsePlain(plain,name);
                     else if (ext is "" or ".pickle" or ".pkl")
                     {
                         layout=ZlibPickle(plain,ref total);
                     }
                 }
-                catch (InvalidDataException) when (!declared && !Path.GetFileName(name).Equals("log", StringComparison.OrdinalIgnoreCase))
+                catch (InvalidDataException) when (!declared)
                 {
                     layout = null;
                 }
-                if (Path.GetFileName(name).Equals("log",StringComparison.OrdinalIgnoreCase) && layout?.Format!=SaveFormat.Pickle)
-                    throw Invalid("无法核对进度内容，已保留原件。");
-                Check(!declared || (layout != null && layout.Slots.Count>0));
-                if (layout != null && layout.Slots.Count>0)
+                if (Path.GetFileName(name).Equals("log", StringComparison.OrdinalIgnoreCase) && layout?.Format != SaveFormat.Pickle)
+                {
+                    // Safe read-only fallback for Ren'Py log pickles containing Python class references (never executes pickle).
+                    byte[] logPayload = plain;
+                    if (Identify(plain, "") && plain.Length >= 8 && (plain[0] & 15) == 8 && ((plain[0] * 256 + plain[1]) % 31 == 0))
+                    {
+                        try { logPayload = Inflate(plain.AsSpan(2, plain.Length - 6), 1 << ((plain[0] >> 4) + 8)); }
+                        catch { logPayload = plain; }
+                    }
+                    layout = PickleSaveReader.TryReadReadOnly(logPayload);
+                    if (layout == null)
+                        throw Invalid("无法核对进度内容，已保留原件。");
+                }
+                Check(!declared || (layout != null && (layout.Slots.Count>0 || signedArchive)));
+                if (layout != null && (layout.Slots.Count>0 || layout.Fields.Count>0))
                 {
                     var prefix="/"+name;
-                    var children=MountAll(layout.Fields,layout,prefix,members.Count);
+                    var children=MountAll(layout.Fields,layout,prefix,members.Count, forceReadOnly: signedArchive);
                     fields.Add(tree.Branch(prefix,name,layout.Format.ToString(),children));
                 }
             }
             members.Add(new(name,local,stop,at,length,layout == null ? null : archive,layout));
         }
+        if (signedArchive)
+        {
+            string signedReason = $"这份存档带有签名（{signatureKind}），只能只读查看。为防游戏提示签名无效，已禁用写入并保留原件。";
+            SaveFieldNode FreezeNode(SaveFieldNode node) => node.Children.Count == 0
+                ? node with { CanEdit = false, ReadOnlyReason = signedReason }
+                : node with { CanEdit = false, ReadOnlyReason = signedReason, Children = Array.AsReadOnly(node.Children.Select(FreezeNode).ToArray()) };
+            var frozen = fields.Select(FreezeNode).ToArray();
+            return new SaveLayout(SaveFormat.Compressed, $"Zip · 已签名只读 ({signatureKind})", signedReason,
+                Array.AsReadOnly(frozen), new Dictionary<string, SaveSlot>(), [], b => b);
+        }
+        if (slots.Count == 0 && fields.Count > 0)
+        {
+            return new SaveLayout(SaveFormat.Compressed, "Zip · 只读预览",
+                "这份压缩存档包含不可安全回写的对象结构（如 Ren'Py 对象图），仅提供安全只读查看。",
+                fields.AsReadOnly(), new Dictionary<string, SaveSlot>(), [], b => b);
+        }
         Check(slots.Count>0);
         return tree.Finish(fields,"Zip · "+members.Count) with { Rewrite=Rewrite };
     }
 
-    List<SaveFieldNode> MountAll(IReadOnlyList<SaveFieldNode> nodes, SaveLayout layout, string prefix, int member)
+    List<SaveFieldNode> MountAll(IReadOnlyList<SaveFieldNode> nodes, SaveLayout layout, string prefix, int member, bool forceReadOnly = false)
     {
         var mounted = new List<SaveFieldNode>(nodes.Count);
-        for (int i=0;i<nodes.Count;i++) mounted.Add(Mount(nodes[i],layout,prefix,member));
+        for (int i=0;i<nodes.Count;i++) mounted.Add(Mount(nodes[i],layout,prefix,member, forceReadOnly));
         return mounted;
     }
 
-    SaveFieldNode Mount(SaveFieldNode node, SaveLayout layout, string prefix, int member)
+    SaveFieldNode Mount(SaveFieldNode node, SaveLayout layout, string prefix, int member, bool forceReadOnly = false)
     {
         string path=prefix+node.Path;
         if (node.Children.Count>0)
             return tree.Branch(path,node.DisplayKey,node.ValueType,
-                MountAll(node.Children,layout,prefix,member));
-        if (!layout.Slots.TryGetValue(node.Path,out var slot))
-            return tree.Leaf(path,node.DisplayKey,node.ValueType,node.RawValue,reason:node.ReadOnlyReason);
+                MountAll(node.Children,layout,prefix,member, forceReadOnly));
+        if (forceReadOnly || !layout.Slots.TryGetValue(node.Path,out var slot))
+            return tree.Leaf(path,node.DisplayKey,node.ValueType,node.RawValue,reason:forceReadOnly ? "存档已签名，只读查看。" : node.ReadOnlyReason);
         Check(slots.TryAdd(path,(member,node.Path)));
         return tree.Leaf(path,node.DisplayKey,node.ValueType,node.RawValue,slot.Encode,slot.Offset,slot.Length);
     }

@@ -335,9 +335,35 @@ public partial class UpdateWindow : Window
         {
             if (downloadedFilePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             {
-                Process.Start(new ProcessStartInfo(downloadedFilePath) { UseShellExecute = true });
+                string args = ReleaseUpdater.BuildSilentInstallerArguments();
+                Process.Start(new ProcessStartInfo(downloadedFilePath, args) { UseShellExecute = true });
                 if (!offlineMode)
                     Application.Current?.Shutdown();
+            }
+            else if (downloadedFilePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                && ReleaseUpdater.IsPortableInstallation())
+            {
+                var plan = ReleaseUpdater.PreparePortableUpdateStaging(
+                    downloadedFilePath,
+                    AppContext.BaseDirectory,
+                    latestCheck?.LatestRelease?.Version.ToString() ?? "next",
+                    Environment.ProcessId);
+                if (!plan.Succeeded)
+                {
+                    DownloadDetailText.Text = plan.ErrorMessage ?? "";
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{downloadedFilePath}\"") { UseShellExecute = true });
+                    return;
+                }
+                if (!offlineMode)
+                {
+                    Process.Start(new ProcessStartInfo("powershell.exe",
+                        $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{plan.SwapScriptPath}\"")
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    });
+                    Application.Current?.Shutdown();
+                }
             }
             else
             {

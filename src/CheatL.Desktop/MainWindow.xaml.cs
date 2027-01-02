@@ -900,6 +900,7 @@ public partial class MainWindow : Window
             SafeCleanup(() => localModelEndpoint.Dispose());
             SafeCleanup(DisposeLocalAiProcess);
             SafeCleanup(() => trainer?.Close());
+            SafeCleanup(DisposeLanRemoteControl);
             SafeCleanup(() => updateWindow?.Close());
             SafeCleanup(() => periodicUpdateTimer?.Stop());
             SafeCleanup(() => timer.Stop());

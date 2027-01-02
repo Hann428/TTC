@@ -1888,6 +1888,7 @@ internal static partial class UnityIl2CppRuntimeDiscovery
             return false;
 
         int keyOff = -1, hiddenOff = -1, fakeOff = -1, fakeActiveOff = -1, initedOff = -1;
+        bool hasIntegrityHash = false;
         string? keyName = null, hiddenName = null;
         byte keyTk = 0, hiddenTk = 0, fakeTk = 0;
         for (int j = 0; j < subCount; j++)
@@ -1927,6 +1928,9 @@ internal static partial class UnityIl2CppRuntimeDiscovery
                 case UnityObscuredCodec.ObscuredFieldRole.Inited when initedOff < 0 && tkByte == MonoTypeBoolean:
                     initedOff = subOff;
                     break;
+                case UnityObscuredCodec.ObscuredFieldRole.IntegrityHash:
+                    hasIntegrityHash = true;
+                    break;
             }
         }
 
@@ -1957,7 +1961,8 @@ internal static partial class UnityIl2CppRuntimeDiscovery
             FakeValueAddress: fakeOff >= Il2CppObjectHeaderBytes ? structBaseAddr + (uint)(fakeOff - Il2CppObjectHeaderBytes) : 0,
             FakeValueActiveAddress: fakeActiveOff >= Il2CppObjectHeaderBytes ? structBaseAddr + (uint)(fakeActiveOff - Il2CppObjectHeaderBytes) : 0,
             InitedAddress: initedOff >= Il2CppObjectHeaderBytes ? structBaseAddr + (uint)(initedOff - Il2CppObjectHeaderBytes) : 0,
-            IsActkBoolLayout: isActkBool);
+            IsActkBoolLayout: isActkBool,
+            HasIntegrityHash: hasIntegrityHash);
         if (!UnityObscuredCodec.TryDecode(reader, binding, out _, out _, out _))
             return false;
 
