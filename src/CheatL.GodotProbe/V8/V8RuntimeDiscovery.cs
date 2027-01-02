@@ -10,7 +10,8 @@ namespace CheatL.GodotProbe.V8;
 internal enum V8ValueKind
 {
     Smi = 1,
-    HeapNumber = 2
+    HeapNumber = 2,
+    Boolean = 3
 }
 
 internal sealed record V8DiscoveredField(
@@ -27,7 +28,11 @@ internal sealed record V8DiscoveredField(
     ulong HeapNumberAddress,
     double InitialValue,
     bool IsDictionarySlot,
-    int PriorityScore);
+    int PriorityScore,
+    ulong SecondGuardAddress = 0,
+    uint SecondExpectedGuardU32 = 0,
+    uint FalseOddballU32 = 0,
+    uint TrueOddballU32 = 0);
 
 internal sealed record V8DiscoveredObject(
     string Identity,
@@ -47,7 +52,9 @@ internal sealed record V8DiscoveryResult(
     int ScannedFastObjects,
     int LoadedMetadataLabels,
     IReadOnlyList<V8DiscoveredObject> Objects,
-    string Diagnostic = "");
+    string Diagnostic = "",
+    uint FalseOddballU32 = 0,
+    uint TrueOddballU32 = 0);
 
 /// <summary>
 /// Pure-external, zero-injection V8 Pointer-Compression (4 GiB Cage) runtime heap discovery for
@@ -124,6 +131,32 @@ internal static class V8RuntimeDiscovery
         "audio", "frame", "anim", "font", "button", "window", "menu", "debug", "test", "coord", "offset"
     ];
 
+    static readonly string[] GameplaySwitchZhTokens =
+    [
+        "无敌", "免疫伤害", "免伤", "免费建造", "免费制作", "免费升级", "无限资源", "无限弹药",
+        "无限体力", "无限法力", "不消耗", "减耗", "偷工减料", "调试模式", "编辑器启动",
+        "作弊", "一击必杀", "秒杀", "秒建", "瞬间研究", "瞬间建造", "开启作弊"
+    ];
+
+    static readonly string[] GameplaySwitchEnTokens =
+    [
+        "godmode", "invincible", "invulnerable", "immortal", "nodamage", "nocost", "freecraft",
+        "freebuild", "freeupgrade", "unlimited", "infinite", "cheatmode", "cheatsenabled",
+        "debugmode", "sandboxmode", "editormode", "noclip", "onehitkill", "instakill",
+        "instantbuild", "instantcraft", "instantresearch", "zerocost"
+    ];
+
+    static readonly string[] SwitchNoiseZhTokens =
+    [
+        "全屏", "窗口", "音量", "音效", "字体", "确认", "提示", "显示", "拖拽", "拖动",
+        "加载", "按下", "禁止", "禁用", "界面", "菜单", "语言", "音乐", "震动", "自动保存", "读档"
+    ];
+
+    static readonly HashSet<string> EnemyClassHints = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "enemy", "enemies", "monster", "monsters", "boss", "hostile", "foe", "mob", "creep"
+    };
+
     internal static bool MatchesSource(IMemorySource source)
     {
         if (source is null) return false;
@@ -175,6 +208,8 @@ internal static class V8RuntimeDiscovery
 
         ulong bestCage = 0;
         uint bestHeapNumberMap = 0;
+        uint bestFalseOddball = 0;
+        uint bestTrueOddball = 0;
         long totalReadBytes = 0;
         int totalDicts = 0;
         int totalFastObjs = 0;
@@ -211,14 +246,17 @@ internal static class V8RuntimeDiscovery
 
             var reader = new CageSnapshot(cageInfo.CageBase, cagePages);
             uint heapNumberMap = CalibrateHeapNumberMap(reader);
+            var (falseOddball, trueOddball) = CalibrateBooleanOddballs(reader);
 
-            var dictObjs = ScanNameDictionaries(reader, heapNumberMap, varCatalog, ref totalDicts, sw);
-            var fastObjs = ScanFastModeObjects(reader, heapNumberMap, varCatalog, ref totalFastObjs, sw);
+            var dictObjs = ScanNameDictionaries(reader, heapNumberMap, falseOddball, trueOddball, varCatalog, ref totalDicts, sw);
+            var fastObjs = ScanFastModeObjects(reader, heapNumberMap, falseOddball, trueOddball, varCatalog, ref totalFastObjs, sw);
 
             if (dictObjs.Count > 0 || fastObjs.Count > 0)
             {
                 bestCage = cageInfo.CageBase;
                 bestHeapNumberMap = heapNumberMap;
+                bestFalseOddball = falseOddball;
+                bestTrueOddball = trueOddball;
                 scoredObjects.AddRange(dictObjs);
                 scoredObjects.AddRange(fastObjs);
                 if (scoredObjects.Any(x => x.Score >= 80)) break;
@@ -236,7 +274,8 @@ internal static class V8RuntimeDiscovery
             ? $"Chromium / V8（{shellKind}）已扫描 {scannedMiB} MiB 堆区（{totalDicts} 张字典），暂未命中活体游戏变量；请确认已载入存档/进入局内后点击「识别 / 重新识别」，或查看第 3 页明文 JSON 存档。"
             : "";
 
-        return new V8DiscoveryResult(shellKind, bestCage, bestHeapNumberMap, scannedMiB, totalDicts, totalFastObjs, varCatalog.Count, winners, diag);
+        return new V8DiscoveryResult(shellKind, bestCage, bestHeapNumberMap, scannedMiB, totalDicts, totalFastObjs, varCatalog.Count, winners, diag,
+            FalseOddballU32: bestFalseOddball, TrueOddballU32: bestTrueOddball);
     }
 
     static uint CalibrateHeapNumberMap(CageSnapshot cage)
@@ -313,9 +352,65 @@ internal static class V8RuntimeDiscovery
         return roCandidates.Count == 1 ? roCandidates.First() : 0U;
     }
 
+    static (uint FalseOddballU32, uint TrueOddballU32) CalibrateBooleanOddballs(CageSnapshot cage)
+    {
+        // Universal V8 Oddball layout in ReadOnlySpace (< 0x40000):
+        //   +0:  map (boolean_map, shared by BOTH false and true)
+        //   +4:  to_number_raw (IEEE 754 double: 0.0 for false, 1.0 for true)
+        //   +12: to_string (compressed SeqOneByteString: "false" / "true")
+        //   +16: to_number (Smi: 0 for false, 2 [=1<<1] for true)
+        //   +20: type_of (compressed SeqOneByteString: "boolean")
+        var falseByMap = new Dictionary<uint, uint>();
+        var trueByMap = new Dictionary<uint, uint>();
+        foreach (var (baseAddr, data) in cage.Pages)
+        {
+            if (baseAddr - cage.CageBase >= ReadOnlySpaceCutoff) continue;
+            int limit = Math.Min(data.Length - 28, (int)(ReadOnlySpaceCutoff - (baseAddr - cage.CageBase)));
+            for (int off = 0; off <= limit; off += 4)
+            {
+                uint map = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(off, 4));
+                if ((map & 1) != 1 || map < 0x40 || map >= ReadOnlySpaceCutoff) continue;
+                uint toStrComp = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(off + 12, 4));
+                uint typeOfComp = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(off + 20, 4));
+                if ((toStrComp & 1) != 1 || toStrComp >= ReadOnlySpaceCutoff) continue;
+                if ((typeOfComp & 1) != 1 || typeOfComp >= ReadOnlySpaceCutoff) continue;
+                string? typeOf = cage.TryReadV8String(typeOfComp);
+                if (!string.Equals(typeOf, "boolean", StringComparison.Ordinal)) continue;
+                string? toStr = cage.TryReadV8String(toStrComp);
+                double rawNum = BinaryPrimitives.ReadDoubleLittleEndian(data.AsSpan(off + 4, 8));
+                uint smiNum = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(off + 16, 4));
+                uint selfComp = (uint)((baseAddr + (ulong)off - cage.CageBase) | 1UL);
+                if (string.Equals(toStr, "false", StringComparison.Ordinal) && rawNum == 0.0 && smiNum == 0U)
+                    falseByMap[map] = selfComp;
+                else if (string.Equals(toStr, "true", StringComparison.Ordinal) && rawNum == 1.0 && smiNum == 2U)
+                    trueByMap[map] = selfComp;
+            }
+        }
+        foreach (var (map, falseComp) in falseByMap)
+        {
+            if (trueByMap.TryGetValue(map, out uint trueComp))
+                return (falseComp, trueComp);
+        }
+        return (0U, 0U);
+    }
+
+    static bool IsGameplaySwitchKey(string rawKey, string displayName)
+    {
+        if (SwitchNoiseZhTokens.Any(t => displayName.Contains(t, StringComparison.Ordinal)))
+            return false;
+        if (GameplaySwitchZhTokens.Any(t => displayName.Contains(t, StringComparison.Ordinal)))
+            return true;
+        string tok = EngineFieldNames.GameplayToken(rawKey);
+        if (tok.Length >= 5 && GameplaySwitchEnTokens.Any(t => tok.Contains(t, StringComparison.Ordinal)))
+            return true;
+        return false;
+    }
+
     static List<(int Score, V8DiscoveredObject Obj)> ScanNameDictionaries(
         CageSnapshot cage,
         uint heapNumberMap,
+        uint falseOddball,
+        uint trueOddball,
         Dictionary<string, ChromiumV8VariableMeta> varCatalog,
         ref int dictCount,
         Stopwatch sw)
@@ -397,17 +492,47 @@ internal static class V8RuntimeDiscovery
                         if (!string.IsNullOrWhiteSpace(clsVal) && clsVal.Length <= 24)
                             entityClassHint = clsVal.Trim();
                     }
+
+                    bool hasCatalog = varCatalog.TryGetValue(keyStr, out var meta);
+                    string display = hasCatalog ? meta!.Name : BuildEnglishDisplayName(keyStr);
+
+                    // Generic V8 Boolean Oddball gameplay switches (zero-write-barrier immortal RO roots).
+                    if (falseOddball != 0 && trueOddball != 0 && (valWord == falseOddball || valWord == trueOddball))
+                    {
+                        if (hasCatalog) catalogMatches++;
+                        if (IsGameplaySwitchKey(keyStr, display))
+                        {
+                            ulong keySlotAddrB = baseAddr + (ulong)eoff;
+                            fields.Add(new V8DiscoveredField(
+                                Name: $"v8.var.{SanitizeFieldSegment(keyStr)}",
+                                SourceName: hasCatalog ? meta!.Name : keyStr,
+                                DisplayLabel: display,
+                                Group: "其它已识别",
+                                SlotAddress: keySlotAddrB + 4UL,
+                                GuardAddress: keySlotAddrB,
+                                ExpectedGuardU32: keyComp,
+                                CageBase: cage.CageBase,
+                                HeapNumberMapU32: heapNumberMap,
+                                ValueKind: V8ValueKind.Boolean,
+                                HeapNumberAddress: 0,
+                                InitialValue: valWord == trueOddball ? 1.0 : 0.0,
+                                IsDictionarySlot: true,
+                                PriorityScore: 142,
+                                FalseOddballU32: falseOddball,
+                                TrueOddballU32: trueOddball));
+                        }
+                        continue;
+                    }
+
                     if (!TryDecodeNumericSlot(cage, heapNumberMap, valWord, out V8ValueKind kind, out double numVal, out ulong hnAddr))
                         continue;
                     if (!double.IsFinite(numVal) || Math.Abs(numVal) > 1e14) continue;
 
-                    bool hasCatalog = varCatalog.TryGetValue(keyStr, out var meta);
                     bool isEngGameplay = !hasCatalog && IsEnglishGameplayKey(keyStr);
                     if (hasCatalog) catalogMatches++;
                     else if (isEngGameplay) englishGameplayMatches++;
                     if (numVal != 0) nonZeroNumerics++;
 
-                    string display = hasCatalog ? meta!.Name : BuildEnglishDisplayName(keyStr);
                     if (keyStr.Equals("health", StringComparison.OrdinalIgnoreCase)
                         || keyStr.Equals("hp", StringComparison.OrdinalIgnoreCase)
                         || display == "生命值")
@@ -440,12 +565,11 @@ internal static class V8RuntimeDiscovery
                 }
 
                 if (jsNoiseMatches >= 2 || fields.Count < 2) continue;
-                // Skip dead/destroyed actor entity dictionaries (e.g. slain enemies with health <= 0).
-                if (catalogMatches < 60 && entityHealthValue is <= 0) continue;
+                // Skip dead/destroyed or hostile/enemy actor entity dictionaries.
+                if (catalogMatches < 60 && (entityHealthValue is <= 0 || IsEnemyClassHint(entityClassHint))) continue;
 
-                int dictScore = catalogMatches * 10 + englishGameplayMatches * 12 + Math.Min(nonZeroNumerics, 40)
-                    + (entitySupplyProvide is > 0 ? 120 : 0)
-                    + (string.Equals(entityClassHint, "build", StringComparison.OrdinalIgnoreCase) ? 35 : 0);
+                int dictScore = ScoreV8Entity(catalogMatches, englishGameplayMatches, nonZeroNumerics,
+                    entityClassHint, entityHealthValue, entitySupplyProvide);
                 // Require genuine gameplay signal (either >= 2 catalog variable matches OR >= 2 gameplay English keys).
                 if (catalogMatches < 2 && englishGameplayMatches < 2) continue;
 
@@ -455,30 +579,7 @@ internal static class V8RuntimeDiscovery
                     .Take(MaxFieldsPerObject)
                     .ToList();
 
-                string label;
-                if (catalogMatches >= 60)
-                {
-                    label = $"V8 全局变量表（{fields.Count} 项数值 · 命中 {catalogMatches} 项官方变量名）";
-                }
-                else if (catalogMatches >= 2)
-                {
-                    string roleName = entityClassHint?.ToLowerInvariant() switch
-                    {
-                        "build" or "building" => "V8 建筑实体",
-                        "unit" or "soldier" or "hero" => "V8 单位实体",
-                        _ => "V8 活体实体"
-                    };
-                    var summaryParts = new List<string>(2);
-                    if (entitySupplyProvide is > 0) summaryParts.Add($"提供补给 {entitySupplyProvide:G6}");
-                    if (entityHealthValue is > 0) summaryParts.Add($"生命 {entityHealthValue:G6}");
-                    label = summaryParts.Count > 0
-                        ? $"{roleName}（{string.Join(" · ", summaryParts)}）"
-                        : $"{roleName}（{fields.Count} 项属性）";
-                }
-                else
-                {
-                    label = $"V8 活体状态字典（{fields.Count} 项数值）";
-                }
+                string label = FormatV8EntityLabel(catalogMatches, fields.Count, entityClassHint, entityHealthValue, entitySupplyProvide, isFastMode: false);
 
                 results.Add((dictScore, new V8DiscoveredObject(
                     Identity: $"v8:dict:0x{dictAddr:X}",
@@ -497,18 +598,73 @@ internal static class V8RuntimeDiscovery
         return results;
     }
 
+    static bool IsEnemyClassHint(string? classHint) =>
+        !string.IsNullOrWhiteSpace(classHint) && EnemyClassHints.Contains(classHint.Trim());
+
+    static int ScoreV8Entity(
+        int catalogMatches,
+        int englishGameplayMatches,
+        int nonZeroNumerics,
+        string? entityClassHint,
+        double? entityHealthValue,
+        double? entitySupplyProvide)
+    {
+        int score = catalogMatches * 10 + englishGameplayMatches * 12 + Math.Min(nonZeroNumerics, 40);
+        if (entitySupplyProvide is > 0)
+            score += 120 + (int)Math.Min(entitySupplyProvide.Value * 3.0, 90.0);
+        if (string.Equals(entityClassHint, "build", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(entityClassHint, "building", StringComparison.OrdinalIgnoreCase))
+            score += 35;
+        if (entityHealthValue is > 0 && catalogMatches < 60)
+            score += (int)Math.Min(Math.Log10(entityHealthValue.Value + 1.0) * 18.0, 60.0);
+        return score;
+    }
+
+    static string FormatV8EntityLabel(
+        int catalogMatches,
+        int fieldCount,
+        string? entityClassHint,
+        double? entityHealthValue,
+        double? entitySupplyProvide,
+        bool isFastMode)
+    {
+        if (catalogMatches >= 60)
+            return $"V8 全局变量表（{fieldCount} 项数值 · 命中 {catalogMatches} 项官方变量名）";
+        if (catalogMatches >= 2)
+        {
+            string roleName = entityClassHint?.ToLowerInvariant() switch
+            {
+                "build" or "building" => "V8 建筑实体",
+                "unit" or "soldier" or "hero" => "V8 单位实体",
+                _ => "V8 活体实体"
+            };
+            var summaryParts = new List<string>(2);
+            if (entitySupplyProvide is > 0) summaryParts.Add($"提供补给 {entitySupplyProvide:G6}");
+            if (entityHealthValue is > 0) summaryParts.Add($"生命 {entityHealthValue:G6}");
+            return summaryParts.Count > 0
+                ? $"{roleName}（{string.Join(" · ", summaryParts)}）"
+                : $"{roleName}（{fieldCount} 项属性）";
+        }
+        return isFastMode ? $"V8 活体对象（{fieldCount} 项属性）" : $"V8 活体状态字典（{fieldCount} 项数值）";
+    }
+
     static List<(int Score, V8DiscoveredObject Obj)> ScanFastModeObjects(
         CageSnapshot cage,
         uint heapNumberMap,
+        uint falseOddball,
+        uint trueOddball,
         Dictionary<string, ChromiumV8VariableMeta> varCatalog,
         ref int fastObjCount,
         Stopwatch sw)
     {
-        // Universal V8 Fast-mode JSObject scanner (covers RPG Maker MV/MZ $gameParty/$gameActor, Construct 3, Phaser):
-        // Finds DescriptorArrays whose keys include >= 2 core gameplay English property names,
-        // maps them back to V8 Maps (referencing that DescriptorArray), then locates live JSObjects sharing that Map.
+        // Universal V8 Fast-mode JSObject scanner (V8 8..13 Pointer Compression):
+        // Covers Yami RPG Editor live actors/buildings, RPG Maker MV/MZ $gameParty/$gameActor, Construct 3, Phaser.
+        // Auto-detects PropertyDetails shift (>>19 in V8 10..13 vs >>10 in V8 8..9), supports NativeContext meta_maps
+        // outside ReadOnlySpace, validates JSObject raw_properties/elements to eliminate Map+20 false positives,
+        // and reads BOTH in-object properties AND out-of-object PropertyArray slots (with dual GC guards).
         var results = new List<(int Score, V8DiscoveredObject Obj)>();
-        var gameplayDescriptors = new Dictionary<uint, List<(string Key, int FieldIndex)>>();
+        var gameplayDescriptors = new Dictionary<uint, (int NumDesc, List<(int DescIndex, string Key, int FieldIndex)> Props)>();
+        var descriptorArrayMaps = new HashSet<uint>();
 
         foreach (var (baseAddr, data) in cage.Pages)
         {
@@ -521,14 +677,13 @@ internal static class V8RuntimeDiscovery
                 // +0: map (u32, odd RO map)
                 // +4: number_of_all_descriptors (u16), number_of_descriptors (u16)
                 // +8: raw_number_of_marked_descriptors (u16) + filler (u16) OR enum_cache (u32)
-                // Entries start at +12 or +16: each 12 bytes = [key_cptr, details_smi, value_cptr]
+                // Entries start at +16 (V8 10+) or +12 (V8 8..9): each 12 bytes = [key_cptr, details_smi, value_cptr]
                 uint m = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(off, 4));
                 if ((m & 1) != 1 || m < 0x40 || m >= ReadOnlySpaceCutoff) continue;
                 ushort numAll = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(off + 4, 2));
                 ushort numDesc = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(off + 6, 2));
-                if (numDesc < 2 || numDesc > 128 || numAll < numDesc || numAll > 256) continue;
+                if (numDesc < 2 || numDesc > 512 || numAll < numDesc || numAll > 1024) continue;
 
-                // Try entry start at +16 (V8 10+ with enum_cache at +12) and +12 (older V8 8-9).
                 foreach (int startDelta in new[] { 16, 12 })
                 {
                     int endOff = off + startDelta + numDesc * 12;
@@ -536,43 +691,59 @@ internal static class V8RuntimeDiscovery
 
                     int engHits = 0;
                     int catHits = 0;
-                    int validStr = 0;
+                    int validEntries = 0;
                     int noiseHits = 0;
-                    var props = new List<(string Key, int FieldIndex)>();
+                    bool hasHighFieldIndexBits = false;
+                    var rawProps = new List<(int DescIndex, string Key, uint Details)>();
+
                     for (int i = 0; i < numDesc; i++)
                     {
                         int eoff = off + startDelta + i * 12;
                         uint keyComp = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(eoff, 4));
                         uint detSmi = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(eoff + 4, 4));
-                        if ((keyComp & 1) != 1 || keyComp < 0x1000 || (detSmi & 1) != 0) break;
+                        // Every DescriptorArray entry has a tagged key pointer (odd) and a Smi details word (even).
+                        if ((keyComp & 1) != 1 || keyComp < 0x40 || (detSmi & 1) != 0)
+                        {
+                            validEntries = 0;
+                            break;
+                        }
+                        validEntries++;
 
+                        // Skip Symbols / ConsStrings / non-ASCII keys cleanly without discarding the whole DescriptorArray.
                         string? ks = cage.TryReadV8String(keyComp);
-                        if (string.IsNullOrEmpty(ks) || ks.Length > 48) break;
-                        validStr++;
+                        if (string.IsNullOrEmpty(ks) || ks.Length > 48) continue;
                         if (JsRuntimeNoiseKeys.Contains(ks)) { noiseHits++; break; }
 
-                        int details = (int)(detSmi >> 1);
-                        // V8 PropertyDetails: kind (bit 0: 0=Data), location (bit 1: 0=Field), field_index in bits 10..19 (or 11..20)
-                        bool isDataField = (details & 0x3) == 0;
+                        uint details = detSmi >> 1;
+                        // V8 PropertyDetails: bit 0 = Kind (0=Data, 1=Accessor), bit 1 = Constness (0=Mutable, 1=Const),
+                        // bit 5 = Location (0=Field, 1=Descriptor). Allow both Mutable and Const data fields!
+                        bool isDataField = (details & 0x21U) == 0U;
                         if (isDataField)
                         {
-                            // In V8 Pointer Compression: kFieldIndexShift is 10 (bits 10..19) in V8 9..13
-                            int fieldIdx = (details >> 10) & 0x3FF;
-                            if (fieldIdx < 64)
-                            {
-                                props.Add((ks, fieldIdx));
-                                if (varCatalog.ContainsKey(ks)) catHits++;
-                                else if (IsEnglishGameplayKey(ks)) engHits++;
-                            }
+                            if (((details >> 19) & 0x3FFU) > 0) hasHighFieldIndexBits = true;
+                            rawProps.Add((i, ks, details));
+                            if (varCatalog.ContainsKey(ks)) catHits++;
+                            else if (IsEnglishGameplayKey(ks)) engHits++;
                         }
                     }
 
-                    if (noiseHits == 0 && validStr == numDesc && (engHits >= 2 || catHits >= 2) && props.Count >= 2)
+                    if (noiseHits == 0 && validEntries == numDesc && (engHits >= 2 || catHits >= 2) && rawProps.Count >= 2)
                     {
-                        uint descComp = (uint)((baseAddr + (ulong)off - cage.CageBase) | 1UL);
-                        gameplayDescriptors[descComp] = props;
-                        off = endOff - 4;
-                        break;
+                        int fieldIdxShift = hasHighFieldIndexBits ? 19 : 10;
+                        var props = new List<(int DescIndex, string Key, int FieldIndex)>(rawProps.Count);
+                        foreach (var (dIdx, ks, det) in rawProps)
+                        {
+                            int fieldIdx = (int)((det >> fieldIdxShift) & 0x3FFU);
+                            if (fieldIdx < 256) props.Add((dIdx, ks, fieldIdx));
+                        }
+                        if (props.Count >= 2)
+                        {
+                            uint descComp = (uint)((baseAddr + (ulong)off - cage.CageBase) | 1UL);
+                            gameplayDescriptors[descComp] = (numDesc, props);
+                            descriptorArrayMaps.Add(m);
+                            off = endOff - 4;
+                            break;
+                        }
                     }
                 }
             }
@@ -580,28 +751,41 @@ internal static class V8RuntimeDiscovery
 
         if (gameplayDescriptors.Count == 0) return results;
 
-        // Locate Map objects referencing any gameplay DescriptorArray (Map size is 72 bytes, instance_descriptors at +24..+32).
-        var targetMaps = new Dictionary<uint, (int InObjectStartWords, int InstanceSizeWords, List<(string Key, int FieldIndex)> Props)>();
+        // Locate Map objects referencing any gameplay DescriptorArray (V8 Map is 40 bytes, descriptors at +24/+28/+32).
+        // Note: In V8 10+, user JSObject Maps carry a NativeContext meta_map in OldSpace (>= 0x40000) whose own
+        // instance_size_in_words (+4) == 10 (40 bytes). Accept both RO MetaMap and validated NativeContext meta_maps!
+        var targetMaps = new Dictionary<uint, (int InObjectStartWords, int InstanceSizeWords, int OwnDesc, List<(int DescIndex, string Key, int FieldIndex)> Props)>();
         foreach (var (baseAddr, data) in cage.Pages)
         {
             if (sw.ElapsedMilliseconds > MaxScanMs) break;
             for (int off = 0; off + 40 <= data.Length; off += 4)
             {
                 uint meta = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(off, 4));
-                if ((meta & 1) != 1 || meta < 0x40 || meta >= ReadOnlySpaceCutoff) continue;
+                if ((meta & 1) != 1 || meta < 0x40) continue;
                 byte instWords = data[off + 4];
                 byte inObjStartWords = data[off + 5];
-                if (instWords < 4 || instWords > 128 || inObjStartWords < 3 || inObjStartWords >= instWords) continue;
+                if (instWords < 4 || instWords > 255 || inObjStartWords < 3 || inObjStartWords > instWords) continue;
 
                 for (int dOff = 24; dOff <= 32; dOff += 4)
                 {
                     uint dComp = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(off + dOff, 4));
-                    if (gameplayDescriptors.TryGetValue(dComp, out var props))
+                    if (!gameplayDescriptors.TryGetValue(dComp, out var dInfo)) continue;
+
+                    // Validate meta_map: either directly in RO space, or an OldSpace meta_map with Map size == 10 words (40B).
+                    if (meta >= ReadOnlySpaceCutoff)
                     {
-                        uint mapComp = (uint)((baseAddr + (ulong)off - cage.CageBase) | 1UL);
-                        targetMaps[mapComp] = (inObjStartWords, instWords, props);
-                        break;
+                        if (!cage.TryReadU32(cage.CageBase + (meta - 1UL) + 4UL, out uint metaSizeWord)
+                            || (metaSizeWord & 0xFFU) != 10U)
+                            break;
                     }
+
+                    uint bf3 = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(off + 12, 4));
+                    int bf3Own = (int)((bf3 >> 10) & 0x3FFU);
+                    int ownDesc = bf3Own > 0 && bf3Own <= dInfo.NumDesc ? bf3Own : dInfo.NumDesc;
+
+                    uint mapComp = (uint)((baseAddr + (ulong)off - cage.CageBase) | 1UL);
+                    targetMaps[mapComp] = (inObjStartWords, instWords, ownDesc, dInfo.Props);
+                    break;
                 }
             }
         }
@@ -612,7 +796,7 @@ internal static class V8RuntimeDiscovery
         var seenObj = new HashSet<ulong>();
         foreach (var (baseAddr, data) in cage.Pages)
         {
-            if (sw.ElapsedMilliseconds > MaxScanMs || results.Count >= 6) break;
+            if (sw.ElapsedMilliseconds > MaxScanMs) break;
             if (baseAddr - cage.CageBase < ReadOnlySpaceCutoff && cage.Pages.Count > 1) continue;
 
             for (int off = 0; off + 16 <= data.Length; off += 4)
@@ -622,31 +806,137 @@ internal static class V8RuntimeDiscovery
                 int objBytes = info.InstanceSizeWords * 4;
                 if (off + objBytes > data.Length) continue;
 
+                // Validate JSObject header slots (+4 raw_properties_or_hash, +8 elements) to reject Map+20 lookalikes.
+                uint rawProps = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(off + 4, 4));
+                uint elems = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(off + 8, 4));
+                if ((rawProps & 1) == 1)
+                {
+                    if (rawProps < 0x40 || gameplayDescriptors.ContainsKey(rawProps)) continue;
+                    if (!cage.TryReadU32(cage.CageBase + (rawProps - 1UL), out uint propsMap)
+                        || (propsMap & 1) != 1 || propsMap >= ReadOnlySpaceCutoff
+                        || descriptorArrayMaps.Contains(propsMap))
+                        continue;
+                }
+                if ((elems & 1) == 1)
+                {
+                    if (elems < 0x40) continue;
+                    if (!cage.TryReadU32(cage.CageBase + (elems - 1UL), out uint elemsMap)
+                        || (elemsMap & 1) != 1 || elemsMap >= ReadOnlySpaceCutoff)
+                        continue;
+                }
+
                 ulong objAddr = baseAddr + (ulong)off;
                 if (!seenObj.Add(objAddr)) continue;
                 int inObjCount = info.InstanceSizeWords - info.InObjectStartWords;
-                if (inObjCount <= 0) continue;
+
+                // Resolve out-of-object PropertyArray if present (V8 layout: +0 map, +4 length_and_hash Smi, +8 slots[]).
+                ulong propArrVa = 0;
+                int propArrLen = 0;
+                if ((rawProps & 1) == 1 && rawProps >= ReadOnlySpaceCutoff)
+                {
+                    ulong candidateVa = cage.CageBase + (rawProps - 1UL);
+                    if (cage.TryReadU32(candidateVa + 4UL, out uint lhSmi) && (lhSmi & 1) == 0)
+                    {
+                        int pLen = (int)((lhSmi >> 1) & 0x3FFU);
+                        if (pLen > 0 && pLen <= 512)
+                        {
+                            propArrVa = candidateVa;
+                            propArrLen = pLen;
+                        }
+                    }
+                }
 
                 var fields = new List<V8DiscoveredField>();
+                var seenKeys = new HashSet<string>(StringComparer.Ordinal);
                 int nonZero = 0;
                 int engMatches = 0;
                 int catMatches = 0;
-                foreach (var (key, fieldIdx) in info.Props)
+                string? entityClassHint = null;
+                double? entityHealthValue = null;
+                double? entitySupplyProvide = null;
+
+                foreach (var (descIdx, key, fieldIdx) in info.Props)
                 {
-                    if (fieldIdx >= inObjCount) continue; // Out-of-object PropertyArray skipped for v1 safety unless validated
-                    int propOff = (info.InObjectStartWords + fieldIdx) * 4;
-                    if (off + propOff + 4 > data.Length) continue;
-                    uint valWord = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(off + propOff, 4));
+                    if (descIdx >= info.OwnDesc) continue;
+                    if (!seenKeys.Add(key)) continue;
+
+                    ulong slotAddr;
+                    ulong secondGuardAddr = 0;
+                    uint secondExpectedGuard = 0;
+                    uint valWord;
+
+                    if (fieldIdx < inObjCount)
+                    {
+                        int propOff = (info.InObjectStartWords + fieldIdx) * 4;
+                        if (off + propOff + 4 > data.Length) continue;
+                        slotAddr = objAddr + (ulong)propOff;
+                        valWord = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(off + propOff, 4));
+                    }
+                    else
+                    {
+                        int outIdx = fieldIdx - inObjCount;
+                        if (propArrVa == 0 || outIdx < 0 || outIdx >= propArrLen) continue;
+                        slotAddr = propArrVa + 8UL + (ulong)(outIdx * 4);
+                        if (!cage.TryReadU32(slotAddr, out valWord)) continue;
+                        secondGuardAddr = objAddr + 4UL;
+                        secondExpectedGuard = rawProps;
+                    }
+
+                    if (entityClassHint == null && key is ("class" or "type" or "category"))
+                    {
+                        string? clsVal = cage.TryReadV8String(valWord);
+                        if (!string.IsNullOrWhiteSpace(clsVal) && clsVal.Length <= 24)
+                            entityClassHint = clsVal.Trim();
+                    }
+
+                    bool hasCat = varCatalog.TryGetValue(key, out var meta);
+                    string display = hasCat ? meta!.Name : BuildEnglishDisplayName(key);
+
+                    if (falseOddball != 0 && trueOddball != 0 && (valWord == falseOddball || valWord == trueOddball))
+                    {
+                        if (hasCat) catMatches++;
+                        if (IsGameplaySwitchKey(key, display))
+                        {
+                            fields.Add(new V8DiscoveredField(
+                                Name: $"v8.obj.{SanitizeFieldSegment(key)}",
+                                SourceName: hasCat ? meta!.Name : key,
+                                DisplayLabel: display,
+                                Group: "其它已识别",
+                                SlotAddress: slotAddr,
+                                GuardAddress: objAddr,
+                                ExpectedGuardU32: mapComp,
+                                CageBase: cage.CageBase,
+                                HeapNumberMapU32: heapNumberMap,
+                                ValueKind: V8ValueKind.Boolean,
+                                HeapNumberAddress: 0,
+                                InitialValue: valWord == trueOddball ? 1.0 : 0.0,
+                                IsDictionarySlot: false,
+                                PriorityScore: 142,
+                                SecondGuardAddress: secondGuardAddr,
+                                SecondExpectedGuardU32: secondExpectedGuard,
+                                FalseOddballU32: falseOddball,
+                                TrueOddballU32: trueOddball));
+                        }
+                        continue;
+                    }
+
                     if (!TryDecodeNumericSlot(cage, heapNumberMap, valWord, out V8ValueKind kind, out double numVal, out ulong hnAddr))
                         continue;
                     if (!double.IsFinite(numVal) || Math.Abs(numVal) > 1e14) continue;
                     if (numVal != 0) nonZero++;
 
-                    bool hasCat = varCatalog.TryGetValue(key, out var meta);
                     bool isEng = !hasCat && IsEnglishGameplayKey(key);
                     if (hasCat) catMatches++;
                     else if (isEng) engMatches++;
-                    string display = hasCat ? meta!.Name : BuildEnglishDisplayName(key);
+
+                    if (key.Equals("health", StringComparison.OrdinalIgnoreCase)
+                        || key.Equals("hp", StringComparison.OrdinalIgnoreCase)
+                        || display == "生命值")
+                        entityHealthValue = numVal;
+                    if (key.Equals("supplyMax", StringComparison.OrdinalIgnoreCase)
+                        || display == "提供补给")
+                        entitySupplyProvide = numVal;
+
                     var (group, prio) = ClassifyField(key, display, meta?.Category ?? "", numVal, hasCat, isEng);
 
                     fields.Add(new V8DiscoveredField(
@@ -654,7 +944,7 @@ internal static class V8RuntimeDiscovery
                         SourceName: hasCat ? meta!.Name : key,
                         DisplayLabel: display,
                         Group: group,
-                        SlotAddress: objAddr + (ulong)propOff,
+                        SlotAddress: slotAddr,
                         GuardAddress: objAddr,
                         ExpectedGuardU32: mapComp,
                         CageBase: cage.CageBase,
@@ -663,24 +953,25 @@ internal static class V8RuntimeDiscovery
                         HeapNumberAddress: hnAddr,
                         InitialValue: numVal,
                         IsDictionarySlot: false,
-                        PriorityScore: prio));
+                        PriorityScore: prio,
+                        SecondGuardAddress: secondGuardAddr,
+                        SecondExpectedGuardU32: secondExpectedGuard));
                 }
 
-                if (fields.Count >= 2 && (engMatches >= 2 || catMatches >= 2) && nonZero >= 1)
-                {
-                    fastObjCount++;
-                    int score = catMatches * 10 + engMatches * 14 + nonZero * 4;
-                    results.Add((score, new V8DiscoveredObject(
-                        Identity: $"v8:obj:0x{objAddr:X}",
-                        Label: catMatches >= 2
-                            ? $"V8 活体实体属性（{fields.Count} 项 · 命中 {catMatches} 项官方属性名）"
-                            : $"V8 活体对象（{fields.Count} 项属性）",
-                        ObjectAddress: objAddr,
-                        CageBase: cage.CageBase,
-                        ExpectedHeaderGuardU32: mapComp,
-                        IsDictionary: false,
-                        Fields: fields.OrderByDescending(f => f.PriorityScore).Take(MaxFieldsPerObject).ToList())));
-                }
+                if (fields.Count < 2 || (engMatches < 2 && catMatches < 2) || nonZero < 1) continue;
+                if (catMatches < 60 && (entityHealthValue is <= 0 || IsEnemyClassHint(entityClassHint))) continue;
+
+                fastObjCount++;
+                int score = ScoreV8Entity(catMatches, engMatches, nonZero, entityClassHint, entityHealthValue, entitySupplyProvide);
+                string label = FormatV8EntityLabel(catMatches, fields.Count, entityClassHint, entityHealthValue, entitySupplyProvide, isFastMode: true);
+                results.Add((score, new V8DiscoveredObject(
+                    Identity: $"v8:obj:0x{objAddr:X}",
+                    Label: label,
+                    ObjectAddress: objAddr,
+                    CageBase: cage.CageBase,
+                    ExpectedHeaderGuardU32: mapComp,
+                    IsDictionary: false,
+                    Fields: fields.OrderByDescending(f => f.PriorityScore).ThenBy(f => f.DisplayLabel, StringComparer.OrdinalIgnoreCase).Take(MaxFieldsPerObject).ToList())));
             }
         }
 

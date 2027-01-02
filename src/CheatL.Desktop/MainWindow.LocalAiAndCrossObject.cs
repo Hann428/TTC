@@ -274,7 +274,13 @@ public partial class MainWindow
     {
         string text = displayName.Trim();
         int bullet = text.IndexOf(" · ", StringComparison.Ordinal);
-        if (bullet > 0) text = text[..bullet].Trim();
+        if (bullet > 0)
+        {
+            int openParen = text.LastIndexOf('（', bullet);
+            int closeParen = openParen >= 0 ? text.IndexOf('）', bullet) : -1;
+            if (openParen < 0 || closeParen < 0)
+                text = text[..bullet].Trim();
+        }
         int slash = text.LastIndexOfAny(['/', '\\']);
         return slash >= 0 && slash + 1 < text.Length ? text[(slash + 1)..] : text;
     }

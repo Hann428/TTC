@@ -34,7 +34,12 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
         ulong CageBase,
         uint HeapNumberMapU32,
         bool IsDictionarySlot,
-        bool LastWasSmi);
+        bool LastWasSmi,
+        ulong SecondGuardAddress = 0,
+        uint SecondExpectedGuardU32 = 0,
+        bool IsBoolean = false,
+        uint FalseOddballU32 = 0,
+        uint TrueOddballU32 = 0);
 
     readonly Godot4LockSession locks;
     readonly WriteSnapbackTracker snapback = new();
@@ -224,7 +229,10 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
                     obj.Identity, f.Name, f.SourceName, f.DisplayLabel, f.Group,
                     f.SlotAddress, f.GuardAddress, f.ExpectedGuardU32,
                     f.CageBase, f.HeapNumberMapU32, f.IsDictionarySlot,
-                    f.ValueKind == V8ValueKind.Smi);
+                    f.ValueKind == V8ValueKind.Smi,
+                    f.SecondGuardAddress, f.SecondExpectedGuardU32,
+                    f.ValueKind == V8ValueKind.Boolean,
+                    f.FalseOddballU32, f.TrueOddballU32);
             }
         }
     }
@@ -245,6 +253,26 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
             foreach (var f in obj.Fields)
             {
                 if (!bindings.TryGetValue((obj.Identity, f.Name), out var b)) continue;
+                if (b.IsBoolean)
+                {
+                    if (!TryReadLiveBoolean(source, b, out bool liveBool)) continue;
+                    string boolText = liveBool ? "true" : "false";
+                    attrs.Add(new EngineAttribute(
+                        Name: b.FieldName,
+                        Value: boolText,
+                        Type: "Bool",
+                        Label: b.DisplayLabel,
+                        CanTrialWrite: canWrite,
+                        SourceName: b.SourceName,
+                        Group: "其它已识别",
+                        EditScope: "游戏开关",
+                        CanLock: false)
+                    {
+                        StorageBinding = $"0x{b.SlotAddress:X}:V8Bool",
+                        Structure = new AttributeStructure("v8_state", "player_switch", "runtime", false, false)
+                    });
+                    continue;
+                }
                 if (!TryReadLiveValue(source, b, out double liveVal, out bool isSmi)) continue;
 
                 string valText = FormatNumber(liveVal);
@@ -274,8 +302,29 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
     static bool VerifyGuard(IMemorySource source, V8FieldBinding b)
     {
         var buf = new byte[4];
-        return source.Read(b.GuardAddress, buf, 4)
-            && BinaryPrimitives.ReadUInt32LittleEndian(buf) == b.ExpectedGuardU32;
+        if (!source.Read(b.GuardAddress, buf, 4)
+            || BinaryPrimitives.ReadUInt32LittleEndian(buf) != b.ExpectedGuardU32)
+            return false;
+        if (b.SecondGuardAddress != 0)
+        {
+            if (!source.Read(b.SecondGuardAddress, buf, 4)
+                || BinaryPrimitives.ReadUInt32LittleEndian(buf) != b.SecondExpectedGuardU32)
+                return false;
+        }
+        return true;
+    }
+
+    static bool TryReadLiveBoolean(IMemorySource source, V8FieldBinding b, out bool value)
+    {
+        value = false;
+        if (b.FalseOddballU32 == 0 || b.TrueOddballU32 == 0) return false;
+        if (!VerifyGuard(source, b)) return false;
+        var slotBuf = new byte[4];
+        if (!source.Read(b.SlotAddress, slotBuf, 4)) return false;
+        uint valWord = BinaryPrimitives.ReadUInt32LittleEndian(slotBuf);
+        if (valWord == b.TrueOddballU32) { value = true; return true; }
+        if (valWord == b.FalseOddballU32) { value = false; return true; }
+        return false;
     }
 
     static bool TryReadLiveValue(IMemorySource source, V8FieldBinding b, out double value, out bool isSmi)
@@ -311,6 +360,8 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
             return new(false, false, "检测到反作弊组件，写入已阻止。");
         if (!bindings.TryGetValue((write.Identity, write.Field), out var b))
             return new(false, false, "未找到对应的 V8 属性绑定，请重新识别。");
+        if (b.IsBoolean)
+            return ApplyBooleanWrite(source, write, b);
         if (!TryReadLiveValue(source, b, out double before, out bool wasSmi))
             return new(false, false, "目标 V8 对象已被 GC 回收或搬移，请点击「识别 / 重新识别」。");
 
@@ -356,7 +407,7 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
             ? "锁定准备已写入并完成 V8 键守卫复核（交由锁定持续接管）。"
             : matched
                 ? "已按 V8 GC 安全格式写入并回读一致，请在游戏内确认实际生效。"
-                : $"写入后回读为 {afterText}（目标 {FormatNumber(target)}），游戏可能立即重算了该值。";
+                : $"写入后回读为 {afterText}（目标 {FormatNumber(target)}），该项属于游戏同帧重算的派生/汇总值；直接锁定虽可拉回内存，但界面文本可能滞后，建议展开上方「其他对象重点属性」改源头实体词条或查看「游戏内置开关」。";
         var result = new EngineWriteResult(true, matched, msg, ObservedValue: lockPrepAccepted ? write.NewValue : afterText);
         observations.Add(new(DateTimeOffset.UtcNow, write.Identity, write.Field, afterType, beforeText, write.NewValue, result));
         if (!write.PreparingLock)
@@ -375,6 +426,37 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
             }
         }
         return result;
+    }
+
+    EngineWriteResult ApplyBooleanWrite(IMemorySource source, EngineWriteRequest write, V8FieldBinding b)
+    {
+        if (!TryReadLiveBoolean(source, b, out bool before))
+            return new(false, false, "目标 V8 开关已被 GC 回收或不再是布尔值，请点击「识别 / 重新识别」。");
+        string beforeText = before ? "true" : "false";
+        string rawTarget = (write.NewValue ?? "").Trim();
+        bool target;
+        if (rawTarget.Equals("true", StringComparison.OrdinalIgnoreCase) || rawTarget == "1") target = true;
+        else if (rawTarget.Equals("false", StringComparison.OrdinalIgnoreCase) || rawTarget == "0") target = false;
+        else return new(false, false, "布尔开关目标值无效（应为 true 或 false）。", ObservedValue: beforeText);
+
+        uint oddballWord = target ? b.TrueOddballU32 : b.FalseOddballU32;
+        var outBytes = new byte[4];
+        BinaryPrimitives.WriteUInt32LittleEndian(outBytes, oddballWord);
+        if (!VerifyGuard(source, b))
+            return new(false, false, "写前复检 V8 守卫变化，已拦截写入。", ObservedValue: beforeText);
+        if (!source.Write(b.SlotAddress, outBytes))
+            return new(false, false, "写入 V8 布尔开关失败。", ObservedValue: beforeText);
+        if (!TryReadLiveBoolean(source, b, out bool after))
+            return new(true, false, "写入后回读失败（对象可能被 GC 搬移）。", ObservedValue: beforeText);
+
+        string afterText = after ? "true" : "false";
+        bool matched = after == target;
+        string msg = matched
+            ? $"已按 V8 只读根安全切换为 {afterText} 并回读一致，请在游戏内确认生效。"
+            : $"写入后回读为 {afterText}（目标 {rawTarget}），游戏可能自动重置了该开关。";
+        var res = new EngineWriteResult(true, matched, msg, ObservedValue: afterText);
+        observations.Add(new(DateTimeOffset.UtcNow, write.Identity, write.Field, "Bool", beforeText, target ? "true" : "false", res));
+        return res;
     }
 
     static bool TryWriteGuardedValue(IMemorySource source, V8FieldBinding b, double target, out string? error)
@@ -457,11 +539,15 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
     Godot4TrialTarget? ResolveLockTarget(IMemorySource source, string identity, string fieldName, bool preferSmiSlot = false)
     {
         if (!bindings.TryGetValue((identity, fieldName), out var b)) return null;
+        if (b.IsBoolean) return null;
         if (!VerifyGuard(source, b)) return null;
         var slotBuf = new byte[4];
         if (!source.Read(b.SlotAddress, slotBuf, 4)) return null;
         uint curWord = BinaryPrimitives.ReadUInt32LittleEndian(slotBuf);
         var keyGuardBytes = BitConverter.GetBytes(b.ExpectedGuardU32);
+        List<Godot4MemoryGuard>? baseCtxGuards = b.SecondGuardAddress != 0
+            ? [new(b.GuardAddress, keyGuardBytes), new(b.SecondGuardAddress, BitConverter.GetBytes(b.SecondExpectedGuardU32))]
+            : null;
         bool hasSnap = snapback.HasSnapback(identity, fieldName);
 
         if ((curWord & 1) == 0)
@@ -475,7 +561,7 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
                 ObservedSnapback = hasSnap,
                 RevertProne = hasSnap
             };
-            var storage = new Godot4Storage(b.SlotAddress, slotBuf, field, b.GuardAddress, keyGuardBytes)
+            var storage = new Godot4Storage(b.SlotAddress, slotBuf, field, b.GuardAddress, keyGuardBytes, ContextGuards: baseCtxGuards)
             {
                 V8SmiTagged = true
             };
@@ -505,7 +591,7 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
                 ObservedSnapback = hasSnap,
                 RevertProne = hasSnap
             };
-            var smiStorage = new Godot4Storage(b.SlotAddress, slotBuf, smiField, b.GuardAddress, keyGuardBytes)
+            var smiStorage = new Godot4Storage(b.SlotAddress, slotBuf, smiField, b.GuardAddress, keyGuardBytes, ContextGuards: baseCtxGuards)
             {
                 V8SmiTagged = true
             };
@@ -522,12 +608,14 @@ internal sealed class V8AdapterSession : IProbeAdapter, IProbeScalarAddressResol
             ObservedSnapback = hasSnap,
             RevertProne = hasSnap
         };
-        var ctxGuards = new List<Godot4MemoryGuard>(3)
+        var ctxGuards = new List<Godot4MemoryGuard>(4)
         {
             new(b.GuardAddress, keyGuardBytes),
             new(b.SlotAddress, slotBuf),
             new(hnVa, hnBuf[..4])
         };
+        if (b.SecondGuardAddress != 0)
+            ctxGuards.Add(new(b.SecondGuardAddress, BitConverter.GetBytes(b.SecondExpectedGuardU32)));
         var fStorage = new Godot4Storage(hnVa + 4UL, hnBuf[4..12], fField, b.GuardAddress, keyGuardBytes, ContextGuards: ctxGuards);
         return new Godot4TrialTarget(b.Identity, $"{b.Identity}:{b.FieldName}", fStorage, -1e14, 1e14, IntegerOnly: false);
     }
