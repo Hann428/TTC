@@ -35,13 +35,24 @@ internal sealed class CompatibleChatHandler(HttpMessageHandler inner, bool strea
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        byte[] body = request.Content == null ? [] : await request.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+        byte[] originalBody = request.Content == null ? [] : await request.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+        byte[] body = originalBody;
         Uri? activeUri = exactPinnedUri ?? request.RequestUri;
         bool paramDegraded = false;
         bool v1FallbackTried = false;
+
+        // Cherry Studio reasoningParamFallback: skip doomed 400 round-trip if (origin, model) already required degradation.
+        if (VendorProtocolAdapters.ShouldPreDegrade(activeUri, body)
+            && VendorProtocolAdapters.TryBuildDegradedOpenAiBody(body, out byte[] preDegraded))
+        {
+            body = preDegraded;
+            paramDegraded = true;
+        }
+
         for (int attempt=0;;attempt++)
         {
             using var next = Copy(request,body,activeUri);
+            VendorProtocolAdapters.ApplyOpenRouterAppHeaders(next, activeUri);
             var response = await base.SendAsync(next,token).ConfigureAwait(false);
             if (!v1FallbackTried && exactPinnedUri == null && response.StatusCode == HttpStatusCode.NotFound
                 && VendorProtocolAdapters.TryBuildV1FallbackUri(activeUri, out Uri v1Uri))
@@ -69,6 +80,7 @@ internal sealed class CompatibleChatHandler(HttpMessageHandler inner, bool strea
             }
             response.RequestMessage=request;
             if (!response.IsSuccessStatusCode) return response;
+            if (paramDegraded) VendorProtocolAdapters.RememberDegraded(activeUri, originalBody);
             try
             {
                 var original = response.Content;
@@ -87,7 +99,7 @@ internal sealed class CompatibleChatHandler(HttpMessageHandler inner, bool strea
                     token.ThrowIfCancellationRequested();
                     string text="", model=root.TryGetProperty("model",out var tag) ? tag.GetString() ?? "" : "";
                     string? finish;
-                    var vendor=Vendor(root);
+                    var vendor=Vendor(root, Encoding.UTF8.GetString(data));
                     if (vendor=="claude")
                     {
                         if (root.GetProperty("role").GetString()!="assistant") throw new JsonException();
@@ -130,9 +142,14 @@ internal sealed class CompatibleChatHandler(HttpMessageHandler inner, bool strea
         }
     }
 
-    static string Vendor(JsonElement root)
+    static string Vendor(JsonElement root, string? rawText = null)
     {
-        if (root.TryGetProperty("error",out var error) && error.ValueKind != JsonValueKind.Null) throw new JsonException();
+        if (root.TryGetProperty("error",out var error) && error.ValueKind != JsonValueKind.Null)
+        {
+            if (rawText != null)
+                throw new AiFailure("AI-HTTP-200-ERROR", VendorProtocolAdapters.ClassifySafeHttpFailure(500, rawText));
+            throw new JsonException();
+        }
         bool choices=root.TryGetProperty("choices",out _);
         bool local=root.TryGetProperty("done",out _);
         bool claude=Kind(root)!=null;
@@ -207,7 +224,7 @@ internal sealed class CompatibleChatHandler(HttpMessageHandler inner, bool strea
             using var doc=JsonDocument.Parse(data);
             var root=doc.RootElement;
             if (!AssistantProtocol.Unique(root)) throw new JsonException();
-            string current=Vendor(root);
+            string current=Vendor(root, data);
             vendor ??= current;
             if (current!=vendor) throw new JsonException();
             string content="";
@@ -319,6 +336,13 @@ internal sealed class CompatibleChatHandler(HttpMessageHandler inner, bool strea
                     if (line==null)
                     {
                         if (data.Length!=0) throw new JsonException();
+                        // Chatbox openai-chat-sse-termination: synthesize [DONE] if upstream sent valid finish_reason then closed EOF cleanly.
+                        if (vendor=="openai" && finish!=null && !stopped)
+                        {
+                            stopped=true;
+                            remainder=Encoding.UTF8.GetBytes("data: [DONE]\n\n");
+                            break;
+                        }
                         return 0;
                     }
                     if (line.Length==0) break;

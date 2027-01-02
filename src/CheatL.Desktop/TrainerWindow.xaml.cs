@@ -2778,6 +2778,19 @@ public partial class TrainerWindow : Window
     void Unregister(TrainerRow row)
     { string name = prefix + row.Key; if (registered.Remove(name)) HotkeyManager.Current.Remove(name); }
     void ClearHotkeys() { foreach (var name in registered.ToArray()) HotkeyManager.Current.Remove(name); registered.Clear(); }
+    internal event Action? OpenUpdateRequested;
+    internal void SetUpdateAvailableBadge(string? tagName)
+    {
+        if (TrainerUpdateBadgeButton == null) return;
+        if (string.IsNullOrWhiteSpace(tagName))
+        {
+            TrainerUpdateBadgeButton.Visibility = Visibility.Collapsed;
+            return;
+        }
+        TrainerUpdateBadgeButton.Content = PanelLanguage.Message("Update.AvailableShort", tagName);
+        TrainerUpdateBadgeButton.Visibility = Visibility.Visible;
+    }
+    void TrainerUpdateBadge_Click(object sender, RoutedEventArgs e) => OpenUpdateRequested?.Invoke();
     [DllImport("user32.dll")] static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint window, out uint pid);
 }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
@@ -30,6 +31,55 @@ public static class VendorProtocolAdapters
 {
     public const string DefaultAnthropicVersion = "2023-06-01";
     public const string DefaultAzureApiVersion = "2024-10-21";
+    public const string OpenRouterReferer = "https://github.com/Hann428/TTC";
+    public const string OpenRouterTitle = "TTC (Cheat L)";
+
+    // Cherry Studio style per-(origin, model) in-memory cache of endpoints that required 400/422 param degradation.
+    // Bounded to 512 entries, never persisted to disk, never stores credentials or full URLs.
+    static readonly ConcurrentDictionary<string, byte> DegradedParamCache = new(StringComparer.OrdinalIgnoreCase);
+
+    internal static void ClearDegradedParamCache() => DegradedParamCache.Clear();
+
+    static string? BuildDegradeCacheKey(Uri? uri, byte[] rawBody)
+    {
+        if (uri == null || !uri.IsAbsoluteUri || rawBody.Length == 0) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(rawBody);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("model", out var m)
+                || m.ValueKind != JsonValueKind.String)
+                return null;
+            string model = m.GetString()?.Trim() ?? "";
+            if (model.Length == 0 || model.Length > 160) return null;
+            return uri.GetLeftPart(UriPartial.Authority) + "|" + model;
+        }
+        catch { return null; }
+    }
+
+    internal static bool ShouldPreDegrade(Uri? uri, byte[] rawBody)
+        => BuildDegradeCacheKey(uri, rawBody) is { } key && DegradedParamCache.ContainsKey(key);
+
+    internal static void RememberDegraded(Uri? uri, byte[] originalBody)
+    {
+        if (BuildDegradeCacheKey(uri, originalBody) is not { } key) return;
+        if (DegradedParamCache.Count >= 512) DegradedParamCache.Clear();
+        DegradedParamCache[key] = 1;
+    }
+
+    internal static bool IsOpenRouterHost(Uri? uri) =>
+        uri != null && uri.IsAbsoluteUri
+        && (uri.Host.Equals("openrouter.ai", StringComparison.OrdinalIgnoreCase)
+            || uri.Host.EndsWith(".openrouter.ai", StringComparison.OrdinalIgnoreCase));
+
+    internal static void ApplyOpenRouterAppHeaders(HttpRequestMessage request, Uri? targetUri)
+    {
+        if (!IsOpenRouterHost(targetUri)) return;
+        if (!request.Headers.Contains("HTTP-Referer"))
+            request.Headers.TryAddWithoutValidation("HTTP-Referer", OpenRouterReferer);
+        if (!request.Headers.Contains("X-Title"))
+            request.Headers.TryAddWithoutValidation("X-Title", OpenRouterTitle);
+    }
 
     public static AiWireProtocol ResolveProtocol(AiConnection connection)
     {
@@ -107,6 +157,17 @@ public static class VendorProtocolAdapters
         string model = string.IsNullOrWhiteSpace(connection.Model) ? "<model>" : connection.Model.Trim();
         string baseClean = StripQuery(uri);
         if (pinned) return $"POST {unpinned}（已通过 # 固定精确路径）";
+
+        // Cherry Studio style full-endpoint mistake detection before user clicks Send.
+        string pathLower = uri.AbsolutePath.TrimEnd('/').ToLowerInvariant();
+        if (pathLower.EndsWith("/chat/completions", StringComparison.Ordinal)
+            || pathLower.EndsWith("/responses", StringComparison.Ordinal)
+            || pathLower.EndsWith("/messages", StringComparison.Ordinal)
+            || pathLower.Contains(":generatecontent", StringComparison.Ordinal)
+            || pathLower.Contains(":streamgeneratecontent", StringComparison.Ordinal))
+        {
+            return "⚠ 疑似贴入了完整接口路径（请删掉末尾路径，或在末尾加 # 固定精确地址）";
+        }
 
         return protocol switch
         {
@@ -240,6 +301,7 @@ public static class VendorProtocolAdapters
             if (node.Remove("thinking")) changed = true;
             if (node.Remove("enable_thinking")) changed = true;
             if (node.Remove("thinking_budget")) changed = true;
+            if (node.Remove("output_config")) changed = true;
             if (node.Remove("stream_options")) changed = true;
             if (node.TryGetPropertyValue("max_completion_tokens", out var mct) && mct != null && !node.ContainsKey("max_tokens"))
             {
@@ -524,7 +586,8 @@ public static class VendorProtocolAdapters
         }
         else if (connection.Thinking == "enabled")
         {
-            int budget = connection.Effort switch { "low" => 1024, "max" => 8192, _ => 4096 };
+            // LobeChat thinkingResolver: -1 enables Gemini dynamic thinking budget when effort is default.
+            int budget = connection.Effort switch { "low" => 1024, "high" => 4096, "max" => 8192, _ => -1 };
             genConfig["thinkingConfig"] = new { thinkingBudget = budget };
         }
         var payload = new Dictionary<string, object>
@@ -808,7 +871,7 @@ public static class VendorProtocolAdapters
         return new AiModelCatalog(models, totalDeclared, truncated);
     }
 
-    /// <summary>Zero-token-waste connectivity probe (Cherry Studio / Chatbox style "Test Connection").</summary>
+    /// <summary>Two-stage connectivity probe: Stage 1 zero-token /models, Stage 2 Cherry Studio style 15s minimal 'hi' probe when /models is disabled.</summary>
     public static async Task<AiConnectionProbeResult> TestConnectionAsync(
         AiConnection connection,
         CancellationToken token,
@@ -835,13 +898,59 @@ public static class VendorProtocolAdapters
                 ModelFoundInCatalog: hasModel,
                 Summary: $"连接正常（{ProtocolDisplayName(protocol)} · {sw.ElapsedMilliseconds} ms · 发现 {catalog.Models.Count} 个模型{modelNote}{v1Note}）。");
         }
+        catch (AiFailure ex) when (ex.Code is "AI-MODELS-HTTP-404" or "AI-MODELS-HTTP-403" or "AI-MODELS-HTTP-405" or "AI-MODELS-HTTP-501" or "AI-MODELS-PROTOCOL")
+        {
+            if (string.IsNullOrWhiteSpace(connection.Model))
+            {
+                sw.Stop();
+                return new AiConnectionProbeResult(false, protocol, sw.ElapsedMilliseconds, 0, false,
+                    $"目录接口 /models 返回异常（{ex.Code} · {ProtocolDisplayName(protocol)} · {sw.ElapsedMilliseconds} ms；部分中转/私有网关未开放模型列表，不代表对话不可用）；请先填写模型标识再点「测试连接」以执行最小对话探测。");
+            }
+
+            // Stage 2 (Cherry Studio checkModel pattern): 15s bounded minimal 'hi' chat probe without reasoning bloat.
+            try
+            {
+                using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                probeCts.CancelAfter(TimeSpan.FromSeconds(15));
+                var minimalConn = new AiConnection(
+                    connection.Endpoint,
+                    connection.Model,
+                    connection.Key,
+                    streaming: false,
+                    webSearch: false,
+                    thinking: "default",
+                    effort: "default",
+                    parameterProtocol: connection.ParameterProtocol,
+                    toolConfirmMode: connection.ToolConfirmMode);
+                var answer = await AssistantClient.SendProbeAsync(minimalConn, new AiDraft("test", "hi"), probeCts.Token, handler).ConfigureAwait(false);
+                sw.Stop();
+                string reported = string.IsNullOrWhiteSpace(answer.ReportedModel) ? connection.Model : answer.ReportedModel;
+                return new AiConnectionProbeResult(
+                    Ok: true,
+                    Protocol: protocol,
+                    LatencyMs: sw.ElapsedMilliseconds,
+                    DiscoveredModels: 0,
+                    ModelFoundInCatalog: true,
+                    Summary: $"连接正常（{ProtocolDisplayName(protocol)} · {sw.ElapsedMilliseconds} ms · 网关未开放 /models，已通过最小对话探针实测模型「{reported}」可通）。");
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                sw.Stop();
+                return new AiConnectionProbeResult(false, protocol, sw.ElapsedMilliseconds, 0, false,
+                    $"最小对话探针超时（15 秒 · {ProtocolDisplayName(protocol)}）；请核对网络或中转站延迟。");
+            }
+            catch (AiFailure chatEx)
+            {
+                sw.Stop();
+                return new AiConnectionProbeResult(false, protocol, sw.ElapsedMilliseconds, 0, false,
+                    $"连接测试未通过（{ProtocolDisplayName(protocol)} · {sw.ElapsedMilliseconds} ms · /models 不可用且最小对话探针失败）：{chatEx.Message}");
+            }
+        }
         catch (AiFailure ex)
         {
             sw.Stop();
-            string msg = ex.Code == "AI-MODELS-HTTP-404"
-                ? $"目录接口 /models 返回 404（{ProtocolDisplayName(protocol)} · {sw.ElapsedMilliseconds} ms；部分聚合/私有网关未开放模型列表接口，不代表对话不可用），请手填模型后直接发送测试。"
-                : $"连接测试未通过（{ProtocolDisplayName(protocol)} · {sw.ElapsedMilliseconds} ms）：{ex.Message}";
-            return new AiConnectionProbeResult(false, protocol, sw.ElapsedMilliseconds, 0, false, msg);
+            return new AiConnectionProbeResult(false, protocol, sw.ElapsedMilliseconds, 0, false,
+                $"连接测试未通过（{ProtocolDisplayName(protocol)} · {sw.ElapsedMilliseconds} ms）：{ex.Message}");
         }
         catch (ArgumentException ex)
         {

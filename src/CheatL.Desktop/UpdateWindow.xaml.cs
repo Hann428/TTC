@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using CheatL.Assistant;
 using CheatL.Core;
 
 namespace CheatL.Desktop;
@@ -12,18 +13,37 @@ public partial class UpdateWindow : Window
     readonly string currentVersion;
     readonly string currentDisplayLabel;
     readonly bool offlineMode;
+    readonly UpdatePreferencesStore? preferencesStore;
+    readonly Action? onPreferencesChanged;
     UpdateCheckResult? latestCheck;
     string? downloadedFilePath;
     CancellationTokenSource? activeCts;
     bool isDownloading;
     bool isStalledOrFailed;
+    bool loadingPrefs;
 
-    internal UpdateWindow(string currentVersion, string currentDisplayLabel, UpdateCheckResult? initialCheck = null, bool offlineMode = false)
+    internal UpdateWindow(
+        string currentVersion,
+        string currentDisplayLabel,
+        UpdateCheckResult? initialCheck = null,
+        bool offlineMode = false,
+        UpdatePreferencesStore? preferencesStore = null,
+        Action? onPreferencesChanged = null)
     {
         this.currentVersion = currentVersion;
         this.currentDisplayLabel = currentDisplayLabel;
         this.offlineMode = offlineMode;
+        this.preferencesStore = preferencesStore;
+        this.onPreferencesChanged = onPreferencesChanged;
         InitializeComponent();
+        loadingPrefs = true;
+        try
+        {
+            var prefs = preferencesStore?.Load() ?? new UpdatePreferences();
+            AutoPushCheckBox.IsChecked = prefs.AutoPushEnabled;
+        }
+        finally { loadingPrefs = false; }
+
         PanelLanguage.Current.PropertyChanged += OnLanguagePropertyChanged;
         Closed += (_, _) =>
         {
@@ -90,11 +110,15 @@ public partial class UpdateWindow : Window
             DownloadDetailText.Text = rel.PreferredAsset != null
                 ? Fmt("Update.AssetReadyDetail", rel.PreferredAsset.Name, FormatBytes(rel.PreferredAsset.SizeBytes))
                 : T("Update.FallbackStallHint");
+            Snooze24hButton.Visibility = Visibility.Visible;
+            SkipVersionButton.Visibility = Visibility.Visible;
             SetFallbackHighlighted(rel.PreferredAsset == null);
             return;
         }
 
         StartDownloadButton.IsEnabled = false;
+        Snooze24hButton.Visibility = Visibility.Collapsed;
+        SkipVersionButton.Visibility = Visibility.Collapsed;
         if (result.Status == UpdateCheckStatus.UpToDate)
         {
             HeadlineText.Text = T("Update.AlreadyLatest");
@@ -159,7 +183,10 @@ public partial class UpdateWindow : Window
         DownloadStageText.Text = T("Update.Checking");
         try
         {
-            var result = await ReleaseUpdater.CheckForUpdatesAsync(currentVersion, ct: activeCts.Token);
+            var result = await ReleaseUpdater.CheckForUpdatesAsync(
+                currentVersion,
+                ct: activeCts.Token,
+                cachePath: offlineMode ? null : ReleaseUpdater.DefaultUpdateCachePath);
             DownloadProgressBar.IsIndeterminate = false;
             DownloadProgressBar.Value = 0;
             DownloadPercentText.Text = "0%";
@@ -239,6 +266,11 @@ public partial class UpdateWindow : Window
                 DownloadPercentText.Text = "100%";
                 DownloadStageText.Text = T("Update.StageCompleted");
             }
+            else if (p.StageKey == "resuming")
+            {
+                DownloadStageText.Text = T("Update.StageResuming");
+                if (isStalledOrFailed) SetFallbackHighlighted(false);
+            }
             else if (p.StageKey == "downloading")
             {
                 DownloadStageText.Text = T("Update.StageDownloading");
@@ -263,6 +295,8 @@ public partial class UpdateWindow : Window
                     ? T("Update.CompletedVerified")
                     : T("Update.CompletedUnverified");
                 DownloadDetailText.Text = result.LocalFilePath;
+                bool isExe = result.LocalFilePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+                LaunchInstallerButton.Content = isExe ? T("Update.LaunchAndClose") : T("Update.LaunchInstaller");
                 LaunchInstallerButton.Visibility = Visibility.Visible;
                 OpenFolderButton.Visibility = Visibility.Visible;
                 SetFallbackHighlighted(false);
@@ -302,6 +336,8 @@ public partial class UpdateWindow : Window
             if (downloadedFilePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             {
                 Process.Start(new ProcessStartInfo(downloadedFilePath) { UseShellExecute = true });
+                if (!offlineMode)
+                    Application.Current?.Shutdown();
             }
             else
             {
@@ -313,6 +349,61 @@ public partial class UpdateWindow : Window
             DownloadDetailText.Text = ex.Message;
             SetFallbackHighlighted(true);
         }
+    }
+
+    void AutoPushCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (loadingPrefs || offlineMode || preferencesStore == null) return;
+        try
+        {
+            var prefs = preferencesStore.Load();
+            preferencesStore.Save(prefs with { AutoPushEnabled = AutoPushCheckBox.IsChecked == true });
+            onPreferencesChanged?.Invoke();
+        }
+        catch { }
+    }
+
+    void Snooze24h_Click(object sender, RoutedEventArgs e)
+    {
+        if (!offlineMode && preferencesStore != null)
+        {
+            try
+            {
+                var prefs = preferencesStore.Load();
+                preferencesStore.Save(prefs with { SnoozeUntilUtc = DateTimeOffset.UtcNow.AddHours(24) });
+                onPreferencesChanged?.Invoke();
+            }
+            catch { }
+        }
+        Close();
+    }
+
+    void SkipVersion_Click(object sender, RoutedEventArgs e)
+    {
+        if (!offlineMode && preferencesStore != null && latestCheck?.LatestRelease is { } rel)
+        {
+            try
+            {
+                var prefs = preferencesStore.Load();
+                preferencesStore.Save(prefs with { SkippedTag = rel.TagName, SnoozeUntilUtc = null });
+                onPreferencesChanged?.Invoke();
+            }
+            catch { }
+        }
+        Close();
+    }
+
+    void BaiduMirror_Click(object sender, RoutedEventArgs e) => OpenNetdiskMirror(LocalModelImporter.BaiduNetdiskUrl, LocalModelImporter.BaiduNetdiskCode);
+
+    void QuarkMirror_Click(object sender, RoutedEventArgs e) => OpenNetdiskMirror(LocalModelImporter.QuarkNetdiskUrl, LocalModelImporter.QuarkNetdiskCode);
+
+    void OpenNetdiskMirror(string url, string extractCode)
+    {
+        try { Clipboard.SetText(extractCode); } catch { }
+        DownloadDetailText.Text = Fmt("Update.MirrorCodeCopied", extractCode);
+        if (offlineMode) return;
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch (Exception ex) { DownloadDetailText.Text = ex.Message; }
     }
 
     void OpenFolder_Click(object sender, RoutedEventArgs e)

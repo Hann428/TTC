@@ -97,6 +97,7 @@ public static class ModelSelection
             using (var request=new HttpRequestMessage(HttpMethod.Get,modelsUri))
             {
                 if(connection.Key.Length>0)request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",connection.Key);
+                VendorProtocolAdapters.ApplyOpenRouterAppHeaders(request, modelsUri);
                 response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,cancel.Token);
             }
             if(response.StatusCode==System.Net.HttpStatusCode.NotFound && !VendorProtocolAdapters.IsExactPinnedEndpoint(connection.Endpoint)
@@ -105,6 +106,7 @@ public static class ModelSelection
                 response.Dispose();
                 using var retryReq=new HttpRequestMessage(HttpMethod.Get,v1ModelsUri);
                 if(connection.Key.Length>0)retryReq.Headers.Authorization=new AuthenticationHeaderValue("Bearer",connection.Key);
+                VendorProtocolAdapters.ApplyOpenRouterAppHeaders(retryReq, v1ModelsUri);
                 response=await http.SendAsync(retryReq,HttpCompletionOption.ResponseHeadersRead,cancel.Token);
                 if(response.IsSuccessStatusCode) autoV1Fallback = true;
             }

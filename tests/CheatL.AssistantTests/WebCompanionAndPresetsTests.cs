@@ -465,7 +465,7 @@ static class WebCompanionAndPresetsTests
                 Content = new StringContent("""{"data":[{"id":"deepseek-flash"},{"id":"deepseek-v4-pro"}]}""", Encoding.UTF8, "application/json")
             })));
         var probe404 = await VendorProtocolAdapters.TestConnectionAsync(
-            new AiConnection("https://relay.example.invalid/v1", "custom-m", syntheticAntKey),
+            new AiConnection("https://relay.example.invalid/v1", "", syntheticAntKey),
             default,
             new Mock(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)
             {
@@ -606,5 +606,109 @@ static class WebCompanionAndPresetsTests
                 Content = new StringContent("""{"id":"tj1","object":"chat.completion","created":0,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"<think>先分析字段...</think>\n```json\n{\"schema\":\"cheatl.ttc_table/1\"}\n```"},"finish_reason":"stop"}]}""", Encoding.UTF8, "application/json")
             })));
         check(thinkJsonRes.Text == "{\"schema\":\"cheatl.ttc_table/1\"}", "v383: leading <think> block is stripped cleanly before TTC JSON unwrap");
+
+        // 19. v384: Cherry Studio 2-stage TestConnectionAsync (404 /models falls back to minimal 'hi' chat probe).
+        int stage2Calls = 0;
+        var stage2Mock = new Mock(req =>
+        {
+            stage2Calls++;
+            if (req.Method == HttpMethod.Get)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("no models") });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"id":"probe","object":"chat.completion","created":0,"model":"relay-model-x","choices":[{"index":0,"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}]}""", Encoding.UTF8, "application/json")
+            });
+        });
+        var stage2Probe = await VendorProtocolAdapters.TestConnectionAsync(
+            new AiConnection("https://nomodels.example.invalid/v1", "relay-model-x", syntheticAntKey),
+            default,
+            stage2Mock);
+        check(stage2Probe.Ok && stage2Calls == 2
+            && stage2Probe.Summary.Contains("最小对话探针实测", StringComparison.Ordinal)
+            && stage2Probe.Summary.Contains("relay-model-x", StringComparison.Ordinal),
+            "v384: TestConnectionAsync falls back to Cherry Studio style minimal 'hi' probe when /models returns 404");
+
+        // 20. v384: Cherry Studio per-(origin, model) memorized 400 degradation skips repeated 400 round-trip on subsequent calls.
+        VendorProtocolAdapters.ClearDegradedParamCache();
+        var memoConn = new AiConnection("https://memo-relay.example.invalid/v1", "legacy-chat", syntheticAntKey, parameterProtocol: "openai_effort", thinking: "enabled", effort: "high");
+        int memoCalls = 0;
+        var memoMock = new Mock(async req =>
+        {
+            memoCalls++;
+            string body = await req.Content!.ReadAsStringAsync();
+            if (body.Contains("\"reasoning_effort\"", StringComparison.Ordinal) || body.Contains("\"max_completion_tokens\"", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("""{"error":{"message":"unsupported param"}}""", Encoding.UTF8, "application/json") };
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"id":"memo","object":"chat.completion","created":0,"model":"legacy-chat","choices":[{"index":0,"message":{"role":"assistant","content":"记忆降级成功"},"finish_reason":"stop"}]}""", Encoding.UTF8, "application/json")
+            };
+        });
+        var memo1 = await AssistantClient.SendAsync(memoConn, AiDraft.Create(false, "hi1", ""), null, default, memoMock);
+        int callsAfterFirst = memoCalls;
+        var memo2 = await AssistantClient.SendAsync(memoConn, AiDraft.Create(false, "hi2", ""), null, default, memoMock);
+        check(memo1.Text == "记忆降级成功" && memo2.Text == "记忆降级成功" && callsAfterFirst == 2 && memoCalls == 3,
+            $"v384: memorized (origin, model) degradation resolves 1st call in 2 hops and 2nd call in 1 hop (calls={callsAfterFirst}->{memoCalls})");
+
+        // 21. v384: Chatbox missing [DONE] at EOF after clean finish_reason + New-API mid-stream {"error":...} classification.
+        string noDoneSse =
+            "data: {\"id\":\"nd1\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"缺DONE也正常\"},\"finish_reason\":null}]}\n\n" +
+            "data: {\"id\":\"nd1\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n";
+        var noDoneRes = await AssistantClient.SendAsync(
+            new AiConnection("https://relay.example.invalid/v1", "m", syntheticAntKey, streaming: true),
+            AiDraft.Create(false, "hi", ""), null, default,
+            new Mock(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(noDoneSse, Encoding.UTF8, "text/event-stream") })));
+        check(noDoneRes.Text == "缺DONE也正常", "v384: Chatbox style EOF [DONE] synthesis succeeds when valid finish_reason arrived");
+
+        string midErrSse = "data: {\"error\":{\"code\":\"insufficient_quota\",\"secret\":\"DO_NOT_ECHO_KEY\"}}\n\n";
+        AiFailure? midErrCaught = null;
+        try
+        {
+            _ = await AssistantClient.SendAsync(
+                new AiConnection("https://relay.example.invalid/v1", "m", syntheticAntKey, streaming: true),
+                AiDraft.Create(false, "hi", ""), null, default,
+                new Mock(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(midErrSse, Encoding.UTF8, "text/event-stream") })));
+        }
+        catch (AiFailure ex) { midErrCaught = ex; }
+        check(midErrCaught is { Code: "AI-HTTP-200-ERROR" }
+            && midErrCaught.Message.Contains("余额", StringComparison.Ordinal)
+            && !midErrCaught.Message.Contains("DO_NOT_ECHO_KEY", StringComparison.Ordinal),
+            "v384: New-API mid-stream HTTP 200 error payload is safely classified without echoing secrets");
+
+        // 22. v384: Cherry Studio full-path preview warning, Roo Code OpenRouter app headers, and LobeChat Gemini dynamic thinkingBudget=-1.
+        string fullPathWarn = VendorProtocolAdapters.BuildRequestUrlPreview(
+            new AiConnection("https://relay.example.invalid/v1/chat/completions", "m", syntheticAntKey));
+        check(fullPathWarn.Contains("疑似贴入了完整接口路径", StringComparison.Ordinal),
+            "v384: BuildRequestUrlPreview warns when user pastes full /chat/completions path without '#'");
+
+        string capturedReferer = "", capturedTitle = "";
+        var orHeaderMock = new Mock(req =>
+        {
+            if (req.Headers.TryGetValues("HTTP-Referer", out var r)) capturedReferer = r.FirstOrDefault() ?? "";
+            if (req.Headers.TryGetValues("X-Title", out var t)) capturedTitle = t.FirstOrDefault() ?? "";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"id":"orh","object":"chat.completion","created":0,"model":"openai/gpt-6-luna","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}""", Encoding.UTF8, "application/json")
+            });
+        });
+        _ = await AssistantClient.SendAsync(
+            new AiConnection("https://openrouter.ai/api/v1", "openai/gpt-6-luna", syntheticAntKey, parameterProtocol: "openrouter"),
+            AiDraft.Create(false, "hi", ""), null, default, orHeaderMock);
+        check(capturedReferer == VendorProtocolAdapters.OpenRouterReferer && capturedTitle == VendorProtocolAdapters.OpenRouterTitle,
+            "v384: OpenRouter requests automatically include Roo Code style HTTP-Referer and X-Title headers");
+
+        string gemDynBody = "";
+        var gemDynMock = new Mock(async req =>
+        {
+            gemDynBody = await req.Content!.ReadAsStringAsync();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"modelVersion":"gemini-3.5-flash-lite","candidates":[{"content":{"parts":[{"text":"ok"}]},"finishReason":"STOP"}]}""", Encoding.UTF8, "application/json")
+            };
+        });
+        _ = await AssistantClient.SendAsync(
+            new AiConnection("https://generativelanguage.googleapis.com/v1beta", "gemini-3.5-flash-lite", syntheticGemKey, streaming: false, thinking: "enabled", effort: "default"),
+            AiDraft.Create(false, "hi", ""), null, default, gemDynMock);
+        check(gemDynBody.Contains("\"thinkingBudget\":-1", StringComparison.Ordinal),
+            "v384: Gemini native enabled+default effort sends LobeChat style dynamic thinkingBudget=-1");
     }
 }

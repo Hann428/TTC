@@ -900,6 +900,8 @@ public partial class MainWindow : Window
             SafeCleanup(() => localModelEndpoint.Dispose());
             SafeCleanup(DisposeLocalAiProcess);
             SafeCleanup(() => trainer?.Close());
+            SafeCleanup(() => updateWindow?.Close());
+            SafeCleanup(() => periodicUpdateTimer?.Stop());
             SafeCleanup(() => timer.Stop());
             try { await Release(); } catch { }
         }

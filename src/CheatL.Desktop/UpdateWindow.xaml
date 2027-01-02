@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:CheatL.Desktop"
         Title="{local:UiText Update.WindowTitle}" WindowStartupLocation="CenterOwner"
-        Width="660" Height="530" MinWidth="540" MinHeight="440"
+        Width="690" Height="590" MinWidth="560" MinHeight="490"
         FontFamily="Microsoft YaHei UI" FontSize="13" UseLayoutRounding="True"
         Background="{DynamicResource ThemeCanvas}" Foreground="{DynamicResource ThemeText}"
         ShowInTaskbar="False" ResizeMode="CanResize">
@@ -36,6 +36,9 @@
                 Foreground="{DynamicResource ThemeText}" TextWrapping="Wrap"/>
      <TextBlock x:Name="VersionSummaryText" Text="" Foreground="{DynamicResource ThemeMuted}" FontSize="12"
                 Margin="0,4,0,0" TextWrapping="Wrap"/>
+     <CheckBox x:Name="AutoPushCheckBox" Content="{local:UiText Update.AutoPushCheck}" IsChecked="True"
+               Foreground="{DynamicResource ThemeMuted}" FontSize="12" Margin="0,6,0,0"
+               Checked="AutoPushCheckBox_Changed" Unchecked="AutoPushCheckBox_Changed"/>
     </StackPanel>
     <Button x:Name="RecheckButton" Grid.Column="1" Content="{local:UiText Update.Recheck}" Click="Recheck_Click"
             VerticalAlignment="Center" Margin="12,0,0,0" Padding="11,6"/>
@@ -74,7 +77,7 @@
    <StackPanel>
     <TextBlock x:Name="FallbackNoticeText" Text="{local:UiText Update.FallbackHint}" Foreground="{DynamicResource ThemeText}"
                FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
-    <DockPanel>
+    <DockPanel Margin="0,0,0,6">
      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
       <Button x:Name="CopyReleaseUrlButton" Content="{local:UiText Update.CopyUrl}" Click="CopyReleaseUrl_Click"
               Padding="10,5" Margin="0,0,6,0"/>
@@ -84,6 +87,10 @@
      <TextBox x:Name="ReleaseUrlBox" IsReadOnly="True" Text="" VerticalContentAlignment="Center"
               AutomationProperties.Name="{local:UiText Update.ReleaseUrlAuto}"/>
     </DockPanel>
+    <WrapPanel>
+     <Button x:Name="BaiduMirrorButton" Content="{local:UiText Update.BaiduMirror}" Click="BaiduMirror_Click" Padding="9,4" Margin="0,0,6,2" FontSize="12"/>
+     <Button x:Name="QuarkMirrorButton" Content="{local:UiText Update.QuarkMirror}" Click="QuarkMirror_Click" Padding="9,4" Margin="0,0,0,2" FontSize="12"/>
+    </WrapPanel>
    </StackPanel>
   </Border>
 
@@ -93,14 +100,18 @@
    <WrapPanel VerticalAlignment="Center">
     <Button x:Name="StartDownloadButton" Content="{local:UiText Update.StartDownload}" Click="StartDownload_Click"
             Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}"
-            BorderThickness="0" FontWeight="SemiBold" IsEnabled="False"/>
+            BorderThickness="0" FontWeight="SemiBold" IsEnabled="False" Margin="0,0,6,2"/>
     <Button x:Name="CancelDownloadButton" Content="{local:UiText Update.CancelDownload}" Click="CancelDownload_Click"
-            Visibility="Collapsed"/>
+            Visibility="Collapsed" Margin="0,0,6,2"/>
     <Button x:Name="LaunchInstallerButton" Content="{local:UiText Update.LaunchInstaller}" Click="LaunchInstaller_Click"
             Background="{DynamicResource ThemeAccentFill}" Foreground="{DynamicResource ThemeAccentOn}"
-            BorderThickness="0" FontWeight="SemiBold" Visibility="Collapsed"/>
+            BorderThickness="0" FontWeight="SemiBold" Visibility="Collapsed" Margin="0,0,6,2"/>
     <Button x:Name="OpenFolderButton" Content="{local:UiText Update.OpenFolder}" Click="OpenFolder_Click"
-            Visibility="Collapsed"/>
+            Visibility="Collapsed" Margin="0,0,6,2"/>
+    <Button x:Name="Snooze24hButton" Content="{local:UiText Update.Snooze24h}" Click="Snooze24h_Click"
+            Visibility="Collapsed" Margin="0,0,6,2"/>
+    <Button x:Name="SkipVersionButton" Content="{local:UiText Update.SkipVersion}" Click="SkipVersion_Click"
+            Visibility="Collapsed" Margin="0,0,0,2"/>
    </WrapPanel>
   </DockPanel>
  </Grid>

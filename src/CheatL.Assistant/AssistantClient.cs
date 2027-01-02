@@ -176,8 +176,14 @@ public static class AssistantClient
         }
     }
 
+    internal static Task<AiAnswer> SendProbeAsync(AiConnection connection, AiDraft draft, CancellationToken token, HttpMessageHandler? handler = null)
+        => SendCoreAsync(connection, draft, null, token, handler, maxOutputTokensOverride: 32, timeoutSeconds: 15);
+
     // Optional handler is a test seam. Production creates a nonredirecting transport.
-    public static async Task<AiAnswer> SendAsync(AiConnection connection,AiDraft draft,Action<string>? progress,CancellationToken token,HttpMessageHandler? handler=null)
+    public static Task<AiAnswer> SendAsync(AiConnection connection,AiDraft draft,Action<string>? progress,CancellationToken token,HttpMessageHandler? handler=null)
+        => SendCoreAsync(connection, draft, progress, token, handler, maxOutputTokensOverride: null, timeoutSeconds: 180);
+
+    static async Task<AiAnswer> SendCoreAsync(AiConnection connection,AiDraft draft,Action<string>? progress,CancellationToken token,HttpMessageHandler? handler,int? maxOutputTokensOverride,int timeoutSeconds)
     {
         token.ThrowIfCancellationRequested();
         var endpoint=connection.Validate();
@@ -187,11 +193,11 @@ public static class AssistantClient
             throw new ArgumentException("候选复核只发送给本机模型。");
         disambiguation?.ValidateDraft(draft);
         if(draft.Preview.Length>PreviewLimit)throw new ArgumentException("发送内容超出上限。");
-        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);deadline.CancelAfter(TimeSpan.FromSeconds(180));
-        int desiredOutputTokens = draft.TtcTableGeneration ? 16384 : 8192;
-        int effectiveOutputTokens = disambiguation != null ? CandidateDisambiguationReply.OutputTokens
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);deadline.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+        int desiredOutputTokens = maxOutputTokensOverride ?? (draft.TtcTableGeneration ? 16384 : 8192);
+        int effectiveOutputTokens = maxOutputTokensOverride ?? (disambiguation != null ? CandidateDisambiguationReply.OutputTokens
             : draft.StructuredCandidateReview ? CandidateReviewReply.OutputTokens
-            : Math.Min(desiredOutputTokens, Math.Max(2048, draft.ContextTokens / 4));
+            : Math.Min(desiredOutputTokens, Math.Max(2048, draft.ContextTokens / 4)));
         if (!structured && AssistantContextBudget.Estimate(draft.System,draft.User) + effectiveOutputTokens > draft.ContextTokens)
             throw new ArgumentException("请求超出上下文令牌预算，请缩短输入或减少参考内容。");
         var wireProtocol = VendorProtocolAdapters.ResolveProtocol(connection);

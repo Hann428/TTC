@@ -140,6 +140,13 @@ public partial class MainWindow
             trainer.InspectNumericNeighborhoodRequested += field => OpenMainNeighborhoodForField(field, activateMain: true);
             trainer.CodePatchRequested += OpenCodePatchFromTrainer;
             trainer.RestoreCodePatchesRequested += () => _ = RestoreAllCodePatchesAsync();
+            trainer.OpenUpdateRequested += () => OpenUpdateDialog(latestUpdateCheck);
+            if (latestUpdateCheck?.Status == UpdateCheckStatus.UpdateAvailable && latestUpdateCheck.LatestRelease is { } availRel)
+            {
+                var prefs = trainerOffline ? new UpdatePreferences() : updatePrefsStore.Load();
+                if (trainerOffline || UpdatePreferencesStore.ShouldShowBanner(latestUpdateCheck, prefs, DateTimeOffset.UtcNow))
+                    trainer.SetUpdateAvailableBadge(availRel.TagName);
+            }
             if (!trainerOffline)
             {
                 trainer.LayoutKey = () => currentGameFingerprintId;
