@@ -261,23 +261,27 @@ public static class AssistantClient
 }
 
 // Bound bytes before SDK parsing, including responses without Content-Length.
-sealed class ResponseLimitHandler(HttpMessageHandler inner, StreamTerminator? terminal = null):DelegatingHandler(inner)
+sealed class ResponseLimitHandler(HttpMessageHandler inner, StreamTerminator? terminal = null, long maxBytes = ResponseLimitHandler.DefaultMaxBytes):DelegatingHandler(inner)
 {
+    internal const long DefaultMaxBytes = 524288;
+    internal static string SizeLimitLabel(long bytes) => bytes >= 1048576 ? $"{bytes / 1048576}MiB" : $"{bytes / 1024}KiB";
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
     {
         var response=await base.SendAsync(request,token);
         if(token.IsCancellationRequested){response.Dispose();token.ThrowIfCancellationRequested();}
         if((int)response.StatusCode is >=300 and <400){response.Dispose();throw new AiFailure("AI-REDIRECT","服务要求重定向，已停止；请直接填写最终服务地址。");}
         var original=response.Content;
-        if(original.Headers.ContentLength>524288){response.Dispose();throw new AiFailure("AI-SIZE","服务响应超过512KiB，已停止读取。");}
-        response.Content=new LimitedContent(original, terminal);return response;
+        if(original.Headers.ContentLength>maxBytes){response.Dispose();throw new AiFailure("AI-SIZE",$"服务响应超过{SizeLimitLabel(maxBytes)}，已停止读取。");}
+        response.Content=new LimitedContent(original, terminal, maxBytes);return response;
     }
 }
 sealed class LimitedContent:HttpContent
 {
     readonly HttpContent original;
     readonly StreamTerminator? terminal;
-    public LimitedContent(HttpContent content, StreamTerminator? terminal = null){this.terminal=terminal;original=content;foreach(var header in content.Headers)Headers.TryAddWithoutValidation(header.Key,header.Value);}
+    readonly long maxBytes;
+    public LimitedContent(HttpContent content, StreamTerminator? terminal = null, long maxBytes = ResponseLimitHandler.DefaultMaxBytes){this.terminal=terminal;this.maxBytes=maxBytes;original=content;foreach(var header in content.Headers)Headers.TryAddWithoutValidation(header.Key,header.Value);}
     protected override bool TryComputeLength(out long length){length=0;return false;}
     protected override Task SerializeToStreamAsync(Stream stream,TransportContext? context)=>SerializeToStreamAsync(stream,context,CancellationToken.None);
     protected override async Task SerializeToStreamAsync(Stream stream,TransportContext? context,CancellationToken cancellationToken)
@@ -285,14 +289,14 @@ sealed class LimitedContent:HttpContent
         await using var source=await CreateContentReadStreamAsync(cancellationToken).ConfigureAwait(false);
         await source.CopyToAsync(stream,cancellationToken).ConfigureAwait(false);
     }
-    protected override async Task<Stream> CreateContentReadStreamAsync()=>new LimitedStream(await original.ReadAsStreamAsync(), terminal);
-    protected override async Task<Stream> CreateContentReadStreamAsync(CancellationToken token)=>new LimitedStream(await original.ReadAsStreamAsync(token), terminal);
+    protected override async Task<Stream> CreateContentReadStreamAsync()=>new LimitedStream(await original.ReadAsStreamAsync(), terminal, maxBytes);
+    protected override async Task<Stream> CreateContentReadStreamAsync(CancellationToken token)=>new LimitedStream(await original.ReadAsStreamAsync(token), terminal, maxBytes);
     protected override void Dispose(bool disposing){if(disposing)original.Dispose();base.Dispose(disposing);}
 }
-sealed class LimitedStream(Stream inner, StreamTerminator? terminal = null):Stream
+sealed class LimitedStream(Stream inner, StreamTerminator? terminal = null, long maxBytes = ResponseLimitHandler.DefaultMaxBytes):Stream
 {
     long total;
-    int Count(int count){if((total+=count)>524288)throw new AiFailure("AI-SIZE","服务响应超过512KiB，已停止读取。");return count;}
+    int Count(int count){if((total+=count)>maxBytes)throw new AiFailure("AI-SIZE",$"服务响应超过{ResponseLimitHandler.SizeLimitLabel(maxBytes)}，已停止读取。");return count;}
     public override bool CanRead=>true;public override bool CanSeek=>false;public override bool CanWrite=>false;
     public override long Length=>throw new NotSupportedException();public override long Position{get=>total;set=>throw new NotSupportedException();}
     public override int Read(byte[] buffer,int offset,int count)=>Read(buffer.AsSpan(offset,count));

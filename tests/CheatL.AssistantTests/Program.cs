@@ -1053,6 +1053,7 @@ await LocalModelImporterChecks.RunAsync(Check);
 await GuidedDiscoveryAndPanelJudgeChecks.RunAsync(Check);
 await SelfEvolvingMemoryChecks.RunAsync(Check);
 await Wave25ExperienceChecks.Run(Check);
+await WebCompanionAndPresetsTests.RunAsync(Check);
 Console.WriteLine($"COMPLETE {passed} checks; synthetic HTTP transport and test credentials only; no real service or game access");
 
 sealed class Mock(Func<HttpRequestMessage,Task<HttpResponseMessage>> respond):HttpMessageHandler

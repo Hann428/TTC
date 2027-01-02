@@ -18,7 +18,9 @@ public partial class AssistantPanel
         return new(saved.Endpoint,saved.Model,key,saved.Streaming,saved.WebSearch,saved.Thinking,saved.Effort,saved.ParameterProtocol,saved.ToolConfirmMode);
     }
     IReadOnlyList<AiModel> knownModels=[];
-    internal Func<AiConnection,CancellationToken,Task<IReadOnlyList<AiModel>>> ModelRequest=(c,t)=>ModelSelection.ListAsync(c,t);
+    static readonly Func<AiConnection,CancellationToken,Task<IReadOnlyList<AiModel>>> DefaultModelRequest=(c,t)=>ModelSelection.ListAsync(c,t);
+    internal Func<AiConnection,CancellationToken,Task<IReadOnlyList<AiModel>>> ModelRequest=DefaultModelRequest;
+    internal Func<AiConnection,CancellationToken,Task<AiModelCatalog>>? CatalogRequest { get; set; }
     void RefreshProfiles(string? selected)
     {
         if(store==null)return;
@@ -173,9 +175,23 @@ public partial class AssistantPanel
         int revision=selectionRevision;var cancel=new CancellationTokenSource();modelsCancellation=cancel;SetBusy(true);AiStatus.Text="正在获取此API的模型目录（最多15秒）；不发送问题，可取消…";
         try
         {
-            var models=await ModelRequest(connection,cancel.Token);cancel.Token.ThrowIfCancellationRequested();if(revision!=selectionRevision)return;
+            AiModelCatalog catalog;
+            if(CatalogRequest!=null)
+                catalog=await CatalogRequest(connection,cancel.Token);
+            else if(ReferenceEquals(ModelRequest,DefaultModelRequest))
+                catalog=await ModelSelection.ListCatalogAsync(connection,cancel.Token);
+            else
+            {
+                var list=await ModelRequest(connection,cancel.Token);
+                catalog=new(list,list.Count,false);
+            }
+            cancel.Token.ThrowIfCancellationRequested();if(revision!=selectionRevision)return;
+            var models=catalog.Models;
             string value=Model.Text;knownModels=models;loading=true;try{Model.ItemsSource=models.Select(m=>m.Id).ToArray();Model.Text=value;}finally{loading=false;}
-            RefreshSelectionControls();AiStatus.Text=$"已获取{models.Count}个模型声明；请在下拉框选择，原模型未自动替换。目录名称不证明底层权重版本。";
+            RefreshSelectionControls();
+            AiStatus.Text=catalog.Truncated
+                ? $"已获取前{models.Count}个模型声明（服务共返回{catalog.TotalDeclared}项，已截断）；未列出的模型仍可直接手填。目录名称不证明底层权重版本。"
+                : $"已获取{models.Count}个模型声明；请在下拉框选择，原模型未自动替换。目录名称不证明底层权重版本。";
         }
         catch(OperationCanceledException){if(revision==selectionRevision)AiStatus.Text="模型目录读取已取消/配置已变化，晚到列表不采用。";}
         catch(AiFailure ex){if(revision==selectionRevision)AiStatus.Text=PlayerError(ex);}

@@ -5,9 +5,13 @@ using OpenAI.Chat;
 namespace CheatL.Assistant;
 
 public sealed record AiModel(string Id,string Name,IReadOnlyList<string> Efforts,string DefaultEffort);
+public sealed record AiModelCatalog(IReadOnlyList<AiModel> Models,int TotalDeclared,bool Truncated);
 
 public static class ModelSelection
 {
+    public const long CatalogByteLimit = 8L * 1024 * 1024;
+    public const int MaxCatalogModels = 1024;
+
     public static bool IsDeepSeek(AiConnection connection)=>connection.ParameterProtocol=="deepseek" || connection.ParameterProtocol=="auto" && Uri.TryCreate(connection.Endpoint,UriKind.Absolute,out var uri) && uri.Host.Equals("api.deepseek.com",StringComparison.OrdinalIgnoreCase);
     public static string Description(AiConnection c)=>$"请求模型：{c.Model}；思考：{(c.Thinking switch{"enabled"=>"开启","disabled"=>"关闭",_=>"服务默认"})}；推理档位：{(c.Thinking=="disabled"?"不适用":c.Effort switch{"low"=>"低","high"=>"高","max"=>"最高",_=>"服务默认"})}";
     public static void Validate(AiConnection c)
@@ -43,10 +47,13 @@ public static class ModelSelection
     }
     // A model catalog is a service declaration, not independent proof of the weights behind an alias.
     public static async Task<IReadOnlyList<AiModel>> ListAsync(AiConnection connection,CancellationToken token,HttpMessageHandler? handler=null)
+        => (await ListCatalogAsync(connection,token,handler).ConfigureAwait(false)).Models;
+
+    public static async Task<AiModelCatalog> ListCatalogAsync(AiConnection connection,CancellationToken token,HttpMessageHandler? handler=null)
     {
         var endpoint=connection.Validate(requireModel:false);
         using var cancel=CancellationTokenSource.CreateLinkedTokenSource(token);cancel.CancelAfter(TimeSpan.FromSeconds(15));
-        using var http=new HttpClient(new ResponseLimitHandler(handler??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseProxy=!AiConnection.IsStrictLoopback(endpoint)})){Timeout=Timeout.InfiniteTimeSpan};
+        using var http=new HttpClient(new ResponseLimitHandler(handler??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseProxy=!AiConnection.IsStrictLoopback(endpoint)}, maxBytes: CatalogByteLimit)){Timeout=Timeout.InfiniteTimeSpan};
         using var request=new HttpRequestMessage(HttpMethod.Get,new Uri(endpoint,"models"));
         if(connection.Key.Length>0)request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",connection.Key);
         try
@@ -56,10 +63,15 @@ public static class ModelSelection
             using var stream=await response.Content.ReadAsStreamAsync(cancel.Token);using var json=await JsonDocument.ParseAsync(stream,new JsonDocumentOptions{MaxDepth=16},cancel.Token);
             if(json.RootElement.ValueKind!=JsonValueKind.Object || !AssistantProtocol.Unique(json.RootElement) || !json.RootElement.TryGetProperty("data",out var data) || data.ValueKind!=JsonValueKind.Array)throw new AiFailure("AI-MODELS-PROTOCOL","服务未返回可识别的模型列表，可继续手填模型。");
             var models=new List<AiModel>();
-            foreach(var item in data.EnumerateArray().Take(128))
+            var seenIds=new HashSet<string>(StringComparer.Ordinal);
+            int totalDeclared=0;
+            bool truncated=false;
+            foreach(var item in data.EnumerateArray())
             {
+                totalDeclared++;
+                if(models.Count>=MaxCatalogModels){truncated=true;continue;}
                 if(item.ValueKind!=JsonValueKind.Object || !item.TryGetProperty("id",out var id) || id.ValueKind!=JsonValueKind.String)continue;
-                string value=CleanReported(id.GetString(),connection.Key);if(value.Length is 0 or >160 || models.Any(m=>m.Id==value))continue;
+                string value=CleanReported(id.GetString(),connection.Key);if(value.Length is 0 or >160 || !seenIds.Add(value))continue;
                 string name=CleanReported(item.TryGetProperty("name",out var label) && label.ValueKind==JsonValueKind.String?label.GetString():null,connection.Key);
                 var levels=new List<string>();string defaultLevel="";
                 if(item.TryGetProperty("effort",out var effort) && effort.ValueKind==JsonValueKind.Object)
@@ -70,7 +82,7 @@ public static class ModelSelection
                 }
                 models.Add(new(value,name,levels,defaultLevel));
             }
-            token.ThrowIfCancellationRequested();return models;
+            token.ThrowIfCancellationRequested();return new(models,totalDeclared,truncated);
         }
         catch(OperationCanceledException) when(!token.IsCancellationRequested){throw new AiFailure("AI-MODELS-TIMEOUT","模型列表读取超过15秒，可手动重试或手填模型。");}
         catch(Exception ex) when(ex is HttpRequestException or IOException){throw new AiFailure("AI-MODELS-NETWORK","模型列表连接失败，请核对网络和证书；可继续手填模型。");}

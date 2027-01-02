@@ -71,8 +71,21 @@ static class ModelTests
             var late=new Mock(_=>{cancel.Cancel();return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(catalog)});});
             try{await ModelSelection.ListAsync(generic,cancel.Token,late);throw new Exception("late catalog accepted");}catch(OperationCanceledException){check(true,"canceled catalog cannot publish late choices");}
         }
-        var tooLarge=new Mock(_=>Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(new string('x',524289))}));
-        try{await ModelSelection.ListAsync(generic,default,tooLarge);throw new Exception("large catalog accepted");}catch(AiFailure failure){check(failure.Code=="AI-SIZE","catalog shares pre-parse response byte budget");}
+        var largeValidPayload = new StringBuilder("{\"data\":[");
+        for (int i = 0; i < 600; i++)
+        {
+            if (i > 0) largeValidPayload.Append(',');
+            largeValidPayload.Append("{\"id\":\"openrouter/model-").Append(i).Append("\",\"name\":\"").Append(new string('M', 1800)).Append("\"}");
+        }
+        largeValidPayload.Append("]}");
+        string openRouterLike = largeValidPayload.ToString();
+        check(Encoding.UTF8.GetByteCount(openRouterLike) > 1_000_000, "test OpenRouter-like catalog exceeds 1 MiB");
+        var largeCatalogMock = new Mock(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(openRouterLike, Encoding.UTF8, "application/json") }));
+        var largeCatalog = await ModelSelection.ListCatalogAsync(generic, default, largeCatalogMock);
+        check(largeCatalog.Models.Count == 600 && !largeCatalog.Truncated, "catalog allows >512 KiB OpenRouter-style responses up to 8 MiB");
+
+        var tooLarge=new Mock(_=>Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(new string('x',(int)ModelSelection.CatalogByteLimit+1))}));
+        try{await ModelSelection.ListAsync(generic,default,tooLarge);throw new Exception("large catalog accepted");}catch(AiFailure failure){check(failure.Code=="AI-SIZE","catalog still enforces 8 MiB pre-parse response byte budget");}
         var failed=new Mock(_=>Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized){Content=new StringContent(key)}));
         try{await ModelSelection.ListAsync(generic,default,failed);throw new Exception("catalog failure accepted");}catch(AiFailure failure){check(!failure.Message.Contains(key) && failed.Calls==1,"catalog failures never expose raw error body or retry another service");}
 

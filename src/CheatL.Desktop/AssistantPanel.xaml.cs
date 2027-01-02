@@ -47,6 +47,7 @@ public partial class AssistantPanel:UserControl
         LanguageChoice.ItemsSource = UiLanguageService.Supported
             .OrderBy(l => l.Code switch { "zh-CN" => 0, "en-US" => 1, _ => 2 }).ToArray();
         LanguageChoice.SelectedIndex = 0;
+        InitializeProviderPresetsAndWebCompanion();
         ready = true;
         System.ComponentModel.PropertyChangedEventManager.AddHandler(PanelLanguage.Current, OnPanelLanguage, nameof(PanelLanguage.Code));
         RefreshPreview();
@@ -73,7 +74,11 @@ public partial class AssistantPanel:UserControl
     public void Initialize(AiSettingsStore settings,Func<AssistantContext?> field,Func<AssistantContext?> diagnostics,bool load)
     {
         store=settings;fieldContext=field;diagnosticContext=diagnostics;
-        if(load)LoadProfiles();
+        if(load)
+        {
+            LoadProfiles();
+            LoadWebCompanionPreference();
+        }
         RefreshSelectionControls();
     }
 
@@ -94,6 +99,7 @@ public partial class AssistantPanel:UserControl
         if (discardResponse) discardedRequest = cancellation;
         Stop();
         ClearPendingToolState();
+        ResetWebCompanionTask();
         sessionApprovedMutationKeys.Clear();
         RemoveProbe();
         SearchSources.ItemsSource = null;
@@ -346,6 +352,7 @@ public partial class AssistantPanel:UserControl
     void ClearResponse()
     {
         ClearPendingToolState();
+        webExtractedJson = null;
         replyIncomplete = false;
         Answer.Clear();
         SearchSources.ItemsSource = null;
@@ -499,6 +506,7 @@ public partial class AssistantPanel:UserControl
     {
         Send.IsEnabled=ConnectionEditor.IsEnabled=TaskChoice.IsEnabled=LanguageChoice.IsEnabled=FieldButton.IsEnabled=CandidateButton.IsEnabled=DiagnosticsButton.IsEnabled=ProfileButton.IsEnabled=TemplateButton.IsEnabled=ClearContext.IsEnabled=GuidePanel.IsEnabled=!value;
         AdvisoryButton.IsEnabled = LocalAdvisoryPreset.IsEnabled = !value;
+        if (WebCompanionBar != null) WebCompanionBar.IsEnabled = !value;
         Question.IsReadOnly = Context.IsReadOnly = value || advisoryDraft != null;
         ProfileName.IsReadOnly=value;Cancel.IsEnabled=value;
         RefreshTtcImportState(out _);
@@ -507,17 +515,19 @@ public partial class AssistantPanel:UserControl
     {
         parseError = null;
         if (!ready) return;
-        ImportTtcButton.Visibility = TtcTable ? Visibility.Visible : Visibility.Collapsed;
-        if (!replyIncomplete && TtcTable && !string.IsNullOrWhiteSpace(Answer.Text))
+        string? candidateReply = !string.IsNullOrWhiteSpace(webExtractedJson) ? webExtractedJson : Answer.Text;
+        bool hasPackCandidate = !replyIncomplete && !string.IsNullOrWhiteSpace(candidateReply)
+            && (TtcTable || !string.IsNullOrWhiteSpace(webExtractedJson));
+        if (hasPackCandidate && CustomTableAiImport.TryParseReply(candidateReply, out var pack, out string error))
         {
-            if (CustomTableAiImport.TryParseReply(Answer.Text, out var pack, out string error))
-            {
-                parsedTtcPack = pack;
-                ImportTtcButton.IsEnabled = ImportTtcPack != null && cancellation == null;
-                return;
-            }
-            parseError = error;
+            parsedTtcPack = pack;
+            ImportTtcButton.Visibility = Visibility.Visible;
+            ImportTtcButton.IsEnabled = ImportTtcPack != null && cancellation == null;
+            return;
         }
+        if (hasPackCandidate)
+            CustomTableAiImport.TryParseReply(candidateReply, out _, out parseError);
+        ImportTtcButton.Visibility = TtcTable ? Visibility.Visible : Visibility.Collapsed;
         parsedTtcPack = null;
         ImportTtcButton.IsEnabled = false;
     }
@@ -542,7 +552,9 @@ public partial class AssistantPanel:UserControl
     internal bool CancelFromKeyboard(object? source)
     {
         if (source is ComboBox or ComboBoxItem || TaskChoice.IsDropDownOpen || LanguageChoice.IsDropDownOpen
-            || Profiles.IsDropDownOpen || Model.IsDropDownOpen || cancellation == null && modelsCancellation == null)
+            || Profiles.IsDropDownOpen || Model.IsDropDownOpen
+            || (ProviderPresetCombo?.IsDropDownOpen ?? false) || (WebAiSiteCombo?.IsDropDownOpen ?? false)
+            || cancellation == null && modelsCancellation == null)
             return false;
         Cancel_Click(this, new RoutedEventArgs());
         return true;

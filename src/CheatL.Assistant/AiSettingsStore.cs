@@ -105,4 +105,52 @@ public sealed class AiSettingsStore(string path)
         finally{if(File.Exists(temp))File.Delete(temp);}
     }
     public void Forget(){if(File.Exists(path))File.Delete(path);}
+
+    sealed record WebCompanionDisk(int Version, string SiteId, string CustomUrl);
+
+    string WebCompanionPath => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "web-companion.json");
+
+    public (string SiteId, string CustomUrl) LoadWebCompanionPreference()
+    {
+        try
+        {
+            string full = WebCompanionPath;
+            if (!File.Exists(full) || (File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
+                return ("chatgpt", "");
+            if (new FileInfo(full).Length > 8192) return ("chatgpt", "");
+            string text = UserDataPaths.StrictText(File.ReadAllBytes(full));
+            var disk = JsonSerializer.Deserialize<WebCompanionDisk>(text);
+            if (disk == null || disk.Version != 1) return ("chatgpt", "");
+            string siteId = WebAiCompanion.FindSite(disk.SiteId).Id;
+            string customUrl = (disk.CustomUrl ?? "").Trim();
+            if (customUrl.Length > 500 || customUrl.Any(char.IsControl)) customUrl = "";
+            return (siteId, customUrl);
+        }
+        catch
+        {
+            return ("chatgpt", "");
+        }
+    }
+
+    public void SaveWebCompanionPreference(string siteId, string? customUrl)
+    {
+        try
+        {
+            string full = WebCompanionPath;
+            string directory = Path.GetDirectoryName(full)!;
+            Directory.CreateDirectory(directory);
+            if (File.Exists(full) && (File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0) return;
+            string safeSite = WebAiCompanion.FindSite(siteId).Id;
+            string safeCustom = (customUrl ?? "").Trim();
+            if (safeCustom.Length > 500 || safeCustom.Any(char.IsControl)) safeCustom = "";
+            string temp = full + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, JsonSerializer.Serialize(new WebCompanionDisk(1, safeSite, safeCustom)));
+                File.Move(temp, full, true);
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+        catch { }
+    }
 }
