@@ -145,7 +145,7 @@ public partial class AssistantPanel:UserControl
         2 => AiToolConfirmModes.Auto,
         _ => AiToolConfirmModes.Ask
     };
-    AiConnection Connection()=>new(Endpoint.Text,Model.Text,Key.Password,Streaming.IsChecked==true,WebSearch.IsChecked==true,Thinking.SelectedIndex switch{1=>"disabled",2=>"enabled",_=>"default"},Thinking.SelectedIndex==2?Effort.SelectedIndex switch{0=>"low",2=>"max",_=>"high"}:"default",ParameterProtocol.SelectedIndex switch{1=>"deepseek",2=>"generic",3=>"openai_effort",4=>"anthropic",5=>"gemini",6=>"azure",_=>"auto"},SelectedToolConfirmMode);
+    AiConnection Connection()=>new(Endpoint.Text,Model.Text,Key.Password,Streaming.IsChecked==true,WebSearch.IsChecked==true,Thinking.SelectedIndex switch{1=>"disabled",2=>"enabled",_=>"default"},Thinking.SelectedIndex==2?Effort.SelectedIndex switch{0=>"low",2=>"max",_=>"high"}:"default",ParameterProtocol.SelectedIndex switch{1=>"deepseek",2=>"generic",3=>"openai_effort",4=>"anthropic",5=>"gemini",6=>"azure",7=>"openrouter",_=>"auto"},SelectedToolConfirmMode);
     bool Translation=>TaskChoice.SelectedIndex==3;
     bool Guide=>TaskChoice.SelectedIndex==4;
     bool TtcTable=>TaskChoice.SelectedIndex==5;

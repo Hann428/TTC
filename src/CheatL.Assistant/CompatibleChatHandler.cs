@@ -6,7 +6,7 @@ namespace CheatL.Assistant;
 
 // The inner handler bounds the original
 // response, including streams without Content-Length. Never retry a partially read stream.
-internal sealed class CompatibleChatHandler(HttpMessageHandler inner, bool streaming, ToolResponse tools, bool retry) : DelegatingHandler(inner)
+internal sealed class CompatibleChatHandler(HttpMessageHandler inner, bool streaming, ToolResponse tools, bool retry, Uri? exactPinnedUri = null) : DelegatingHandler(inner)
 {
     internal static TimeSpan? RetryDelay(HttpResponseMessage response, int attempt)
     {
@@ -19,9 +19,9 @@ internal sealed class CompatibleChatHandler(HttpMessageHandler inner, bool strea
         return wait < floor ? floor : wait;
     }
 
-    static HttpRequestMessage Copy(HttpRequestMessage source,byte[] bytes)
+    static HttpRequestMessage Copy(HttpRequestMessage source,byte[] bytes,Uri? targetUri=null)
     {
-        var request = new HttpRequestMessage(source.Method,source.RequestUri)
+        var request = new HttpRequestMessage(source.Method,targetUri ?? source.RequestUri)
         {
             Version=source.Version, VersionPolicy=source.VersionPolicy, Content=new ByteArrayContent(bytes)
         };
@@ -36,11 +36,22 @@ internal sealed class CompatibleChatHandler(HttpMessageHandler inner, bool strea
     {
         token.ThrowIfCancellationRequested();
         byte[] body = request.Content == null ? [] : await request.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+        Uri? activeUri = exactPinnedUri ?? request.RequestUri;
         bool paramDegraded = false;
+        bool v1FallbackTried = false;
         for (int attempt=0;;attempt++)
         {
-            using var next = Copy(request,body);
+            using var next = Copy(request,body,activeUri);
             var response = await base.SendAsync(next,token).ConfigureAwait(false);
+            if (!v1FallbackTried && exactPinnedUri == null && response.StatusCode == HttpStatusCode.NotFound
+                && VendorProtocolAdapters.TryBuildV1FallbackUri(activeUri, out Uri v1Uri))
+            {
+                response.Dispose();
+                activeUri = v1Uri;
+                v1FallbackTried = true;
+                attempt--;
+                continue;
+            }
             if (!paramDegraded && (int)response.StatusCode is 400 or 422
                 && VendorProtocolAdapters.TryBuildDegradedOpenAiBody(body, out byte[] degradedBody))
             {
@@ -215,12 +226,13 @@ internal sealed class CompatibleChatHandler(HttpMessageHandler inner, bool strea
                         if (responseId!=id.GetString()) throw new JsonException();
                     }
                     var choices=root.GetProperty("choices");
-                    if (choices.GetArrayLength()==0 && root.TryGetProperty("usage",out _)) return null;
+                    // Azure/New-API/One-API/OpenRouter frequently emit empty choices:[] frames for prompt filters, heartbeats, or final usage.
+                    if (choices.GetArrayLength()==0) return null;
                     if (choices.GetArrayLength()!=1 || finish!=null) throw new JsonException();
                     var choice=choices[0];
                     if (choice.TryGetProperty("index",out var index) && index.GetInt32()!=0) throw new JsonException();
                     content=Message(choice.GetProperty("delta"),tools,true,false);
-                    if (choice.TryGetProperty("finish_reason",out var reason) && reason.GetString() is { } why)
+                    if (choice.TryGetProperty("finish_reason",out var reason) && reason.GetString() is { Length: >0 } why)
                         finish=tools.Finish(why);
                 }
                 else

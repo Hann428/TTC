@@ -26,6 +26,7 @@
   "Assistant.ApproveMutation": "확인 후 실행",
   "Assistant.AutoProtocol": "공식 주소 자동 감지",
   "Assistant.AzureProtocol": "Azure OpenAI (api-key)",
+  "Assistant.OpenRouterProtocol": "OpenRouter 통합 추론 (reasoning)",
   "Assistant.Baidu": "바이두",
   "Assistant.BaseUrl": "서비스 주소",
   "Assistant.Bilibili": "빌리빌리",

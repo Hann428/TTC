@@ -55,7 +55,7 @@ public partial class AssistantPanel
             selectionRevision++;discardedRequest=cancellation;Stop();knownModels=[];Model.ItemsSource=null;
             Endpoint.Text=saved.Endpoint;Model.Text=saved.Model;ProfileName.Text=name;Key.Password=saved.KeyForUi();Remember.IsChecked=Key.Password.Length>0;
             Streaming.IsChecked=saved.Streaming;WebSearch.IsChecked=saved.WebSearch;
-            ParameterProtocol.SelectedIndex=saved.ParameterProtocol switch{"deepseek"=>1,"generic"=>2,"openai_effort"=>3,"anthropic"=>4,"gemini"=>5,"azure"=>6,_=>0};
+            ParameterProtocol.SelectedIndex=saved.ParameterProtocol switch{"deepseek"=>1,"generic"=>2,"openai_effort"=>3,"anthropic"=>4,"gemini"=>5,"azure"=>6,"openrouter"=>7,_=>0};
             Thinking.SelectedIndex=saved.Thinking switch{"disabled"=>1,"enabled"=>2,_=>0};Effort.SelectedIndex=saved.Effort switch{"low"=>0,"max"=>2,_=>1};
             if (ToolConfirmModeCombo != null)
                 ToolConfirmModeCombo.SelectedIndex = saved.ToolConfirmMode switch { AiToolConfirmModes.SessionSameTarget => 1, AiToolConfirmModes.Auto => 2, _ => 0 };
@@ -146,16 +146,40 @@ public partial class AssistantPanel
             RefreshPreview();
         }));
     }
+    void Streaming_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!ready || loading) return;
+        UpdateRequestPathPreview();
+    }
+    void UpdateRequestPathPreview()
+    {
+        if (!ready || RequestPathPreview == null) return;
+        string url = VendorProtocolAdapters.BuildRequestUrlPreview(Connection());
+        if (url.Length == 0)
+        {
+            RequestPathPreview.Text = "";
+            RequestPathPreview.Visibility = Visibility.Collapsed;
+            return;
+        }
+        RequestPathPreview.Text = "→ " + url;
+        RequestPathPreview.ToolTip = url;
+        RequestPathPreview.Visibility = Visibility.Visible;
+    }
     void RefreshSelectionControls()
     {
         if(!ready)return;
-        bool supportsEffort=ModelSelection.SupportsReasoningEffort(Connection());
+        var conn = Connection();
+        UpdateRequestPathPreview();
+        bool supportsEffort=ModelSelection.SupportsReasoningEffort(conn);
         Thinking.IsEnabled=supportsEffort;Effort.IsEnabled=supportsEffort && Thinking.SelectedIndex==2;
         var declared=knownModels.FirstOrDefault(m=>m.Id==Model.Text);
         var unspecified = new PanelLanguage.Fragment("Assistant.Undeclared");
+        string extraCaps = declared == null ? "" :
+            (declared.SupportsStructuredOutputs ? " · 支持结构化JSON" : "") +
+            (declared.MandatoryReasoning ? " · 强制思考" : "");
         var info = declared == null
             ? new PanelLanguage.Fragment(knownModels.Count > 0 ? "Assistant.CatalogMissing" : "Assistant.CatalogNotFetched")
-            : new PanelLanguage.Fragment("Assistant.CatalogDeclared", declared.Name,
+            : new PanelLanguage.Fragment("Assistant.CatalogDeclared", declared.Name + extraCaps,
                 declared.Efforts.Count > 0 ? string.Join(" / ", declared.Efforts) : unspecified,
                 declared.DefaultEffort.Length > 0 ? declared.DefaultEffort : unspecified);
         PanelLanguage.Bind(ModelInfo, TextBlock.TextProperty, supportsEffort ? "Assistant.ModelDeepSeek" : "Assistant.ModelGeneric", info);
@@ -163,6 +187,8 @@ public partial class AssistantPanel
     void ValidateSelectedEffort(AiConnection c)
     {
         var declared=knownModels.FirstOrDefault(m=>m.Id==c.Model);
+        if(c.Thinking=="disabled" && declared?.MandatoryReasoning==true)
+            throw new ArgumentException("服务目录声明该模型强制开启思考，无法关闭；请改为「服务默认」或「开启」。");
         if(c.Thinking=="enabled" && declared?.Efforts.Count>0 && !declared.Efforts.Contains(c.Effort))throw new ArgumentException("服务目录未声明所选档位受支持；请选择其声明的档位。");
     }
     async void TestConnection_Click(object sender, RoutedEventArgs e)

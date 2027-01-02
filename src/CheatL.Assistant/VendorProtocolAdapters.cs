@@ -12,6 +12,7 @@ public enum AiWireProtocol
     OpenAiCompatible,
     DeepSeek,
     OpenAiEffort,
+    OpenRouter,
     Anthropic,
     Gemini,
     AzureOpenAi
@@ -35,12 +36,13 @@ public static class VendorProtocolAdapters
         string proto = (connection.ParameterProtocol ?? "auto").Trim().ToLowerInvariant();
         if (proto == "deepseek") return AiWireProtocol.DeepSeek;
         if (proto == "openai_effort") return AiWireProtocol.OpenAiEffort;
+        if (proto == "openrouter") return AiWireProtocol.OpenRouter;
         if (proto == "anthropic") return AiWireProtocol.Anthropic;
         if (proto == "gemini") return AiWireProtocol.Gemini;
         if (proto == "azure") return AiWireProtocol.AzureOpenAi;
         if (proto == "generic") return AiWireProtocol.OpenAiCompatible;
 
-        if (Uri.TryCreate(connection.Endpoint, UriKind.Absolute, out var uri))
+        if (Uri.TryCreate(UnpinEndpoint(connection.Endpoint), UriKind.Absolute, out var uri))
         {
             string host = uri.Host.ToLowerInvariant();
             string path = uri.AbsolutePath.TrimEnd('/').ToLowerInvariant();
@@ -55,6 +57,8 @@ public static class VendorProtocolAdapters
                 return AiWireProtocol.Gemini;
             if (host == "api.deepseek.com")
                 return AiWireProtocol.DeepSeek;
+            if (host == "openrouter.ai" || host.EndsWith(".openrouter.ai", StringComparison.Ordinal))
+                return AiWireProtocol.OpenRouter;
         }
         return AiWireProtocol.OpenAiCompatible;
     }
@@ -63,11 +67,80 @@ public static class VendorProtocolAdapters
     {
         AiWireProtocol.DeepSeek => "DeepSeek 兼容",
         AiWireProtocol.OpenAiEffort => "OpenAI 标准推理兼容",
+        AiWireProtocol.OpenRouter => "OpenRouter 统一推理 (reasoning)",
         AiWireProtocol.Anthropic => "Anthropic 原生 (/v1/messages)",
         AiWireProtocol.Gemini => "Google Gemini 原生 (generateContent)",
         AiWireProtocol.AzureOpenAi => "Azure OpenAI (api-key)",
         _ => "OpenAI 兼容 (/chat/completions)"
     };
+
+    /// <summary>Cherry Studio style trailing '#' pins the exact URL without appending /chat/completions.</summary>
+    public static bool IsExactPinnedEndpoint(string? rawEndpoint)
+    {
+        if (string.IsNullOrWhiteSpace(rawEndpoint)) return false;
+        string trimmed = rawEndpoint.Trim();
+        int hash = trimmed.IndexOf('#');
+        return hash > 0 && hash == trimmed.Length - 1;
+    }
+
+    public static string UnpinEndpoint(string? rawEndpoint)
+    {
+        string trimmed = (rawEndpoint ?? "").Trim();
+        return IsExactPinnedEndpoint(trimmed) ? trimmed[..^1] : trimmed;
+    }
+
+    internal static bool IsSiliconFlowHost(string? rawEndpoint) =>
+        Uri.TryCreate(UnpinEndpoint(rawEndpoint), UriKind.Absolute, out var u)
+        && u.Host.Equals("api.siliconflow.cn", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Cherry Studio style live request path preview for the UI.</summary>
+    public static string BuildRequestUrlPreview(AiConnection connection)
+    {
+        string raw = (connection.Endpoint ?? "").Trim();
+        if (raw.Length == 0) return "";
+        bool pinned = IsExactPinnedEndpoint(raw);
+        string unpinned = UnpinEndpoint(raw);
+        if (!Uri.TryCreate(unpinned, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http"))
+            return "";
+
+        var protocol = ResolveProtocol(connection);
+        string model = string.IsNullOrWhiteSpace(connection.Model) ? "<model>" : connection.Model.Trim();
+        string baseClean = StripQuery(uri);
+        if (pinned) return $"POST {unpinned}（已通过 # 固定精确路径）";
+
+        return protocol switch
+        {
+            AiWireProtocol.Anthropic => $"POST {(baseClean.EndsWith("/v1", StringComparison.OrdinalIgnoreCase) ? baseClean + "/messages" : baseClean + "/v1/messages")}",
+            AiWireProtocol.Gemini => $"POST {(baseClean.EndsWith("/v1beta", StringComparison.OrdinalIgnoreCase) || baseClean.EndsWith("/v1", StringComparison.OrdinalIgnoreCase) ? baseClean : baseClean + "/v1beta")}/models/{Uri.EscapeDataString(model.StartsWith("models/", StringComparison.OrdinalIgnoreCase) ? model["models/".Length..] : model)}:{(connection.Streaming ? "streamGenerateContent?alt=sse" : "generateContent")}",
+            AiWireProtocol.AzureOpenAi => $"POST {(baseClean.Contains("/openai/deployments/", StringComparison.OrdinalIgnoreCase) ? baseClean + "/chat/completions" : baseClean + "/openai/deployments/" + Uri.EscapeDataString(model) + "/chat/completions")}?api-version={Uri.EscapeDataString(ExtractAzureApiVersion(uri))}",
+            _ => $"POST {baseClean}/chat/completions"
+        };
+    }
+
+    /// <summary>One-API/New-API/LiteLLM bare-domain rescue: retries /v1/... on same origin when root /chat/completions or /models returns 404.</summary>
+    internal static bool TryBuildV1FallbackUri(Uri? requestUri, out Uri v1Uri)
+    {
+        v1Uri = null!;
+        if (requestUri == null || !requestUri.IsAbsoluteUri) return false;
+        string path = requestUri.AbsolutePath;
+        if (path.Equals("/chat/completions", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/models", StringComparison.OrdinalIgnoreCase))
+        {
+            var b = new UriBuilder(requestUri) { Path = "/v1" + path };
+            v1Uri = b.Uri;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Strips inline &lt;think&gt;...&lt;/think&gt; blocks injected by One-API/New-API/open-weight reasoning gateways before JSON unwrapping.</summary>
+    internal static string StripLeadingThinkForJson(string text)
+    {
+        string trimmed = text.TrimStart();
+        if (!trimmed.StartsWith("<think>", StringComparison.OrdinalIgnoreCase)) return text;
+        int end = trimmed.IndexOf("</think>", StringComparison.OrdinalIgnoreCase);
+        return end >= 0 ? trimmed[(end + 8)..].TrimStart() : text;
+    }
 
     internal static bool IsAllowedAzureEndpoint(AiConnection connection, Uri uri)
     {
@@ -163,7 +236,11 @@ public static class VendorProtocolAdapters
             if (node == null) return false;
             bool changed = false;
             if (node.Remove("reasoning_effort")) changed = true;
+            if (node.Remove("reasoning")) changed = true;
             if (node.Remove("thinking")) changed = true;
+            if (node.Remove("enable_thinking")) changed = true;
+            if (node.Remove("thinking_budget")) changed = true;
+            if (node.Remove("stream_options")) changed = true;
             if (node.TryGetPropertyValue("max_completion_tokens", out var mct) && mct != null && !node.ContainsKey("max_tokens"))
             {
                 node.Remove("max_completion_tokens");
@@ -652,7 +729,7 @@ public static class VendorProtocolAdapters
                 : new AiFailure("AI-EMPTY", "服务未返回文本；请检查模型/协议，或关闭流式后重试。");
         if (limited && result.Length > 0 && char.IsHighSurrogate(result[^1])) result = result[..^1];
         if (draft.TtcTableGeneration && !limited)
-            result = AssistantProtocol.UnwrapJson(result);
+            result = AssistantProtocol.UnwrapJson(StripLeadingThinkForJson(result));
         return new AiAnswer(AssistantProtocol.Redact(result, connection.Key, streaming: limited), limited, reportedModel);
     }
 
@@ -749,13 +826,14 @@ public static class VendorProtocolAdapters
             string modelNote = string.IsNullOrWhiteSpace(connection.Model)
                 ? ""
                 : hasModel ? $"；模型「{connection.Model}」在目录中已确认" : $"；未在目录中见到「{connection.Model}」（部分聚合/自定义模型仍可直调）";
+            string v1Note = catalog.AutoV1Fallback ? "；检测到网关需要 /v1 前缀（已自动补全连通，建议在服务地址末尾加上 /v1）" : "";
             return new AiConnectionProbeResult(
                 Ok: true,
                 Protocol: protocol,
                 LatencyMs: sw.ElapsedMilliseconds,
                 DiscoveredModels: catalog.Models.Count,
                 ModelFoundInCatalog: hasModel,
-                Summary: $"连接正常（{ProtocolDisplayName(protocol)} · {sw.ElapsedMilliseconds} ms · 发现 {catalog.Models.Count} 个模型{modelNote}）。");
+                Summary: $"连接正常（{ProtocolDisplayName(protocol)} · {sw.ElapsedMilliseconds} ms · 发现 {catalog.Models.Count} 个模型{modelNote}{v1Note}）。");
         }
         catch (AiFailure ex)
         {

@@ -76,16 +76,18 @@ public sealed class AiConnection(string endpoint,string model,string key,bool st
 
     public Uri Validate(bool requireCredential=true,bool requireModel=true)
     {
-        if(!Uri.TryCreate(Endpoint,UriKind.Absolute,out var uri) || uri.Scheme is not ("https" or "http")
+        bool pinned = VendorProtocolAdapters.IsExactPinnedEndpoint(Endpoint);
+        string candidate = pinned ? VendorProtocolAdapters.UnpinEndpoint(Endpoint) : Endpoint;
+        if(!Uri.TryCreate(candidate,UriKind.Absolute,out var uri) || uri.Scheme is not ("https" or "http")
             || uri.Scheme=="http" && !IsLoopbackOrPrivateLan(uri) || uri.UserInfo.Length>0 || uri.Fragment.Length>0
             || uri.Query.Length>0 && !VendorProtocolAdapters.IsAllowedAzureEndpoint(this, uri))
-            throw new ArgumentException("服务地址需为HTTPS基础地址；本机或局域网私网（192.168/10/172.16-31）允许HTTP，不含账号、非法查询参数或片段。");
-        if(uri.AbsolutePath.TrimEnd('/').EndsWith("/chat/completions",StringComparison.OrdinalIgnoreCase) || uri.AbsolutePath.TrimEnd('/').EndsWith("/responses",StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("请填基础地址（通常以/v1结尾），不要填写/chat/completions或/responses。");
+            throw new ArgumentException("服务地址需为HTTPS基础地址；本机或局域网私网（192.168/10/172.16-31）允许HTTP，不含账号、非法查询参数或片段（仅允许末尾单独 # 固定精确路径）。");
+        if(!pinned && (uri.AbsolutePath.TrimEnd('/').EndsWith("/chat/completions",StringComparison.OrdinalIgnoreCase) || uri.AbsolutePath.TrimEnd('/').EndsWith("/responses",StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("请填基础地址（通常以/v1结尾），不要填写/chat/completions或/responses（如需固定完整路径请在末尾加 #）。");
         if(requireModel && Model.Length==0 || Model.Length>160 || Model.Any(char.IsControl))throw new ArgumentException("请填写服务支持的模型标识（最多160字符）。");
         if(Key.Length>4096 || Key.Any(char.IsControl) || requireCredential && !IsLoopbackOrPrivateLan(uri) && Key.Length==0)throw new ArgumentException("请在本机密钥框填写API Key；本机或局域网免密服务可留空。");
         ModelSelection.Validate(this);
-        if(uri.Query.Length>0)return uri;
+        if(pinned || uri.Query.Length>0)return uri;
         return new Uri(uri.AbsoluteUri.TrimEnd('/')+"/");
     }
     public override string ToString()=>"AI connection (credentials omitted)";
@@ -208,8 +210,9 @@ public static class AssistantClient
         var terminal = new StreamTerminator();
         HttpMessageHandler bounded = new ResponseLimitHandler(handler??CreateTransport(endpoint, structured), terminal);
         var tools = new ToolResponse(draft.PriorCallIds,connection.Key);
+        Uri? exactPinnedUri = !structured && VendorProtocolAdapters.IsExactPinnedEndpoint(connection.Endpoint) ? endpoint : null;
         if (!structured)
-            bounded = new CompatibleChatHandler(bounded, connection.Streaming, tools, retry: !AiConnection.IsLoopbackOrPrivateLan(endpoint));
+            bounded = new CompatibleChatHandler(bounded, connection.Streaming, tools, retry: !AiConnection.IsLoopbackOrPrivateLan(endpoint), exactPinnedUri: exactPinnedUri);
         using var http=new HttpClient(bounded)
         {Timeout=Timeout.InfiniteTimeSpan};
         var options=new OpenAIClientOptions{Endpoint=endpoint,RetryPolicy=new ClientRetryPolicy(0),Transport=new HttpClientPipelineTransport(http)};
@@ -279,7 +282,7 @@ public static class AssistantClient
             // The token or output limit can cut through a multi-byte character or a credential.
             if (limited && result.Length>0 && char.IsHighSurrogate(result[^1])) result=result[..^1];
             if (draft.TtcTableGeneration && !limited)
-                result = AssistantProtocol.UnwrapJson(result);
+                result = AssistantProtocol.UnwrapJson(VendorProtocolAdapters.StripLeadingThinkForJson(result));
             return new(AssistantProtocol.Redact(result,connection.Key,streaming:limited),limited,reportedModel);
         }
         catch(OperationCanceledException) when(!token.IsCancellationRequested){throw new AiFailure("AI-TIMEOUT","请求已超过180秒并停止；可缩短输入后手动重试。服务侧可能已经计费。");}

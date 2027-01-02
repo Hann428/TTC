@@ -26,6 +26,7 @@
   "Assistant.ApproveMutation": "确认执行此操作",
   "Assistant.AutoProtocol": "自动识别官方地址",
   "Assistant.AzureProtocol": "Azure OpenAI (api-key)",
+  "Assistant.OpenRouterProtocol": "OpenRouter 统一推理 (reasoning)",
   "Assistant.Baidu": "百度",
   "Assistant.BaseUrl": "服务地址",
   "Assistant.Bilibili": "B站",

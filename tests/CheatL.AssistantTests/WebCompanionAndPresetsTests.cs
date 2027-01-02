@@ -475,5 +475,136 @@ static class WebCompanionAndPresetsTests
             && probeOk.Summary.Contains("连接正常", StringComparison.Ordinal)
             && !probe404.Ok && probe404.Summary.Contains("404", StringComparison.Ordinal) && probe404.Summary.Contains("不代表对话不可用", StringComparison.Ordinal),
             "v382: TestConnectionAsync verifies protocol/catalog connectivity and explains 404 /models relays clearly");
+
+        // 14. v383: Grok Task 8 preset corrections (TokenHub hy4-flash/hy4, Mistral paid-only, OpenRouter reasoning + fixed :free).
+        var tencentPreset = AiProviderPresets.FindById("tencent")!;
+        var mistralPreset = AiProviderPresets.FindById("mistral")!;
+        var orPreset = AiProviderPresets.FindById("openrouter")!;
+        check(tencentPreset.DefaultModel == "hy4-flash" && tencentPreset.ReasoningModel == "hy4"
+            && mistralPreset.DisplayName.Contains("按量付费", StringComparison.Ordinal)
+            && !mistralPreset.DisplayName.Contains("免费", StringComparison.Ordinal)
+            && mistralPreset.DefaultModel == "mistral-small-latest"
+            && mistralPreset.SuggestedModels.Contains("mistral-5-flash")
+            && orPreset.ParameterProtocol == "openrouter"
+            && orPreset.SuggestedModels.Contains("z-ai/glm-5.3:free"),
+            "v383: TokenHub, Mistral, and OpenRouter presets reflect verified 2027-01-02 live models & billing reality");
+
+        // 15. v383: Cherry Studio trailing '#' exact-URL pinning + live Request URL Preview (non-empty #fragment stays blocked).
+        var pinnedConn = new AiConnection("https://relay.example.invalid/custom/openai-route#", "custom-m", syntheticAntKey);
+        check(VendorProtocolAdapters.IsExactPinnedEndpoint(pinnedConn.Endpoint)
+            && pinnedConn.Validate().AbsoluteUri == "https://relay.example.invalid/custom/openai-route"
+            && VendorProtocolAdapters.BuildRequestUrlPreview(pinnedConn).Contains("POST https://relay.example.invalid/custom/openai-route", StringComparison.Ordinal)
+            && VendorProtocolAdapters.BuildRequestUrlPreview(antConn) == "POST https://api.anthropic.com/v1/messages"
+            && VendorProtocolAdapters.BuildRequestUrlPreview(gemConn) == "POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse",
+            "v383: Cherry Studio '#' exact-URL pinning validates cleanly and BuildRequestUrlPreview matches outbound wire routes");
+
+        bool nonEmptyFragmentBlocked = false;
+        try { _ = new AiConnection("https://relay.example.invalid/v1#badfrag", "m", syntheticAntKey).Validate(); }
+        catch (ArgumentException) { nonEmptyFragmentBlocked = true; }
+        check(nonEmptyFragmentBlocked, "v383: non-empty URL #fragment remains strictly blocked");
+
+        var pinnedMock = new Mock(req =>
+        {
+            check(req.RequestUri!.AbsoluteUri == "https://relay.example.invalid/custom/openai-route",
+                "v383: '#' pinned endpoint hits the exact literal URL without appending /chat/completions");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"id":"pin","object":"chat.completion","created":0,"model":"custom-m","choices":[{"index":0,"message":{"role":"assistant","content":"精确固定成功"},"finish_reason":"stop"}]}""", Encoding.UTF8, "application/json")
+            });
+        });
+        var pinnedRes = await AssistantClient.SendAsync(pinnedConn, AiDraft.Create(false, "hi", ""), null, default, pinnedMock);
+        check(pinnedRes.Text == "精确固定成功" && pinnedMock.Calls == 1, "v383: '#' pinned exact route succeeds end-to-end");
+
+        // 16. v383: Bare-domain One-API/New-API automatic /v1 404 recovery on both chat and /models + TestConnectionAsync hint.
+        var bareRelayConn = new AiConnection("https://oneapi.example.invalid", "deepseek-flash", syntheticAntKey);
+        int bareChatCalls = 0;
+        var bareChatMock = new Mock(req =>
+        {
+            bareChatCalls++;
+            if (req.RequestUri!.AbsolutePath == "/chat/completions")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("404", Encoding.UTF8, "text/plain") });
+            check(req.RequestUri.AbsoluteUri == "https://oneapi.example.invalid/v1/chat/completions",
+                "v383: bare-domain 404 retries same-origin /v1/chat/completions automatically");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"id":"v1","object":"chat.completion","created":0,"model":"deepseek-flash","choices":[{"index":0,"message":{"role":"assistant","content":"补全v1成功"},"finish_reason":"stop"}]}""", Encoding.UTF8, "application/json")
+            });
+        });
+        var bareChatRes = await AssistantClient.SendAsync(bareRelayConn, AiDraft.Create(false, "hi", ""), null, default, bareChatMock);
+        check(bareChatCalls == 2 && bareChatRes.Text == "补全v1成功", "v383: bare-domain chat recovers via automatic /v1 fallback");
+
+        var bareModelsMock = new Mock(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/models")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("404", Encoding.UTF8, "text/plain") });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"data":[{"id":"deepseek-flash"}]}""", Encoding.UTF8, "application/json")
+            });
+        });
+        var bareProbe = await VendorProtocolAdapters.TestConnectionAsync(bareRelayConn, default, bareModelsMock);
+        check(bareProbe.Ok && bareProbe.Summary.Contains("/v1", StringComparison.Ordinal) && bareProbe.DiscoveredModels == 1,
+            "v383: bare-domain /models 404 auto-recovers via /v1/models and advises appending /v1");
+
+        // 17. v383: OpenRouter unified reasoning object + /api/v1/models capability parsing + SiliconFlow enable_thinking.
+        var orConn = new AiConnection("https://openrouter.ai/api/v1", "z-ai/glm-5.3:free", syntheticAntKey, thinking: "enabled", effort: "max", parameterProtocol: "openrouter");
+        var orChatMock = new Mock(async req =>
+        {
+            string body = await req.Content!.ReadAsStringAsync();
+            check(body.Contains("\"reasoning\":{\"effort\":\"max\"}", StringComparison.Ordinal) && !body.Contains("\"reasoning_effort\"", StringComparison.Ordinal),
+                "v383: OpenRouter protocol sends unified reasoning.effort object supporting max");
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"id":"or1","object":"chat.completion","created":0,"model":"z-ai/glm-5.3:free","choices":[{"index":0,"message":{"role":"assistant","content":"OR成功"},"finish_reason":"stop"}]}""", Encoding.UTF8, "application/json")
+            };
+        });
+        var orChatRes = await AssistantClient.SendAsync(orConn, AiDraft.Create(false, "hi", ""), null, default, orChatMock);
+        check(orChatRes.Text == "OR成功", "v383: OpenRouter unified reasoning call succeeds");
+
+        var orCatalogMock = new Mock(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"data":[{"id":"z-ai/glm-5.3:free","name":"GLM 5.3 Free","supported_parameters":["response_format","structured_outputs","reasoning"],"reasoning":{"supported_efforts":["low","high","max"],"default_effort":"max","mandatory":true}}]}""", Encoding.UTF8, "application/json")
+        }));
+        var orCatalog = await ModelSelection.ListCatalogAsync(orConn, default, orCatalogMock);
+        check(orCatalog.Models.Count == 1 && orCatalog.Models[0].SupportsStructuredOutputs && orCatalog.Models[0].MandatoryReasoning
+            && orCatalog.Models[0].Efforts.SequenceEqual(["low", "high", "max"]) && orCatalog.Models[0].DefaultEffort == "max",
+            "v383: OpenRouter /models parses reasoning.supported_efforts, mandatory and structured_outputs");
+
+        var sfConn = new AiConnection("https://api.siliconflow.cn/v1", "Qwen/Qwen3-8B", syntheticAntKey, thinking: "disabled");
+        var sfMock = new Mock(async req =>
+        {
+            string body = await req.Content!.ReadAsStringAsync();
+            check(body.Contains("\"enable_thinking\":false", StringComparison.Ordinal),
+                "v383: SiliconFlow auto protocol emits enable_thinking boolean");
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"id":"sf1","object":"chat.completion","created":0,"model":"Qwen/Qwen3-8B","choices":[{"index":0,"message":{"role":"assistant","content":"SF成功"},"finish_reason":"stop"}]}""", Encoding.UTF8, "application/json")
+            };
+        });
+        var sfRes = await AssistantClient.SendAsync(sfConn, AiDraft.Create(false, "hi", ""), null, default, sfMock);
+        check(sfRes.Text == "SF成功", "v383: SiliconFlow enable_thinking succeeds");
+
+        // 18. v383: One-API/New-API/Azure SSE empty choices:[] control frames + empty finish_reason:"" + <think> stripping before TTC JSON unwrap.
+        string gatewaySse =
+            "data: {\"id\":\"gw1\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"m\",\"choices\":[],\"prompt_filter_results\":[{}]}\n\n" +
+            "data: {\"id\":\"gw1\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"thinking...\"},\"finish_reason\":\"\"}]}\n\n" +
+            "data: {\"id\":\"gw1\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"网关兼容通过\"},\"finish_reason\":null}]}\n\n" +
+            "data: {\"id\":\"gw1\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n" +
+            "data: {\"id\":\"gw1\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"m\",\"choices\":[],\"usage\":{\"total_tokens\":12}}\n\n" +
+            "data: [DONE]\n\n";
+        var gwSseRes = await AssistantClient.SendAsync(
+            new AiConnection("https://relay.example.invalid/v1", "m", syntheticAntKey, streaming: true),
+            AiDraft.Create(false, "hi", ""), null, default,
+            new Mock(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(gatewaySse, Encoding.UTF8, "text/event-stream") })));
+        check(gwSseRes.Text == "网关兼容通过", "v383: One-API/Azure empty choices:[] frames and finish_reason:\"\" stream cleanly");
+
+        var thinkJsonRes = await AssistantClient.SendAsync(
+            new AiConnection("https://relay.example.invalid/v1", "m", syntheticAntKey),
+            AiDraft.CreateTtcTable("生命表", ""), null, default,
+            new Mock(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"id":"tj1","object":"chat.completion","created":0,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"<think>先分析字段...</think>\n```json\n{\"schema\":\"cheatl.ttc_table/1\"}\n```"},"finish_reason":"stop"}]}""", Encoding.UTF8, "application/json")
+            })));
+        check(thinkJsonRes.Text == "{\"schema\":\"cheatl.ttc_table/1\"}", "v383: leading <think> block is stripped cleanly before TTC JSON unwrap");
     }
 }

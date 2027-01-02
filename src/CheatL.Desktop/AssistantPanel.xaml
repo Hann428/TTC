@@ -78,18 +78,19 @@
         <Button x:Name="DeleteProfileButton" Style="{StaticResource SubtleChipButton}" Content="{local:UiText Assistant.DeleteProfile}" Click="Forget_Click"/>
        </WrapPanel>
        <Grid x:Name="ConnectionEditor">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="74"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MinWidth="54"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
         <TextBlock Text="{local:UiText Assistant.BaseUrl}" VerticalAlignment="Center"/><TextBox x:Name="Endpoint" AutomationProperties.Name="{local:UiText Assistant.BaseUrl}" Grid.Column="1" ToolTip="{local:UiText Assistant.EndpointHint}" TextChanged="Endpoint_Changed" Margin="0,0,12,6" MaxLength="500"/>
         <TextBlock Grid.Column="2" Text="{local:UiText Assistant.Model}" VerticalAlignment="Center"/><DockPanel Grid.Column="3" Margin="0,0,0,6"><Button x:Name="FetchModels" DockPanel.Dock="Right" Content="{local:UiText Assistant.FetchModels}" Click="FetchModels_Click" Margin="6,0,0,0"/><ComboBox x:Name="Model" AutomationProperties.Name="{local:UiText Assistant.ModelId}" IsEditable="True" IsTextSearchEnabled="False" Foreground="{DynamicResource ThemeText}" Background="{DynamicResource ThemeInput}" VerticalContentAlignment="Center" MaxDropDownHeight="280" TextBox.TextChanged="ModelInput_Changed" SelectionChanged="Model_Changed" ToolTip="{local:UiText Assistant.ModelHint}"/></DockPanel>
         <TextBlock Grid.Row="1" Text="{local:UiText Assistant.AccessKey}" VerticalAlignment="Center"/><PasswordBox x:Name="Key" AutomationProperties.Name="{local:UiText Assistant.AccessKey}" Grid.Row="1" Grid.Column="1" Background="{DynamicResource ThemeInput}" Foreground="{DynamicResource ThemeText}" CaretBrush="{DynamicResource ThemeFocus}" BorderBrush="{DynamicResource ThemeControlLine}" Padding="8,6" Margin="0,0,12,6" MaxLength="4096" ToolTip="{local:UiText Assistant.KeyHint}"/>
         <WrapPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" VerticalAlignment="Center">
          <CheckBox x:Name="Remember" Content="{local:UiText Assistant.RememberKey}" Foreground="{DynamicResource ThemeText}" VerticalAlignment="Center" Margin="0,0,12,4"/>
-         <CheckBox x:Name="Streaming" Content="{local:UiText Assistant.Streaming}" Foreground="{DynamicResource ThemeText}" VerticalAlignment="Center" Margin="0,0,12,4" ToolTip="{local:UiText Assistant.StreamingHint}"/>
+         <CheckBox x:Name="Streaming" Content="{local:UiText Assistant.Streaming}" Foreground="{DynamicResource ThemeText}" VerticalAlignment="Center" Margin="0,0,12,4" Checked="Streaming_Changed" Unchecked="Streaming_Changed" ToolTip="{local:UiText Assistant.StreamingHint}"/>
          <Button x:Name="TestConnectionButton" Content="{local:UiText Assistant.TestConnection}" Click="TestConnection_Click" ToolTip="{local:UiText Assistant.TestConnectionHint}" Padding="10,4" MinHeight="28"/>
          <Button x:Name="SaveProfileButton" Style="{StaticResource PrimaryActionButton}" Content="{local:UiText Assistant.SaveProfile}" Click="Save_Click" Padding="12,4" MinHeight="28"/>
         </WrapPanel>
-        <Expander x:Name="ConnectionAdvancedExpander" Grid.Row="2" Grid.ColumnSpan="4" Header="{local:UiText Assistant.AdvancedConnection}" Foreground="{DynamicResource ThemeMuted}" IsExpanded="False" Margin="0,4,0,0">
+        <TextBlock x:Name="RequestPathPreview" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Foreground="{DynamicResource ThemeMuted}" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" Visibility="Collapsed"/>
+        <Expander x:Name="ConnectionAdvancedExpander" Grid.Row="3" Grid.ColumnSpan="4" Header="{local:UiText Assistant.AdvancedConnection}" Foreground="{DynamicResource ThemeMuted}" IsExpanded="False" Margin="0,2,0,0">
          <StackPanel Margin="0,6,0,0">
           <WrapPanel>
            <TextBlock Text="{local:UiText Assistant.Protocol}" VerticalAlignment="Center" Margin="0,0,8,4"/>
@@ -101,6 +102,7 @@
             <ComboBoxItem><TextBlock Text="{local:UiText Assistant.AnthropicProtocol}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem>
             <ComboBoxItem><TextBlock Text="{local:UiText Assistant.GeminiProtocol}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem>
             <ComboBoxItem><TextBlock Text="{local:UiText Assistant.AzureProtocol}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem>
+            <ComboBoxItem><TextBlock Text="{local:UiText Assistant.OpenRouterProtocol}" Foreground="{DynamicResource ThemeText}"/></ComboBoxItem>
            </ComboBox>
            <TextBlock Text="{local:UiText Assistant.Thinking}" VerticalAlignment="Center" Margin="0,0,8,4"/>
            <ComboBox x:Name="Thinking" AutomationProperties.Name="{local:UiText Assistant.ThinkingMode}" MinWidth="104" SelectedIndex="0" Foreground="{DynamicResource ThemeText}" SelectionChanged="SelectionSettings_Changed" Margin="0,0,12,4">

@@ -26,6 +26,7 @@
   "Assistant.ApproveMutation": "承認して実行",
   "Assistant.AutoProtocol": "公式 URL を自動判別",
   "Assistant.AzureProtocol": "Azure OpenAI (api-key)",
+  "Assistant.OpenRouterProtocol": "OpenRouter 統一推論 (reasoning)",
   "Assistant.Baidu": "百度",
   "Assistant.BaseUrl": "接続先",
   "Assistant.Bilibili": "bilibili",

@@ -26,6 +26,7 @@
   "Assistant.ApproveMutation": "Подтвердить и выполнить",
   "Assistant.AutoProtocol": "Определить автоматически",
   "Assistant.AzureProtocol": "Azure OpenAI (api-key)",
+  "Assistant.OpenRouterProtocol": "OpenRouter (единый reasoning)",
   "Assistant.Baidu": "Baidu",
   "Assistant.BaseUrl": "Адрес",
   "Assistant.Bilibili": "Bilibili",
