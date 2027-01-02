@@ -850,7 +850,11 @@ public partial class TrainerWindow : Window
         EvidenceBar.Visibility = Visibility.Collapsed;
         RefreshRowLanguages();
         fullWindow?.RefreshRowLanguages();
-        if (e.PropertyName == nameof(PanelLanguage.Code)) BuiltinSwitchesList.Items.Refresh();
+        if (e.PropertyName == nameof(PanelLanguage.Code))
+        {
+            BuiltinSwitchesList.Items.Refresh();
+            RefreshBuiltinSwitchesSummary();
+        }
         RefreshGap(EmptyFields.Visibility == Visibility.Visible ? 0 : 1);
     }
     internal void RefreshRowLanguages()
@@ -1936,14 +1940,24 @@ public partial class TrainerWindow : Window
             return;
         BuiltinSwitchesList.ItemsSource = highlights;
         SyncCrossObjectVisibility();
-        if (highlights.Count > 0)
+        RefreshBuiltinSwitchesSummary();
+    }
+
+    void RefreshBuiltinSwitchesSummary()
+    {
+        if (BuiltinSwitchesSummary == null
+            || BuiltinSwitchesList.ItemsSource is not IReadOnlyList<BuiltinSwitchHighlight> highlights
+            || highlights.Count == 0)
+            return;
+        int switches = highlights.Count(h => h.IsBooleanSwitch);
+        int mults = highlights.Count - switches;
+        if (switches > 0 && mults > 0)
+            PanelLanguage.Bind(BuiltinSwitchesSummary, TextBlock.TextProperty, "Quick.BuiltinsMixed", switches, mults);
+        else
         {
-            int switches = highlights.Count(h => h.IsBooleanSwitch);
-            int mults = highlights.Count - switches;
-            if (switches > 0 && mults > 0)
-                PanelLanguage.Bind(BuiltinSwitchesSummary, TextBlock.TextProperty, "Quick.BuiltinsMixed", switches, mults);
-            else PanelLanguage.Bind(BuiltinSwitchesSummary, TextBlock.TextProperty,
-                switches > 0 ? "Quick.BuiltinToggle" : "Quick.BuiltinMultiplier");
+            System.Windows.Data.BindingOperations.ClearBinding(BuiltinSwitchesSummary, TextBlock.TextProperty);
+            string head = PanelLanguage.Current[switches > 0 ? "Quick.BuiltinToggle" : "Quick.BuiltinMultiplier"];
+            BuiltinSwitchesSummary.Text = $"{head} ({highlights.Count})";
         }
     }
 

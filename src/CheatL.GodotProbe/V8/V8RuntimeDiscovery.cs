@@ -99,7 +99,7 @@ internal static class V8RuntimeDiscovery
     [
         "金钱", "金币", "货币", "资金", "现金", "银币",
         "食物", "粮食", "木材", "木头", "矿石", "石材", "铁矿", "煤炭", "金属", "水晶", "宝石",
-        "补给", "人口", "人力",
+        "补给", "人口", "人力", "居民", "劳动力",
         "生命", "血量", "魔力", "法力", "体力", "耐力", "能量", "护盾", "护甲", "弹药",
         "燃料", "燃油", "电量", "氧气", "火把", "理智", "压力", "辐射",
         "抽卡", "刷新次数", "行动点", "技能点", "天赋点", "科技等级", "当前科技经验", "当天时刻", "时间流逝"
@@ -1063,7 +1063,9 @@ internal static class V8RuntimeDiscovery
             && PrimaryLiveResourceZhTokens.Any(t => displayName.Contains(t, StringComparison.Ordinal));
         bool isExactHudStock = !isDerivedModifier
             && (displayName.EndsWith("数量", StringComparison.Ordinal)
+                || displayName.Contains("数量（", StringComparison.Ordinal)
                 || displayName.Contains("剩余可使用", StringComparison.Ordinal)
+                || displayName.Contains("剩余空闲", StringComparison.Ordinal)
                 || displayName.EndsWith("补给上限", StringComparison.Ordinal)
                 || displayName.EndsWith("人口上限", StringComparison.Ordinal)
                 || displayName.EndsWith("提供补给", StringComparison.Ordinal)

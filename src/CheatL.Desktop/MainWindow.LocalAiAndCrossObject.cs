@@ -231,9 +231,10 @@ public partial class MainWindow
         if (!snapshot.Complete || snapshot.Players.Count <= 1)
             return [];
 
-        var highlights = new List<CrossObjectHighlight>();
-        foreach (var player in snapshot.Players)
+        var rankedEntries = new List<(int PlayerIndex, CrossObjectHighlight Item)>();
+        for (int playerIdx = 0; playerIdx < snapshot.Players.Count; playerIdx++)
         {
+            var player = snapshot.Players[playerIdx];
             if (player.Identity == activeIdentity) continue;
             var attrs = CandidateAttributesForPlayer(player);
             if (attrs.Count == 0) continue;
@@ -249,25 +250,63 @@ public partial class MainWindow
 
                 bool canApply = TrainerCatalog.CanApply(snapshot, field);
                 ranks.Fields.TryGetValue(field.Name, out var detail);
-                int score = (detail?.Score ?? 0) + (canApply ? 20 : 0) + (detail != null && IsTrainerLabel(detail.Label) ? 8 : 0);
                 string title = detail?.Label ?? TrainerCatalog.ChineseTitle(field);
-                highlights.Add(new(player.Identity, objectLabel, field.Name, title, field.Value, score, canApply));
+                bool adapterCore = string.Equals(field.Group, "核心状态", StringComparison.Ordinal);
+                bool nonZero = double.TryParse(field.Value, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out double num) && Math.Abs(num) > 1e-9;
+                bool isLiveCapacityOrResource = adapterCore && nonZero
+                    && (title.Contains("补给", StringComparison.Ordinal)
+                        || title.Contains("人口", StringComparison.Ordinal)
+                        || title.Contains("居民", StringComparison.Ordinal)
+                        || title.Contains("产出", StringComparison.Ordinal)
+                        || title.Contains("资源", StringComparison.Ordinal)
+                        || field.Name.Contains("supply", StringComparison.OrdinalIgnoreCase)
+                        || field.Name.Contains("population", StringComparison.OrdinalIgnoreCase));
+                int score = (detail?.Score ?? 0) + (canApply ? 20 : 0) + (detail != null && IsTrainerLabel(detail.Label) ? 8 : 0)
+                    + (adapterCore && nonZero ? 14 : 0)
+                    + (isLiveCapacityOrResource ? 48 : 0);
+                rankedEntries.Add((playerIdx, new(player.Identity, objectLabel, field.Name, title, field.Value, score, canApply)));
             }
         }
 
-        var perObject = highlights
-            .GroupBy(item => item.Identity, StringComparer.Ordinal)
+        var perObjectTop = rankedEntries
+            .GroupBy(e => e.Item.Identity, StringComparer.Ordinal)
             .SelectMany(group => group
-                .OrderByDescending(item => item.CanApply)
-                .ThenByDescending(item => item.Score)
+                .OrderByDescending(e => e.Item.CanApply)
+                .ThenByDescending(e => e.Item.Score)
+                .ThenBy(e => e.Item.FieldName, StringComparer.OrdinalIgnoreCase)
                 .Take(3))
-            .OrderByDescending(item => item.CanApply)
-            .ThenByDescending(item => item.Score)
-            .ThenBy(item => item.ObjectLabel, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(item => item.FieldName, StringComparer.OrdinalIgnoreCase)
-            .Take(12)
-            .ToArray();
-        return perObject;
+            .OrderByDescending(e => e.Item.CanApply)
+            .ThenByDescending(e => e.Item.Score)
+            .ThenBy(e => e.PlayerIndex)
+            .ThenBy(e => e.Item.FieldName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var selected = new List<CrossObjectHighlight>(12);
+        var titleCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var pickedKeys = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var entry in perObjectTop)
+        {
+            if (selected.Count >= 12) break;
+            int cnt = titleCounts.TryGetValue(entry.Item.DisplayTitle, out int c) ? c : 0;
+            if (cnt >= 2) continue;
+            string dedup = $"{entry.Item.Identity}:{entry.Item.FieldName}";
+            if (!pickedKeys.Add(dedup)) continue;
+            selected.Add(entry.Item);
+            titleCounts[entry.Item.DisplayTitle] = cnt + 1;
+        }
+        if (selected.Count < 12)
+        {
+            foreach (var entry in perObjectTop)
+            {
+                if (selected.Count >= 12) break;
+                string dedup = $"{entry.Item.Identity}:{entry.Item.FieldName}";
+                if (!pickedKeys.Add(dedup)) continue;
+                selected.Add(entry.Item);
+            }
+        }
+        return selected.ToArray();
     }
 
     static string ShortObjectLabel(string displayName)

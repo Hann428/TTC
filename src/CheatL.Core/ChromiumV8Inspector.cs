@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Win32.SafeHandles;
 
 namespace CheatL.Core;
@@ -28,7 +30,12 @@ public sealed record ChromiumV8InstallInfo(
 public static class ChromiumV8Inspector
 {
     const int MaxMetadataFileBytes = 2 * 1024 * 1024;
+    const long MaxManifestFileBytes = 32L * 1024 * 1024;
     const uint ProcessQueryLimitedOrVmRead = 0x0400 | 0x0010; // PROCESS_QUERY_INFORMATION | PROCESS_VM_READ
+    static readonly ConcurrentDictionary<string, (long Ticks, Dictionary<string, string> HudLabels)> UiHudLabelCache = new(StringComparer.OrdinalIgnoreCase);
+    static readonly Regex GlobalVarRefRegex = new(@"<global:([0-9a-zA-Z_-]{4,48})>", RegexOptions.Compiled);
+    static readonly Regex LocRefRegex = new(@"<ref:([0-9a-zA-Z_-]{4,48})>", RegexOptions.Compiled);
+    static readonly Regex InlineLabelGlobalRegex = new(@"<ref:([0-9a-zA-Z_-]{4,48})>\s*[:：]\s*<global:([0-9a-zA-Z_-]{4,48})>", RegexOptions.Compiled);
 
     static readonly HashSet<string> KnownNonGameChromiumExes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -109,10 +116,271 @@ public static class ChromiumV8Inspector
             TryLoadTreeVariableJson(Path.Combine(candidateRoot, "data", "attribute.json"), map);
             TryLoadSystemVariablesArray(Path.Combine(candidateRoot, "data", "System.json"), map);
             TryLoadSystemVariablesArray(Path.Combine(candidateRoot, "www", "data", "System.json"), map);
-            if (map.Count > 0) break;
+            if (map.Count > 0)
+            {
+                TryEnrichWithUiHudTooltips(Path.Combine(candidateRoot, "Data"), map);
+                TryEnrichWithUiHudTooltips(Path.Combine(candidateRoot, "data"), map);
+                break;
+            }
         }
 
         return map;
+    }
+
+    /// <summary>
+    /// Enriches internal variable names (which developers often keep as early prototype names, e.g. 剩余可使用补给)
+    /// with the game's actual player-facing HUD tooltip text from <c>manifest.json</c> + <c>localization.json</c>
+    /// (e.g. 剩余空闲居民数量). Pure read-only, 100% generic across JSON-UI HTML5/Electron projects, cached by mtime.
+    /// </summary>
+    static void TryEnrichWithUiHudTooltips(string dataDir, Dictionary<string, ChromiumV8VariableMeta> output)
+    {
+        if (output.Count == 0 || !Directory.Exists(dataDir)) return;
+        string manifestPath = Path.Combine(dataDir, "manifest.json");
+        string locPath = Path.Combine(dataDir, "localization.json");
+        if (!File.Exists(manifestPath) || !File.Exists(locPath)) return;
+
+        try
+        {
+            var mfi = new FileInfo(manifestPath);
+            var lfi = new FileInfo(locPath);
+            if (mfi.Length is <= 16 or > MaxManifestFileBytes || lfi.Length is <= 16 or > MaxMetadataFileBytes * 4)
+                return;
+
+            long cacheTicks = mfi.LastWriteTimeUtc.Ticks ^ (lfi.LastWriteTimeUtc.Ticks * 397L);
+            if (!UiHudLabelCache.TryGetValue(manifestPath, out var cached) || cached.Ticks != cacheTicks)
+            {
+                var extracted = ExtractUiHudTooltipBindings(manifestPath, locPath);
+                cached = (cacheTicks, extracted);
+                UiHudLabelCache[manifestPath] = cached;
+            }
+
+            foreach (var (varId, hudLabel) in cached.HudLabels)
+            {
+                if (!output.TryGetValue(varId, out var meta)) continue;
+                if (string.Equals(meta.Name, hudLabel, StringComparison.Ordinal)
+                    || meta.Name.Contains(hudLabel, StringComparison.Ordinal))
+                    continue;
+                output[varId] = meta with { Name = $"{hudLabel}（{meta.Name}）" };
+            }
+        }
+        catch { }
+    }
+
+    static Dictionary<string, string> ExtractUiHudTooltipBindings(string manifestPath, string locPath)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var locMap = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        using (var ls = File.OpenRead(locPath))
+        using (var ldoc = JsonDocument.Parse(ls, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }))
+        {
+            WalkLocalizationTable(ldoc.RootElement, locMap, depth: 0);
+        }
+        if (locMap.Count == 0) return result;
+
+        // Pass 1: Fast streaming/text scan for inline `<ref:LOC_ID>: <global:VAR_ID>` tooltip pairs & `setText` bindings.
+        var presetVarCounts = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
+        using (var ms = File.OpenRead(manifestPath))
+        using (var mdoc = JsonDocument.Parse(ms, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }))
+        {
+            CollectSetTextAndInlineRefs(mdoc.RootElement, presetVarCounts, locMap, result, depth: 0);
+
+            // Keep only dominant (>= 70%) single-variable HUD text bindings per presetId to avoid mislabeling shared labels.
+            var dominantPresetVar = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (presetId, counts) in presetVarCounts)
+            {
+                int total = 0;
+                string? bestVar = null;
+                int bestCount = 0;
+                foreach (var (vid, cnt) in counts)
+                {
+                    total += cnt;
+                    if (cnt > bestCount) { bestCount = cnt; bestVar = vid; }
+                }
+                if (bestVar != null && total > 0 && bestCount * 10 >= total * 7)
+                    dominantPresetVar[presetId] = bestVar;
+            }
+
+            if (dominantPresetVar.Count > 0 && mdoc.RootElement.ValueKind == JsonValueKind.Object
+                && mdoc.RootElement.TryGetProperty("ui", out var uiRoot))
+            {
+                WalkUiNodesForHoverTooltips(uiRoot, dominantPresetVar, locMap, result, depth: 0);
+            }
+        }
+
+        return result;
+    }
+
+    static void WalkLocalizationTable(JsonElement el, Dictionary<string, string> locMap, int depth)
+    {
+        if (depth > 16) return;
+        if (el.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in el.EnumerateArray())
+                WalkLocalizationTable(item, locMap, depth + 1);
+            return;
+        }
+        if (el.ValueKind != JsonValueKind.Object) return;
+
+        if (el.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String
+            && el.TryGetProperty("contents", out var cEl) && cEl.ValueKind == JsonValueKind.Object)
+        {
+            string id = (idEl.GetString() ?? "").Trim();
+            string? text = null;
+            if (cEl.TryGetProperty("zh-CN", out var zhCn) && zhCn.ValueKind == JsonValueKind.String) text = zhCn.GetString();
+            else if (cEl.TryGetProperty("zh", out var zh) && zh.ValueKind == JsonValueKind.String) text = zh.GetString();
+            else
+            {
+                foreach (var p in cEl.EnumerateObject())
+                {
+                    if (p.Value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(p.Value.GetString()))
+                    {
+                        text = p.Value.GetString();
+                        break;
+                    }
+                }
+            }
+            if (id.Length is >= 4 and <= 48 && !string.IsNullOrWhiteSpace(text))
+                locMap.TryAdd(id, text.Trim());
+        }
+
+        foreach (var prop in el.EnumerateObject())
+        {
+            if (prop.Value.ValueKind is JsonValueKind.Array or JsonValueKind.Object && prop.Name != "contents")
+                WalkLocalizationTable(prop.Value, locMap, depth + 1);
+        }
+    }
+
+    static void CollectSetTextAndInlineRefs(
+        JsonElement el,
+        Dictionary<string, Dictionary<string, int>> presetVarCounts,
+        Dictionary<string, string> locMap,
+        Dictionary<string, string> inlineBindings,
+        int depth)
+    {
+        if (depth > 40) return;
+        if (el.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in el.EnumerateArray())
+                CollectSetTextAndInlineRefs(item, presetVarCounts, locMap, inlineBindings, depth + 1);
+            return;
+        }
+        if (el.ValueKind == JsonValueKind.String)
+        {
+            string s = el.GetString() ?? "";
+            if (s.Contains("<ref:", StringComparison.Ordinal) && s.Contains("<global:", StringComparison.Ordinal))
+            {
+                foreach (Match m in InlineLabelGlobalRegex.Matches(s))
+                {
+                    string locId = m.Groups[1].Value;
+                    string varId = m.Groups[2].Value;
+                    if (!inlineBindings.ContainsKey(varId) && locMap.TryGetValue(locId, out string? rawLabel)
+                        && TryCleanShortHudLabel(rawLabel, out string clean))
+                    {
+                        inlineBindings[varId] = clean;
+                    }
+                }
+            }
+            return;
+        }
+        if (el.ValueKind != JsonValueKind.Object) return;
+
+        if (el.TryGetProperty("id", out var cmdId) && cmdId.ValueKind == JsonValueKind.String
+            && string.Equals(cmdId.GetString(), "setText", StringComparison.Ordinal)
+            && el.TryGetProperty("params", out var pEl) && pEl.ValueKind == JsonValueKind.Object
+            && pEl.TryGetProperty("element", out var elemEl) && elemEl.ValueKind == JsonValueKind.Object
+            && elemEl.TryGetProperty("presetId", out var pidEl) && pidEl.ValueKind == JsonValueKind.String
+            && pEl.TryGetProperty("properties", out var propsEl) && propsEl.ValueKind == JsonValueKind.Array)
+        {
+            string presetId = pidEl.GetString() ?? "";
+            if (presetId.Length >= 4)
+            {
+                foreach (var pr in propsEl.EnumerateArray())
+                {
+                    if (pr.ValueKind != JsonValueKind.Object) continue;
+                    if (!pr.TryGetProperty("value", out var vEl) || vEl.ValueKind != JsonValueKind.String) continue;
+                    string val = (vEl.GetString() ?? "").Trim();
+                    var gm = GlobalVarRefRegex.Match(val);
+                    if (gm.Success && val == gm.Value)
+                    {
+                        string varId = gm.Groups[1].Value;
+                        if (!presetVarCounts.TryGetValue(presetId, out var map))
+                        {
+                            map = new Dictionary<string, int>(StringComparer.Ordinal);
+                            presetVarCounts[presetId] = map;
+                        }
+                        map[varId] = map.TryGetValue(varId, out int c) ? c + 1 : 1;
+                    }
+                }
+            }
+        }
+
+        foreach (var prop in el.EnumerateObject())
+        {
+            if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array or JsonValueKind.String)
+                CollectSetTextAndInlineRefs(prop.Value, presetVarCounts, locMap, inlineBindings, depth + 1);
+        }
+    }
+
+    static void WalkUiNodesForHoverTooltips(
+        JsonElement el,
+        Dictionary<string, string> dominantPresetVar,
+        Dictionary<string, string> locMap,
+        Dictionary<string, string> output,
+        int depth)
+    {
+        if (depth > 32) return;
+        if (el.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in el.EnumerateArray())
+                WalkUiNodesForHoverTooltips(item, dominantPresetVar, locMap, output, depth + 1);
+            return;
+        }
+        if (el.ValueKind != JsonValueKind.Object) return;
+
+        if (el.TryGetProperty("presetId", out var pidEl) && pidEl.ValueKind == JsonValueKind.String
+            && dominantPresetVar.TryGetValue(pidEl.GetString() ?? "", out string? varId)
+            && el.TryGetProperty("events", out var evsEl) && evsEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var ev in evsEl.EnumerateArray())
+            {
+                if (ev.ValueKind != JsonValueKind.Object) continue;
+                if (!ev.TryGetProperty("type", out var tEl) || tEl.ValueKind != JsonValueKind.String
+                    || !string.Equals(tEl.GetString(), "mouseenter", StringComparison.Ordinal))
+                    continue;
+                string? hoverLocId = FindSingleHoverLocRef(ev);
+                if (hoverLocId != null && locMap.TryGetValue(hoverLocId, out string? rawLabel)
+                    && TryCleanShortHudLabel(rawLabel, out string clean))
+                {
+                    // Direct HUD mouseenter tooltip takes highest precedence over inline template references.
+                    output[varId] = clean;
+                    break;
+                }
+            }
+        }
+
+        foreach (var prop in el.EnumerateObject())
+        {
+            if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array && prop.Name != "events")
+                WalkUiNodesForHoverTooltips(prop.Value, dominantPresetVar, locMap, output, depth + 1);
+        }
+    }
+
+    static string? FindSingleHoverLocRef(JsonElement evEl)
+    {
+        string raw = evEl.GetRawText();
+        var matches = LocRefRegex.Matches(raw);
+        if (matches.Count != 1) return null;
+        return matches[0].Groups[1].Value;
+    }
+
+    static bool TryCleanShortHudLabel(string raw, out string clean)
+    {
+        clean = (raw ?? "").Trim().TrimEnd(':', '：');
+        if (clean.Length is < 2 or > 18) return false;
+        if (clean.Contains('\n') || clean.Contains('\r') || clean.Contains('<') || clean.Contains('>'))
+            return false;
+        return true;
     }
 
     public static IReadOnlyDictionary<string, string> LoadProjectVariableLabels(string? pathHint)
