@@ -64,7 +64,7 @@ public partial class TrainerWindow
         Width = Math.Max(quick.Width, 730);
         Owner = quick;
         ManageButton.Visibility = BackObjectButton.Visibility = AttributesTab.Visibility = ItemsTab.Visibility = Visibility.Collapsed;
-        OpenFullButton.Visibility = OpenFullFooterButton.Visibility = FeaturedSummary.Visibility = QuickThirdPartyActions.Visibility = Visibility.Collapsed;
+        OpenFullButton.Visibility = OpenFullFooterButton.Visibility = FeaturedSummary.Visibility = QuickThirdPartyActions.Visibility = ShowAllFields.Visibility = Visibility.Collapsed;
         ActionEntry.Visibility = Visibility.Collapsed;
         FullControls.Visibility = Visibility.Visible;
         ExportFeedbackButton.IsEnabled = quick.exportFeedback != null;

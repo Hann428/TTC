@@ -286,7 +286,7 @@ public partial class TrainerWindow
             return a.DisplayOrder.CompareTo(b.DisplayOrder);
         }
     }
-    bool UseFeaturedRows => !IsFullAttributes && !SearchingFields;
+    bool UseFeaturedRows => !IsFullAttributes && !SearchingFields && ShowAllFields?.IsChecked != true;
     internal bool MatchesPresentation(TrainerRow row) => MatchesFieldFilter(row) && (!UseFeaturedRows || featuredRows.Contains(row));
 
     internal IEnumerable<EngineAttribute> FeaturedTranslationFields() => UseFeaturedRows && !ShowingNumericCandidates
@@ -548,6 +548,12 @@ public partial class TrainerWindow
         PanelLanguage.Bind(FieldCount, TextBlock.TextProperty, "Trainer.Matched", visible, IsFullAttributes ? discovered : rows.Count, genre);
         if (!IsFullAttributes)
         {
+            if (ShowAllFields != null)
+            {
+                bool hasHiddenByCuration = rows.Count > featuredRows.Count;
+                ShowAllFields.Visibility = hasHiddenByCuration || ShowAllFields.IsChecked == true
+                    ? Visibility.Visible : Visibility.Collapsed;
+            }
             PanelLanguage.Bind(OpenFullButton, Button.ContentProperty, "Trainer.FullCount", discovered);
             PanelLanguage.Bind(OpenFullFooterButton, ToolTipProperty, "Trainer.FullCount", discovered);
             if (UseFeaturedRows)
@@ -588,6 +594,7 @@ public partial class TrainerWindow
             FieldSearch.Text = query;
             FieldFilter.SelectedIndex = 0;
             HideZero.IsChecked = false;
+            if (ShowAllFields != null) ShowAllFields.IsChecked = false;
         }
         finally { resettingFieldFilters = false; }
     }

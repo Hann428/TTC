@@ -272,6 +272,9 @@ public partial class MainWindow
                 view.Refresh(engineSnapshot, augmentedPlayer, EnginePaused.IsChecked == true, operationsBusy, pendingField);
                 QueueTrainerTranslations(view, engineSnapshot, player);
             }
+            view.SetObjectSwitcherPills(engineSnapshot is { Complete: true, Players.Count: > 1 }
+                ? BuildObjectSwitcherPills(engineSnapshot, player?.Identity)
+                : []);
             view.SetCrossObjectHighlights(engineSnapshot is { Complete: true, Players.Count: > 1 }
                 ? BuildCrossObjectHighlights(engineSnapshot, player?.Identity,
                     (s, p) => EvaluateAttributesReadOnly(s, p, CandidateAttributesForPlayer(p)))
@@ -440,6 +443,8 @@ public partial class MainWindow
                 DisplayEnginePlayer(false);
             }
             RefreshTrainer();
+            if (!string.IsNullOrWhiteSpace(action.Field))
+                trainer?.FocusFieldAfterObjectSwitch(action.Field);
             return;
         }
         if (action.Action == "back-object") { ReturnToEngineObject(); return; }

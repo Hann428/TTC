@@ -343,6 +343,37 @@
                  TextWrapping="Wrap" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite"/>
      </StackPanel>
     </Border>
+    <Border x:Name="BuiltinSwitchesBar" Visibility="Collapsed" Margin="0,0,0,5" Padding="8,4" CornerRadius="6"
+            Background="{DynamicResource ThemeRaised}" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="1"
+            ToolTip="{local:UiText Trainer.BuiltinSwitchesHint}">
+     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <TextBlock x:Name="BuiltinSwitchesBarLabel" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeAccent}"
+                 VerticalAlignment="Center" Margin="0,1,6,1"/>
+      <ItemsControl x:Name="BuiltinSwitchPills" VerticalAlignment="Center">
+       <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+       <ItemsControl.ItemTemplate><DataTemplate>
+        <Button Click="BuiltinSwitchAction_Click" IsEnabled="{Binding CanApply}" MinHeight="0" Height="23" Padding="8,1" FontSize="11.5" Margin="0,1,5,1"
+                AutomationProperties.Name="{Binding DisplayTitle}" AutomationProperties.HelpText="{Binding ActionText}"
+                ToolTip="{Binding ActionText}">
+         <Button.Style>
+          <Style TargetType="Button" BasedOn="{StaticResource MetalButton}">
+           <Style.Triggers>
+            <DataTrigger Binding="{Binding IsSwitchOn}" Value="True">
+             <Setter Property="Background" Value="{DynamicResource ThemeAccentFill}"/>
+             <Setter Property="Foreground" Value="{DynamicResource ThemeAccentOn}"/>
+             <Setter Property="BorderThickness" Value="0"/>
+            </DataTrigger>
+           </Style.Triggers>
+          </Style>
+         </Button.Style>
+         <TextBlock Text="{Binding PillText}" TextTrimming="CharacterEllipsis" MaxWidth="180"/>
+        </Button>
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Button x:Name="MoreSwitchesButton" Visibility="Collapsed" Style="{StaticResource MetalButton}" Click="ToggleAllSwitches_Click"
+              MinHeight="0" Height="23" Padding="7,1" FontSize="11" Margin="2,1,0,1"/>
+     </WrapPanel>
+    </Border>
     <Expander x:Name="BuiltinSwitchesPanel" Visibility="Collapsed" IsExpanded="False" Margin="0,0,0,6"
               Foreground="{DynamicResource ThemeAccent}" Background="{DynamicResource ThemeRaised}" Padding="8,4"
               AutomationProperties.Name="{Binding Text, ElementName=BuiltinSwitchesSummary}" ToolTip="{local:UiText Trainer.BuiltinSwitchesHint}">
@@ -366,6 +397,36 @@
       </ItemsControl>
      </ScrollViewer>
     </Expander>
+    <Border x:Name="ObjectSwitcherBar" Visibility="Collapsed" Margin="0,0,0,5" Padding="8,4" CornerRadius="6"
+            Background="{DynamicResource ThemeRaised}" BorderBrush="{DynamicResource ThemeLine}" BorderThickness="1"
+            ToolTip="{local:UiText Trainer.OtherObjectsHint}">
+     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <TextBlock Text="{local:UiText Trainer.ObjectSwitcherLabel}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeMuted}"
+                 VerticalAlignment="Center" Margin="0,1,6,1"/>
+      <ItemsControl x:Name="ObjectSwitcherPills" VerticalAlignment="Center">
+       <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+       <ItemsControl.ItemTemplate><DataTemplate>
+        <Button Click="ObjectPill_Click" MinHeight="0" Height="23" Padding="8,1" FontSize="11.5" Margin="0,1,5,1"
+                AutomationProperties.Name="{Binding Label}" ToolTip="{Binding Label}">
+         <Button.Style>
+          <Style TargetType="Button" BasedOn="{StaticResource MetalButton}">
+           <Style.Triggers>
+            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+             <Setter Property="Background" Value="{DynamicResource ThemeAccentFill}"/>
+             <Setter Property="Foreground" Value="{DynamicResource ThemeAccentOn}"/>
+             <Setter Property="BorderThickness" Value="0"/>
+            </DataTrigger>
+           </Style.Triggers>
+          </Style>
+         </Button.Style>
+         <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" MaxWidth="205"/>
+        </Button>
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Button x:Name="CrossObjectToggleButton" Visibility="Collapsed" Style="{StaticResource MetalButton}" Click="ToggleCrossObjectPanel_Click"
+              MinHeight="0" Height="23" Padding="8,1" FontSize="11" Margin="2,1,0,1" ToolTip="{local:UiText Trainer.OtherObjectsHint}"/>
+     </WrapPanel>
+    </Border>
    </StackPanel>
    <Expander x:Name="CrossObjectPanel" Grid.Row="1" Visibility="Collapsed" IsExpanded="False" Margin="0,0,0,6"
              Foreground="{DynamicResource ThemeAccent}" Background="{DynamicResource ThemeRaised}" Padding="8,4"
@@ -424,7 +485,7 @@
         </ComboBox>
         <CheckBox Grid.Column="3" x:Name="CompactRowsToggle" Content="{local:UiText Trainer.CompactRows}" ToolTip="{local:UiText Trainer.CompactRowsTip}" AutomationProperties.Name="{local:UiText Trainer.CompactRows}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" Click="CompactRows_Click"/>
        </Grid>
-       <WrapPanel Margin="0,4,0,0"><CheckBox x:Name="HideZero" Content="{local:UiText Trainer.HideZero}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" VerticalAlignment="Center" Click="Presentation_Changed"/><TextBlock x:Name="FieldCount" Margin="8,0,0,0" Foreground="{DynamicResource ThemeMuted}" FontSize="12" VerticalAlignment="Center"/><WrapPanel x:Name="QuickThirdPartyActions" Orientation="Horizontal" Margin="10,0,10,0" HorizontalAlignment="Left" VerticalAlignment="Center"><Button x:Name="LoadThirdPartyButton" Content="{local:UiText Trainer.LoadTrainer}" Style="{StaticResource MetalButton}" MinHeight="0" Height="24" Padding="9,1" FontSize="11" Margin="0,0,6,0" Click="LoadThirdParty_Click" AutomationProperties.Name="{local:UiText Trainer.LoadTrainer}" ToolTip="{local:UiText Trainer.LoadTrainerHint}"/><Button x:Name="ExportMiniTrainerButton" Content="{local:UiText Trainer.ExportTrainer}" Style="{StaticResource MetalButton}" MinHeight="0" Height="24" Padding="9,1" FontSize="11" Click="ExportMiniTrainer_Click" AutomationProperties.Name="{local:UiText Trainer.ExportTrainer}" ToolTip="{local:UiText Trainer.ExportTrainerHint}"/></WrapPanel></WrapPanel>
+       <WrapPanel Margin="0,4,0,0"><CheckBox x:Name="HideZero" Content="{local:UiText Trainer.HideZero}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" VerticalAlignment="Center" Click="Presentation_Changed"/><CheckBox x:Name="ShowAllFields" Visibility="Collapsed" Content="{local:UiText Trainer.ShowAllFields}" ToolTip="{local:UiText Trainer.ShowAllFieldsTip}" Foreground="{DynamicResource ThemeMuted}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" Click="Presentation_Changed"/><TextBlock x:Name="FieldCount" Margin="8,0,0,0" Foreground="{DynamicResource ThemeMuted}" FontSize="12" VerticalAlignment="Center"/><WrapPanel x:Name="QuickThirdPartyActions" Orientation="Horizontal" Margin="10,0,10,0" HorizontalAlignment="Left" VerticalAlignment="Center"><Button x:Name="LoadThirdPartyButton" Content="{local:UiText Trainer.LoadTrainer}" Style="{StaticResource MetalButton}" MinHeight="0" Height="24" Padding="9,1" FontSize="11" Margin="0,0,6,0" Click="LoadThirdParty_Click" AutomationProperties.Name="{local:UiText Trainer.LoadTrainer}" ToolTip="{local:UiText Trainer.LoadTrainerHint}"/><Button x:Name="ExportMiniTrainerButton" Content="{local:UiText Trainer.ExportTrainer}" Style="{StaticResource MetalButton}" MinHeight="0" Height="24" Padding="9,1" FontSize="11" Click="ExportMiniTrainer_Click" AutomationProperties.Name="{local:UiText Trainer.ExportTrainer}" ToolTip="{local:UiText Trainer.ExportTrainerHint}"/></WrapPanel></WrapPanel>
        <Border x:Name="QuickPackBar" Margin="0,5,0,2" Visibility="Collapsed" Padding="8,6"
                CornerRadius="5" Background="{DynamicResource ThemeRaised}">
         <StackPanel>
@@ -621,12 +682,30 @@
                  ToolTip="{local:UiText Trainer.EditHint}"
                  Visibility="{Binding ShowFieldSource, Converter={StaticResource VisibleWhenTrue}}"/>
         </Grid>
-        <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Margin="41,5,0,0" Text="{Binding LockNotice}" Foreground="{DynamicResource ThemeWarn}"
-                   FontSize="11" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
-         <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
-          <DataTrigger Binding="{Binding LockNotice}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-         </Style.Triggers></Style></TextBlock.Style>
-        </TextBlock>
+        <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="41,0,0,0">
+         <TextBlock Margin="0,5,0,0" Text="{Binding LockNotice}" Foreground="{DynamicResource ThemeWarn}"
+                    FontSize="11" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
+          <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+           <DataTrigger Binding="{Binding LockNotice}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+          </Style.Triggers></Style></TextBlock.Style>
+         </TextBlock>
+         <Border x:Name="SnapbackGuidanceStrip" Margin="0,5,0,2" Padding="8,5" CornerRadius="5"
+                 Background="{DynamicResource ThemeWarnSurface}" BorderBrush="{DynamicResource ThemeAccentBorder}" BorderThickness="1"
+                 Visibility="{Binding ShowSnapbackGuidance, Converter={StaticResource VisibleWhenTrue}}">
+          <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+           <TextBlock Text="{Binding SnapbackGuidanceText}" Foreground="{DynamicResource ThemeText}" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,1,8,1"/>
+           <Button Content="{Binding SnapbackSourceButtonText}" Style="{StaticResource RoutePrimaryButton}" Click="SnapbackJumpSource_Click"
+                   Visibility="{Binding HasSnapbackSourceButton, Converter={StaticResource VisibleWhenTrue}}"
+                   MinHeight="0" Height="22" Padding="8,0" FontSize="11" Margin="0,1,6,1" ToolTip="{Binding SnapbackSourceTooltip}"/>
+           <Button Content="{local:UiText Trainer.SnapbackOpenCrossObjects}" Style="{StaticResource MetalButton}" Click="SnapbackOpenCrossObjects_Click"
+                   Visibility="{Binding ShowSnapbackCrossObjectFallback, Converter={StaticResource VisibleWhenTrue}}"
+                   MinHeight="0" Height="22" Padding="8,0" FontSize="11" Margin="0,1,6,1"/>
+           <Button Content="{local:UiText Trainer.Capture}" Style="{StaticResource MetalButton}" Click="CodePatch_Click"
+                   Visibility="{Binding CanCodePatchFromView, Converter={StaticResource VisibleWhenTrue}}"
+                   MinHeight="0" Height="22" Padding="8,0" FontSize="11" Margin="0,1,0,1"/>
+          </WrapPanel>
+         </Border>
+        </StackPanel>
        </Grid></Grid>
       </Border><DataTemplate.Triggers>
        <MultiDataTrigger>

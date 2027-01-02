@@ -38,7 +38,11 @@ internal static class TestedGamesCatalog
 
     public static readonly IReadOnlyList<TestedGameEntry> All =
     [
-        // === Group A: Universal Adaptive TTC Live-Tested Commercial / Classic PC Games (47) ===
+        // === Group A: Universal Adaptive TTC Live-Tested Commercial / Classic PC Games (48) ===
+        new("border-pioneer", "边境开拓者", "Border Pioneer", "Chromium / V8 (Electron · 指针压缩)", "v8", "strategy", "passed", "b372–b377",
+            "零注入外部 V8 4 GiB 指针压缩笼首款通过：自动穿透渲染子进程 + NameDictionary/Fast-mode/PropertyArray 与只读空间布尔开关反射 + HUD 提示词译名对齐；金钱/食物/木材/矿石实机直改零回弹、锁空闲居民可破上限建造，并直出主城源头与 4 个内置开关",
+            "First zero-injection external Chromium/Electron V8 pointer-compression pass: auto renderer redirect, NameDictionary/Fast-mode/PropertyArray & ReadOnlySpace boolean switches, HUD tooltip alignment; gold/food/wood/ore live edits & resident-cap bypass verified",
+            "border pioneer 边境开拓者 electron chromium v8 策略 建造 塔防 卡牌 金钱 食物 木材 居民 补给"),
         new("darkest-dungeon", "暗黑地牢", "Darkest Dungeon", "原生 64 位 C++ (MSVC RTTI)", "native", "roguelike", "passed", "b370–b371",
             "x64 C++ 序列化通用反演（106 组/639 字段）+ 多实例权威战斗血量共识（剔除 HUD 孪生镜像）+ 压力/火把/钱包/嵌套背包与 DSON 存档，实机锁血与改值全部通过",
             "Generic x64 C++ serializer inversion (106 structs/639 fields), authoritative combat HP consensus (rejecting HUD twins), stress/torchlight/wallet/inventory & DSON saves verified live",

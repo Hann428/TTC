@@ -16,6 +16,19 @@ internal sealed record CrossObjectHighlight(
     int Score,
     bool CanApply);
 
+internal sealed record ObjectSwitcherPill(
+    string Identity,
+    string Label,
+    bool IsSelected,
+    int FieldCount);
+
+internal sealed record SnapbackSourceHint(
+    string TargetIdentity,
+    string TargetObjectLabel,
+    string TargetFieldName,
+    string TargetFieldLabel,
+    string TargetFieldValue);
+
 internal sealed record BuiltinSwitchHighlight(string Identity, EngineAttribute Field, string TargetValue,
     bool IsBooleanSwitch, bool CanApply)
 {
@@ -24,9 +37,13 @@ internal sealed record BuiltinSwitchHighlight(string Identity, EngineAttribute F
     public string? StorageBinding => Field.StorageBinding;
     public string DisplayTitle => TrainerFieldLocalization.LocalizedTitle(Field, PanelLanguage.Current.Code);
     public string KindLabel => PanelLanguage.Current[IsBooleanSwitch ? "Quick.BuiltinToggle" : "Quick.BuiltinMultiplier"];
+    public bool IsSwitchOn => IsBooleanSwitch && TargetValue == "false";
     public string ValueText => IsBooleanSwitch
         ? PanelLanguage.Current[TargetValue == "false" ? "Quick.Enabled" : "Quick.Disabled"]
         : $"{double.Parse(CurrentValue, System.Globalization.CultureInfo.InvariantCulture):G4}×";
+    public string PillText => IsBooleanSwitch
+        ? $"{DisplayTitle} · {ValueText}"
+        : $"{DisplayTitle} {ValueText}→{TargetValue}×";
     public string ActionText => IsBooleanSwitch
         ? PanelLanguage.Current[TargetValue == "true" ? "Trainer.Enable" : "Trainer.Disable"]
         : TargetValue == "1" ? PanelLanguage.Current["Quick.ResetMultiplier"]
@@ -322,6 +339,138 @@ public partial class MainWindow
         }
         int slash = text.LastIndexOfAny(['/', '\\']);
         return slash >= 0 && slash + 1 < text.Length ? text[(slash + 1)..] : text;
+    }
+
+    static string CompactPillObjectLabel(string displayName)
+    {
+        string text = ShortObjectLabel(displayName);
+        // Strip verbose count-only parentheticals like "（304 项数值 · 命中 429 项官方变量名）" while keeping
+        // informative stat summaries like "（提供补给 20 · 生命 1270）".
+        int open = text.IndexOf('（');
+        if (open > 0)
+        {
+            string inside = text[open..];
+            if (inside.Contains("项数值", StringComparison.Ordinal) || inside.Contains("项属性", StringComparison.Ordinal))
+                text = text[..open].Trim();
+        }
+        return text;
+    }
+
+    internal static IReadOnlyList<ObjectSwitcherPill> BuildObjectSwitcherPills(
+        EngineSnapshot snapshot,
+        string? activeIdentity)
+    {
+        if (!snapshot.Complete || snapshot.Players.Count <= 1)
+            return [];
+
+        var eligible = snapshot.Players
+            .Where(p => !IsDedicatedInventoryPlayer(p) && p.Fields.Count > 0)
+            .ToList();
+        if (eligible.Count <= 1) return [];
+
+        const int MaxInlinePills = 5;
+        var chosen = eligible.Take(MaxInlinePills).ToList();
+        if (!string.IsNullOrEmpty(activeIdentity)
+            && !chosen.Any(p => string.Equals(p.Identity, activeIdentity, StringComparison.Ordinal))
+            && eligible.FirstOrDefault(p => string.Equals(p.Identity, activeIdentity, StringComparison.Ordinal)) is { } activePlayer)
+        {
+            chosen[^1] = activePlayer;
+        }
+
+        return chosen.Select(p => new ObjectSwitcherPill(
+            p.Identity,
+            CompactPillObjectLabel(p.DisplayName),
+            string.Equals(p.Identity, activeIdentity, StringComparison.Ordinal),
+            p.Fields.Count)).ToArray();
+    }
+
+    static readonly string[][] SnapbackSemanticGroups =
+    [
+        ["补给", "人口", "居民", "劳动力", "supply", "population", "resident", "manpower", "housing"],
+        ["生命", "血量", "health", "hp", "vital"],
+        ["攻击", "伤害", "attack", "atk", "damage", "dmg"],
+        ["防御", "护甲", "护盾", "defense", "def", "armor", "shield"],
+        ["金钱", "金币", "货币", "gold", "money", "coin", "cash"],
+        ["食物", "粮食", "food", "grain", "ration"],
+        ["木材", "物资", "建材", "wood", "lumber", "material"],
+        ["矿石", "石材", "铁矿", "ore", "stone", "iron"],
+        ["弹药", "子弹", "ammo", "bullet", "clip", "magazine"],
+        ["体力", "耐力", "精力", "stamina", "energy"],
+        ["魔力", "法力", "蓝量", "mana", "mp"]
+    ];
+
+    static readonly string[] SourceProviderTokens =
+    [
+        "提供", "上限", "基础", "最大", "产出", "生产力", "max", "base", "cap", "provide", "limit", "capacity", "income"
+    ];
+
+    internal static SnapbackSourceHint? FindRelatedCrossObjectSource(
+        EngineSnapshot? snapshot,
+        string? activeIdentity,
+        EngineAttribute field)
+    {
+        if (snapshot is not { Complete: true, WatchOnly: false, Players.Count: > 1 })
+            return null;
+
+        string srcHaystack = $"{field.Label} {field.SourceName} {field.Name}".ToLowerInvariant();
+        var matchedGroups = new List<int>(2);
+        for (int g = 0; g < SnapbackSemanticGroups.Length; g++)
+        {
+            if (SnapbackSemanticGroups[g].Any(tok => srcHaystack.Contains(tok, StringComparison.Ordinal)))
+                matchedGroups.Add(g);
+        }
+        if (matchedGroups.Count == 0) return null;
+
+        SnapbackSourceHint? best = null;
+        int bestScore = int.MinValue;
+
+        for (int pIdx = 0; pIdx < snapshot.Players.Count; pIdx++)
+        {
+            var player = snapshot.Players[pIdx];
+            if (string.Equals(player.Identity, activeIdentity, StringComparison.Ordinal)
+                || IsDedicatedInventoryPlayer(player))
+                continue;
+
+            string objLabel = CompactPillObjectLabel(player.DisplayName);
+            foreach (var cand in player.Fields)
+            {
+                if (cand.Type == "Bool" || !TrainerCatalog.CanApply(snapshot, cand)
+                    || !TrainerCatalog.HasScalarReading(cand) || TrainerRow.IsDerivedCacheAttribute(cand))
+                    continue;
+                if (string.Equals(cand.Name, field.Name, StringComparison.Ordinal))
+                    continue;
+
+                string candHaystack = $"{cand.Label} {cand.SourceName} {cand.Name}".ToLowerInvariant();
+                bool sharesGroup = false;
+                foreach (int g in matchedGroups)
+                {
+                    if (SnapbackSemanticGroups[g].Any(tok => candHaystack.Contains(tok, StringComparison.Ordinal)))
+                    {
+                        sharesGroup = true;
+                        break;
+                    }
+                }
+                if (!sharesGroup) continue;
+
+                bool positiveVal = double.TryParse(cand.Value, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out double num) && num > 0;
+                bool isProvider = SourceProviderTokens.Any(tok => candHaystack.Contains(tok, StringComparison.Ordinal));
+                bool isCore = string.Equals(cand.Group, "核心状态", StringComparison.Ordinal);
+
+                int score = (isProvider ? 50 : 10)
+                    + (positiveVal ? 35 : -20)
+                    + (isCore ? 20 : 0)
+                    - pIdx * 4;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    string candTitle = string.IsNullOrWhiteSpace(cand.Label) ? TrainerCatalog.ChineseTitle(cand) : cand.Label;
+                    best = new SnapbackSourceHint(player.Identity, objLabel, cand.Name, candTitle, cand.Value);
+                }
+            }
+        }
+
+        return bestScore > 0 ? best : null;
     }
 
     TrainerTranslationField[] CollectCrossObjectTranslationFields(EngineSnapshot snapshot, EnginePlayer activePlayer,

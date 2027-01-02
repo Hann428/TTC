@@ -90,6 +90,7 @@ public partial class ProgressAndTestedGamesPanel : UserControl
                 ("godot", "Progress.EngineGodot"),
                 ("luajit", "Progress.EngineLuaJit"),
                 ("gamemaker", "Progress.EngineGameMaker"),
+                ("v8", "Progress.EngineChromiumV8"),
                 ("unreal", "Progress.EngineUnreal"),
                 ("native", "Progress.EngineNative")
             ];

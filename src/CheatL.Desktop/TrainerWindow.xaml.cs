@@ -78,6 +78,27 @@ public sealed class TrainerRow : INotifyPropertyChanged
         IsRenaming = true;
     }
     internal void EndRename() => IsRenaming = false;
+    bool immediateSnapback;
+    SnapbackSourceHint? snapbackSource;
+    bool snapbackHasCrossObjects;
+    internal SnapbackSourceHint? SnapbackSource => snapbackSource;
+    internal void SetSnapbackGuidance(bool snappedBack, SnapbackSourceHint? source, bool hasCrossObjects)
+    {
+        immediateSnapback = snappedBack;
+        snapbackSource = snappedBack ? source : null;
+        snapbackHasCrossObjects = snappedBack && hasCrossObjects;
+        RefreshProperties();
+    }
+    public bool ShowSnapbackGuidance => immediateSnapback && !On;
+    public string SnapbackGuidanceText => ShowSnapbackGuidance ? PanelLanguage.Current["Trainer.SnapbackHint"] : "";
+    public bool HasSnapbackSourceButton => ShowSnapbackGuidance && snapbackSource != null;
+    public string SnapbackSourceButtonText => snapbackSource is { } s
+        ? new PanelLanguage.Fragment("Trainer.SnapbackJumpSource", s.TargetFieldLabel, s.TargetFieldValue).Render()
+        : "";
+    public string SnapbackSourceTooltip => snapbackSource is { } s
+        ? $"{s.TargetObjectLabel} · {s.TargetFieldLabel} = {s.TargetFieldValue}"
+        : "";
+    public bool ShowSnapbackCrossObjectFallback => ShowSnapbackGuidance && snapbackSource == null && snapbackHasCrossObjects;
     // Changing the selected mode must not relabel or hide a different field.
     PanelPreference? displayPreference;
     bool PreferenceMatches => displayPreference is { } p && p.Field==FieldIdentifier && p.Type==Mode.Field.Type;
@@ -727,7 +748,15 @@ public sealed class TrainerRow : INotifyPropertyChanged
     internal void FinishAttempt(string rawTarget, EngineWriteResult? result, EngineAttribute? targetField = null)
     {
         var field = targetField ?? mode.Field;
-        if (result?.ReadBackMatches != true) bridgeReceipts.Remove(field.Name);
+        if (result?.ReadBackMatches == true)
+        {
+            immediateSnapback = false;
+            snapbackSource = null;
+        }
+        else
+        {
+            bridgeReceipts.Remove(field.Name);
+        }
         string outcome = result == null ? "结果未知" : result.ReadBackMatches ? "存储已回读" : result.Attempted ? "结果未确认" : "未写入";
         attempts[field.Name] = (rawTarget, outcome, result?.ReadBackMatches == true);
         if (targets.TryGetValue(field.Name, out string? draft) && EngineValueFormat.Raw(field, draft) == rawTarget)
@@ -742,6 +771,9 @@ public sealed class TrainerRow : INotifyPropertyChanged
         targets.Clear();
         focusedSample = null;
         observedRuleQuantityChange = null;
+        immediateSnapback = false;
+        snapbackSource = null;
+        snapbackHasCrossObjects = false;
         if (retainHistory)
         {
             attempts.Clear();
@@ -758,6 +790,7 @@ public sealed class TrainerRow : INotifyPropertyChanged
         nameof(SecondaryReadout), nameof(ShowSecondaryReadout), nameof(SecondaryReadoutHint),
         nameof(BaseValueLabel), nameof(LockTargetLabel), nameof(HasBreakdown), nameof(On), nameof(Locked),
         nameof(CanUseSmartLockModes), nameof(Pending), nameof(SwitchText), nameof(LockRecovering), nameof(LockNotice), nameof(RuleQuantityNotice), nameof(ToggleEnabled),
+        nameof(ShowSnapbackGuidance), nameof(SnapbackGuidanceText), nameof(HasSnapbackSourceButton), nameof(SnapbackSourceButtonText), nameof(SnapbackSourceTooltip), nameof(ShowSnapbackCrossObjectFallback),
         nameof(Editable), nameof(Removable), nameof(Capability), nameof(Status), nameof(PlayerStatus), nameof(Detail), nameof(Unit),
         nameof(ValueReadOnly), nameof(HasDraft), nameof(ShowLock), nameof(ShowApply), nameof(ShowConfirmEffect),
         nameof(ShowValueEditor), nameof(ShowNumericReading), nameof(ShowBooleanReading), nameof(BooleanStateText), nameof(FeatureSwitchActive), nameof(IsActiveRow), nameof(ApplyButtonText), nameof(ApplyButtonName), nameof(ApplyEnabled), nameof(ApplyButtonVisible),
@@ -853,7 +886,10 @@ public partial class TrainerWindow : Window
         if (e.PropertyName == nameof(PanelLanguage.Code))
         {
             BuiltinSwitchesList.Items.Refresh();
+            BuiltinSwitchPills?.Items.Refresh();
+            ObjectSwitcherPills?.Items.Refresh();
             RefreshBuiltinSwitchesSummary();
+            RefreshCrossObjectToggleText();
         }
         RefreshGap(EmptyFields.Visibility == Visibility.Visible ? 0 : 1);
     }
@@ -1035,10 +1071,19 @@ public partial class TrainerWindow : Window
         fullWindow?.FinishAttempt(write, result);
         if (!HasDisplayedWrite(write)) return;
         if (result?.ReadBackMatches!=true) appliedHints.RemoveAll(h=>h.Original.Name==write.Field);
+        bool hasCrossObjects = CrossObjectList?.ItemsSource is IReadOnlyList<CrossObjectHighlight> col && col.Count > 0;
         foreach (var row in rows)
         {
             var matched = row.Modes.FirstOrDefault(m => write.MatchesField(m.Field));
-            if (matched != null) row.FinishAttempt(write.NewValue, result, matched.Field);
+            if (matched != null)
+            {
+                row.FinishAttempt(write.NewValue, result, matched.Field);
+                if (result is { Attempted: true, ReadBackMatches: false } && !write.PreparingLock)
+                {
+                    var related = MainWindow.FindRelatedCrossObjectSource(snapshot, write.Identity, matched.Field);
+                    row.SetSnapbackGuidance(true, related, hasCrossObjects);
+                }
+            }
         }
         if (StrongFilterSelected) RefreshPresentation(true);
     }
@@ -1932,6 +1977,9 @@ public partial class TrainerWindow : Window
         TrainerAiButton.Tag = visualState;
     }
 
+    bool showAllSwitchesExpanded;
+    bool crossObjectPanelExpanded;
+
     internal void SetBuiltinSwitchHighlights(IReadOnlyList<BuiltinSwitchHighlight> highlights)
     {
         if (BuiltinSwitchesPanel == null) return;
@@ -1939,26 +1987,54 @@ public partial class TrainerWindow : Window
             && existing.SequenceEqual(highlights))
             return;
         BuiltinSwitchesList.ItemsSource = highlights;
+        if (BuiltinSwitchPills != null)
+            BuiltinSwitchPills.ItemsSource = highlights.Count <= 6 ? highlights : highlights.Take(6).ToArray();
+        if (highlights.Count <= 6) showAllSwitchesExpanded = false;
         SyncCrossObjectVisibility();
         RefreshBuiltinSwitchesSummary();
     }
 
     void RefreshBuiltinSwitchesSummary()
     {
-        if (BuiltinSwitchesSummary == null
-            || BuiltinSwitchesList.ItemsSource is not IReadOnlyList<BuiltinSwitchHighlight> highlights
+        if (BuiltinSwitchesList.ItemsSource is not IReadOnlyList<BuiltinSwitchHighlight> highlights
             || highlights.Count == 0)
             return;
         int switches = highlights.Count(h => h.IsBooleanSwitch);
         int mults = highlights.Count - switches;
-        if (switches > 0 && mults > 0)
-            PanelLanguage.Bind(BuiltinSwitchesSummary, TextBlock.TextProperty, "Quick.BuiltinsMixed", switches, mults);
-        else
+        string head = switches > 0 && mults > 0
+            ? new PanelLanguage.Fragment("Quick.BuiltinsMixed", switches, mults).Render()
+            : $"{PanelLanguage.Current[switches > 0 ? "Quick.BuiltinToggle" : "Quick.BuiltinMultiplier"]} ({highlights.Count})";
+        if (BuiltinSwitchesBarLabel != null) BuiltinSwitchesBarLabel.Text = head;
+        if (BuiltinSwitchesSummary != null)
         {
             System.Windows.Data.BindingOperations.ClearBinding(BuiltinSwitchesSummary, TextBlock.TextProperty);
-            string head = PanelLanguage.Current[switches > 0 ? "Quick.BuiltinToggle" : "Quick.BuiltinMultiplier"];
-            BuiltinSwitchesSummary.Text = $"{head} ({highlights.Count})";
+            BuiltinSwitchesSummary.Text = head;
         }
+        if (MoreSwitchesButton != null)
+        {
+            MoreSwitchesButton.Visibility = highlights.Count > 6 ? Visibility.Visible : Visibility.Collapsed;
+            MoreSwitchesButton.Content = new PanelLanguage.Fragment("Trainer.MoreSwitches", highlights.Count).Render();
+        }
+    }
+
+    internal void SetObjectSwitcherPills(IReadOnlyList<ObjectSwitcherPill> pills)
+    {
+        if (ObjectSwitcherPills == null) return;
+        if (ObjectSwitcherPills.ItemsSource is IReadOnlyList<ObjectSwitcherPill> existing
+            && existing.SequenceEqual(pills))
+            return;
+        ObjectSwitcherPills.ItemsSource = pills;
+        SyncCrossObjectVisibility();
+        RefreshCrossObjectToggleText();
+    }
+
+    void RefreshCrossObjectToggleText()
+    {
+        if (CrossObjectToggleButton == null) return;
+        int count = CrossObjectList?.ItemsSource is IReadOnlyList<CrossObjectHighlight> list ? list.Count : 0;
+        CrossObjectToggleButton.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (count > 0)
+            CrossObjectToggleButton.Content = new PanelLanguage.Fragment("Trainer.MoreCrossObjects", count).Render();
     }
 
     internal void SetCrossObjectHighlights(IReadOnlyList<CrossObjectHighlight> highlights)
@@ -1968,7 +2044,9 @@ public partial class TrainerWindow : Window
             && existing.SequenceEqual(highlights))
             return;
         CrossObjectList.ItemsSource = highlights;
+        if (highlights.Count == 0) crossObjectPanelExpanded = false;
         SyncCrossObjectVisibility();
+        RefreshCrossObjectToggleText();
         if (highlights.Count > 0)
         {
             int writable = highlights.Count(item => item.CanApply);
@@ -1980,24 +2058,83 @@ public partial class TrainerWindow : Window
 
     internal void SyncCrossObjectVisibility()
     {
-        bool mainVisible = MainList != null && MainList.Visibility == Visibility.Visible;
-        if (CrossObjectPanel != null)
-        {
-            bool hasItems = CrossObjectList.ItemsSource is IReadOnlyList<CrossObjectHighlight> list && list.Count > 0;
-            CrossObjectPanel.Visibility = hasItems && mainVisible ? Visibility.Visible : Visibility.Collapsed;
-        }
+        bool mainVisible = !IsFullAttributes && MainList != null && MainList.Visibility == Visibility.Visible;
+        bool hasBuiltins = BuiltinSwitchesList?.ItemsSource is IReadOnlyList<BuiltinSwitchHighlight> blist && blist.Count > 0;
+        int builtinCount = BuiltinSwitchesList?.ItemsSource is IReadOnlyList<BuiltinSwitchHighlight> bl ? bl.Count : 0;
+        bool hasObjectPills = ObjectSwitcherPills?.ItemsSource is IReadOnlyList<ObjectSwitcherPill> olist && olist.Count > 1;
+        bool hasCrossItems = CrossObjectList?.ItemsSource is IReadOnlyList<CrossObjectHighlight> clist && clist.Count > 0;
+
+        if (BuiltinSwitchesBar != null)
+            BuiltinSwitchesBar.Visibility = hasBuiltins && mainVisible ? Visibility.Visible : Visibility.Collapsed;
         if (BuiltinSwitchesPanel != null)
         {
-            bool hasBuiltins = BuiltinSwitchesList.ItemsSource is IReadOnlyList<BuiltinSwitchHighlight> blist && blist.Count > 0;
-            BuiltinSwitchesPanel.Visibility = hasBuiltins && mainVisible ? Visibility.Visible : Visibility.Collapsed;
+            bool showOverflow = hasBuiltins && mainVisible && builtinCount > 6 && showAllSwitchesExpanded;
+            BuiltinSwitchesPanel.Visibility = showOverflow ? Visibility.Visible : Visibility.Collapsed;
+            if (showOverflow) BuiltinSwitchesPanel.IsExpanded = true;
         }
+        if (ObjectSwitcherBar != null)
+            ObjectSwitcherBar.Visibility = hasObjectPills && mainVisible ? Visibility.Visible : Visibility.Collapsed;
+        if (CrossObjectPanel != null)
+        {
+            bool showCross = hasCrossItems && mainVisible && (!hasObjectPills || crossObjectPanelExpanded);
+            CrossObjectPanel.Visibility = showCross ? Visibility.Visible : Visibility.Collapsed;
+            if (showCross && crossObjectPanelExpanded) CrossObjectPanel.IsExpanded = true;
+        }
+    }
+
+    void ToggleAllSwitches_Click(object sender, RoutedEventArgs e)
+    {
+        showAllSwitchesExpanded = !showAllSwitchesExpanded;
+        SyncCrossObjectVisibility();
+    }
+
+    void ObjectPill_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ObjectSwitcherPill pill && !pill.IsSelected)
+            dispatch(new("", pill.Identity, "switch-object"));
+    }
+
+    void ToggleCrossObjectPanel_Click(object sender, RoutedEventArgs e)
+    {
+        crossObjectPanelExpanded = !crossObjectPanelExpanded;
+        SyncCrossObjectVisibility();
+    }
+
+    void SnapbackJumpSource_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is TrainerRow row && row.SnapbackSource is { } src)
+            dispatch(new(src.TargetFieldName, src.TargetIdentity, "switch-object"));
+    }
+
+    void SnapbackOpenCrossObjects_Click(object sender, RoutedEventArgs e)
+    {
+        crossObjectPanelExpanded = true;
+        SyncCrossObjectVisibility();
+        if (CrossObjectPanel != null) CrossObjectPanel.IsExpanded = true;
+    }
+
+    internal void FocusFieldAfterObjectSwitch(string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(fieldName)) return;
+        if (MainList.Visibility != Visibility.Visible) SelectOrdinaryTrainerTab(false);
+        FieldFilter.SelectedIndex = 0;
+        FieldSearch.Clear();
+        HideZero.IsChecked = false;
+        var target = rows.FirstOrDefault(r => r.Modes.Any(m => string.Equals(m.Field.Name, fieldName, StringComparison.Ordinal)));
+        if (target == null) return;
+        if (!MatchesPresentation(target) && ShowAllFields != null)
+            ShowAllFields.IsChecked = true;
+        RefreshPresentation(true);
+        if (target.Section != null) target.Section.Expanded = true;
+        Features.ScrollIntoView(target);
+        Say($"已切换至源头对象，定位到「{target.PlayerTitle}」（当前实读 {target.Current}），直接填写目标值点「应用」即可。");
     }
 
     void TrainerAi_Click(object sender, RoutedEventArgs e) => dispatch(new("", "", "activate-ai"));
     void SwitchCrossObject_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is CrossObjectHighlight item)
-            dispatch(new("", item.Identity, "switch-object"));
+            dispatch(new(item.FieldName, item.Identity, "switch-object"));
     }
     void BuiltinSwitchAction_Click(object sender, RoutedEventArgs e)
     {
